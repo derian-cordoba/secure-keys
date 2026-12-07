@@ -1,0 +1,35 @@
+#!/bin/sh
+
+set -eu
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+
+export BUNDLE_GEMFILE="$repo/Gemfile"
+
+workspace=$(mktemp -d)
+
+trap 'rm -rf "$workspace"' EXIT
+cp -R "$repo/fixtures/SwiftUIApp+Backend/client/." "$workspace/"
+cd "$workspace"
+
+export SECURE_KEYS_IDENTIFIER=superSecret,firebaseApiKey,stripeApiKey
+export superSecret=fixture-only firebaseApiKey=fixture-only stripeApiKey=fixture-only
+
+cli="$repo/bin/secure-keys"
+
+bundle exec "$cli" --ci
+bundle exec "$cli" --no-generate --xcframework --target SwiftUIApp --replace
+
+for sdk in iphoneos iphonesimulator; do
+  xcodebuild -project SwiftUIApp.xcodeproj -scheme SwiftUIApp -configuration Release -sdk "$sdk" \
+    -derivedDataPath "$workspace/build-single-$sdk" CODE_SIGNING_ALLOWED=NO build
+done
+
+bundle exec "$cli" --ci --xcframework --target SwiftUIApp --configurations Debug,Release --replace
+
+for configuration in Debug Release; do
+  for sdk in iphoneos iphonesimulator; do
+    xcodebuild -project SwiftUIApp.xcodeproj -scheme SwiftUIApp -configuration "$configuration" -sdk "$sdk" \
+      -derivedDataPath "$workspace/build-multiple-$sdk" CODE_SIGNING_ALLOWED=NO build
+  done
+done

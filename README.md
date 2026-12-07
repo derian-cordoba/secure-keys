@@ -8,11 +8,25 @@
 
 `secure-keys` is a Ruby CLI that generates a `SecureKeys.xcframework` for iOS apps. It reads secret values from macOS Keychain on local machines or environment variables in CI, encrypts those values with AES-256-GCM, writes a Swift API, builds an XCFramework, and optionally adds that framework to an Xcode target.
 
+## Project Architecture
+
+The gem entry point is `require 'secure_keys'`. Implementations live in `lib/secure_keys/`.
+
+| Directory | Responsibility |
+| --- | --- |
+| `domain/` | Secret contracts, encrypted values, environment comparisons, detection rules, and findings |
+| `application/` | Framework generation, source scanning, and individual secret validation |
+| `infrastructure/` | Keychain, ENV, YAML, OpenSSL, filesystem, Git, Swift, and Xcode adapters |
+| `interfaces/` | CLI parsing and presentation, and the public Ruby scanner and validator |
+| `bootstrap/` | Default wiring for framework generation |
+
+Existing require paths forward to the new implementation. Both Git and directory scans feed the same rule through the scan use case. Scan reports retain line context and mask detected credentials in `full_line` to keep neighboring credentials out of reports.
+
 ## Requirements
 
 - macOS 11.0 or later
 - Ruby 3.3 or later
-- Xcode command line tools
+- Full Xcode installation with iOS and iOS Simulator SDKs, selected with `xcode-select`
 - iOS 13.0 or later
 
 ## Installation
@@ -427,8 +441,7 @@ If you do not use `--xcframework`, add the framework manually:
 1. Open the Xcode project target.
 2. Open `General`.
 3. Add `.secure-keys/SecureKeys.xcframework` to `Frameworks, Libraries, and Embedded Content`.
-4. Open `Build Settings`.
-5. Add `$(SRCROOT)/.secure-keys` to `Framework Search Paths`.
+4. Choose **Do Not Embed** for the static framework.
 
 ## Swift API
 
@@ -460,7 +473,7 @@ The main output is:
 .secure-keys/SecureKeys.xcframework
 ```
 
-Temporary Swift package and build files are created under `.secure-keys` during generation and removed after the framework is built.
+Generation writes a Swift package manifest and three source files under `Sources/SecureKeys`. `SecureKeys.swift` contains the encrypted cases, `KeyAccess.swift` exposes the public helpers, and `SecretDecoder.swift` handles AES-GCM decryption. A temporary Xcode framework target compiles those same files for device and simulator. The XCFramework contains the static frameworks and their Swift module interfaces. A successful build replaces the corresponding output.
 
 ## Security Notes
 
@@ -679,7 +692,7 @@ Verify CI mode is enabled and that each configured key has a matching environmen
 
 `xcodebuild` fails
 
-Verify Xcode command line tools are installed and selected:
+Verify the selected developer directory points inside Xcode:
 
 ```bash
 xcode-select -p
@@ -687,7 +700,7 @@ xcode-select -p
 
 `SecureKeys.xcframework` is not found by Xcode
 
-Verify `$(SRCROOT)/.secure-keys` is present in `Framework Search Paths` and that the framework is attached to the correct target.
+Verify the XCFramework file reference resolves on disk and appears in the intended target’s **Link Binary With Libraries** phase.
 
 ## Development
 
@@ -712,3 +725,9 @@ bundle exec ./bin/secure-keys --help
 ## License
 
 This project is licensed under the MIT [License](LICENSE).
+
+### Isolated compatibility checks
+
+Run `script/test-docker` for RuboCop and RSpec on Linux. Docker downloads dependencies during image creation. The test container runs offline with a read-only root filesystem, temporary writable storage, and no host mounts.
+
+On a Mac with full Xcode, `script/test-xcode` copies the SwiftUI fixture into a temporary directory and builds it against single and multiple configuration XCFrameworks for device and simulator. It uses synthetic secrets and also exercises `--no-generate` and `--replace`.

@@ -1,0 +1,26 @@
+FROM ruby:3.3-alpine AS base
+
+WORKDIR /suite
+
+FROM base AS dependencies
+
+RUN apk add --no-cache build-base linux-headers yaml-dev
+
+COPY Gemfile Gemfile.lock secure-keys.gemspec ./
+COPY lib/ ./lib/
+
+# Gemfile reads .ruby-version. Test the image's patched Ruby 3.3 runtime.
+RUN ruby -e 'puts RUBY_VERSION' > .ruby-version && bundle install
+
+FROM base AS tests
+
+# The staged-change scanner invokes git at runtime.
+RUN apk add --no-cache git
+
+COPY --from=dependencies /usr/local/bundle/ /usr/local/bundle/
+COPY --from=dependencies /suite/ /suite/
+COPY bin/ ./bin/
+COPY spec/ ./spec/
+COPY .rubocop.yml .rspec README.md LICENSE ./
+
+CMD ["sh", "-ec", "bundle exec rubocop --cache false && bundle exec rspec"]

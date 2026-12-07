@@ -34,3 +34,7 @@ jobs:
 
       - name: Run tests
         run: bundle exec rspec
+
+      - name: Build the SwiftUI consumer for device and simulator
+        if: runner.os == 'macOS'
+        run: script/test-xcode

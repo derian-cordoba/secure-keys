@@ -1,0 +1,15 @@
+#!/bin/sh
+
+set -eu
+
+cd "$(dirname "$0")/.."
+
+docker build --pull -f script/Dockerfile.test -t secure-keys-tests .
+
+docker run --rm --network none \
+  --read-only \
+  --cap-drop ALL \
+  --security-opt no-new-privileges \
+  --tmpfs /tmp:rw,exec,nosuid \
+  --tmpfs /suite/coverage:rw \
+  --env HOME=/tmp secure-keys-tests

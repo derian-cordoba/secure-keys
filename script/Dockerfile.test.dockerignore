@@ -1,0 +1,15 @@
+**
+!Gemfile
+!Gemfile.lock
+!secure-keys.gemspec
+!.ruby-version
+!lib/
+!lib/**
+!bin/
+!bin/**
+!spec/
+!spec/**
+!.rubocop.yml
+!.rspec
+!README.md
+!LICENSE

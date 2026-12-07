@@ -18,7 +18,7 @@ Gem::Specification.new do |spec|
   spec.license        = 'MIT'
   spec.homepage       = SecureKeys::HOMEPAGE_URI
   spec.bindir         = 'bin'
-  spec.require_paths  = %w[*/lib]
+  spec.require_paths  = %w[lib]
   spec.platform       = Gem::Platform::RUBY
   spec.metadata       = {
     'bug_tracker_uri' => "#{SecureKeys::HOMEPAGE_URI}/issues",
@@ -30,8 +30,7 @@ Gem::Specification.new do |spec|
     'rubygems_mfa_required' => 'true',
   }
 
-  spec.files = Dir.glob('*/lib/**/*',
-                        File::FNM_DOTMATCH) + Dir['bin/*'] + Dir['*/README.md'] + %w[README.md]
+  spec.files = Dir['lib/**/*.rb', 'lib/secure_keys/infrastructure/generation/templates/*.swift', 'bin/*'] + %w[README.md LICENSE]
   spec.executables = spec.files.grep(%r{^bin/}) { |file| File.basename(file) }
 
   spec.add_dependency 'base64', '~> 0.2.0'

@@ -134,7 +134,11 @@ describe(SecureKeys::Validation::Validator) do
     stripe_key = "sk_live_51H#{'a' * 24}"
 
     # when
-    result = validator.validate(key: :stripeKey, value: stripe_key, options: { allow_production: true })
+    result = validator.validate(
+      key: :stripeKey,
+      value: stripe_key,
+      options: { allow_production: true }
+    )
 
     # then
     production_issue = result.issues.find { |i| i.type == :production_key_detected }
@@ -146,7 +150,11 @@ describe(SecureKeys::Validation::Validator) do
     stripe_publishable_key = "pk_test_51H#{'a' * 24}"
 
     # when
-    result = validator.validate(key: :stripeKey, value: stripe_publishable_key, options: { warn_on_pattern: true })
+    result = validator.validate(
+      key: :stripeKey,
+      value: stripe_publishable_key,
+      options: { warn_on_pattern: true }
+    )
 
     # then
     pattern_issue = result.issues.find { |i| i.type == :pattern_detected }

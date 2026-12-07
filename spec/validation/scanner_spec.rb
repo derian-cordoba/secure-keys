@@ -131,7 +131,10 @@ describe(SecureKeys::Validation::Scanner) do
 
   it('should detect a Google Cloud API key in a .swift file') do
     # given
-    write_fixture(name: 'Config.swift', content: "let apiKey = \"AIzaSyDaGmWKa4JsXZ-HjGw7ISLn_3namBGewQe\"\n")
+    write_fixture(
+      name: 'Config.swift',
+      content: "let apiKey = \"AIzaSyDaGmWKa4JsXZ-HjGw7ISLn_3namBGewQe\"\n"
+    )
 
     # when
     result = scanner.scan_directory(path: temp_dir)
@@ -252,7 +255,10 @@ describe(SecureKeys::Validation::Scanner) do
   it('should detect a generic suspicious assignment not covered by specific patterns') do
     # given — "credential" is not matched by any specific PATTERN keyword,
     # so check_suspicious_assignments should catch it
-    write_fixture(name: 'config.rb', content: "credential = 'my-internal-service-value-not-a-known-pattern'\n")
+    write_fixture(
+      name: 'config.rb',
+      content: "credential = 'my-internal-service-value-not-a-known-pattern'\n"
+    )
 
     # when
     result = scanner.scan_directory(path: temp_dir)
@@ -267,8 +273,8 @@ describe(SecureKeys::Validation::Scanner) do
 
   it('should return a clean result when the git diff is empty') do
     # given
-    allow(SecureKeys::Core::Console::Shell).to(
-      receive(:sh).with(command: 'git diff --cached').and_return(['', nil, nil])
+    allow_any_instance_of(SecureKeys::Infrastructure::ProcessRunner).to(
+      receive(:capture).with(argv: SecureKeys::Validation::GitSource.argv(staged_only: true)).and_return('')
     )
 
     # when
@@ -289,8 +295,8 @@ describe(SecureKeys::Validation::Scanner) do
       +token = '#{token}'
     DIFF
 
-    allow(SecureKeys::Core::Console::Shell).to(
-      receive(:sh).with(command: 'git diff --cached').and_return([diff, nil, nil])
+    allow_any_instance_of(SecureKeys::Infrastructure::ProcessRunner).to(
+      receive(:capture).with(argv: SecureKeys::Validation::GitSource.argv(staged_only: true)).and_return(diff)
     )
 
     # when
@@ -314,8 +320,8 @@ describe(SecureKeys::Validation::Scanner) do
       -token = '#{token}'
     DIFF
 
-    allow(SecureKeys::Core::Console::Shell).to(
-      receive(:sh).with(command: 'git diff --cached').and_return([diff, nil, nil])
+    allow_any_instance_of(SecureKeys::Infrastructure::ProcessRunner).to(
+      receive(:capture).with(argv: SecureKeys::Validation::GitSource.argv(staged_only: true)).and_return(diff)
     )
 
     # when
@@ -327,8 +333,8 @@ describe(SecureKeys::Validation::Scanner) do
 
   it('should scan unstaged changes when staged_only is false') do
     # given
-    allow(SecureKeys::Core::Console::Shell).to(
-      receive(:sh).with(command: 'git diff').and_return(['', nil, nil])
+    allow_any_instance_of(SecureKeys::Infrastructure::ProcessRunner).to(
+      receive(:capture).with(argv: SecureKeys::Validation::GitSource.argv(staged_only: false)).and_return('')
     )
 
     # when

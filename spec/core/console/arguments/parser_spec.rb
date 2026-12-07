@@ -47,6 +47,10 @@ describe(SecureKeys::Core::Console::Argument::Parser) do
       '',
       '-h, --help                       Use the provided commands to select the params',
       '--[no-]add                   Add the SecureKeys XCFramework to the Xcode project (default: true)',
+      '-c CONFIGURATION,                The build configuration to use (default: Release)',
+      '--configuration',
+      '--configurations CONFIGURATIONS',
+      'Comma-separated list of configurations for multi-config mode (e.g. Debug,Release)',
       '-t, --target TARGET              The target to add the xcframework',
       '-r, --replace                    Replace the existing xcframework in the Xcode project (default: false)',
       '-x, --xcodeproj XCODEPROJ        The Xcode project path (default: the first found Xcode project)'
