@@ -100,6 +100,34 @@ jobs:
               prerelease: false
             });
 
+      - name: Update the Homebrew formula
+        env:
+          GH_PAT: ${{ secrets.GH_PAT }}
+          VERSION: ${{ steps.release.outputs.version }}
+          TAP_REPOSITORY: ${{ vars.HOMEBREW_TAP_REPOSITORY || 'DerianCordobaPerez/homebrew-secure-keys-generator' }}
+          SOURCE_REPOSITORY: ${{ vars.HOMEBREW_SOURCE_REPOSITORY || 'derian-cordoba/secure-keys' }}
+        run: |
+          url="https://github.com/${SOURCE_REPOSITORY}/archive/refs/tags/v${VERSION}.tar.gz"
+          sha=$(curl -fsSL --retry 5 --retry-all-errors "$url" | shasum -a 256 | cut -d ' ' -f 1)
+
+          git clone "https://x-access-token:${GH_PAT}@github.com/${TAP_REPOSITORY}.git" "$RUNNER_TEMP/tap"
+          cd "$RUNNER_TEMP/tap"
+
+          sed -i '' -E \
+            -e "s|archive/refs/tags/v[0-9]+\.[0-9]+\.[0-9]+\.tar\.gz|archive/refs/tags/v${VERSION}.tar.gz|" \
+            -e "s|sha256 '[0-9a-f]{64}'|sha256 '${sha}'|" \
+            Formula/secure-keys.rb
+
+          if git diff --quiet; then
+            echo "Formula already points to v${VERSION}"
+            exit 0
+          fi
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -am "chore(root): updated formula version to v${VERSION}"
+          git push
+
       - name: Clean up
         run: |
           rm -rf $HOME/.gem

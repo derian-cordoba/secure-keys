@@ -63,7 +63,12 @@ describe(SecureKeys::Validation::ValidationIssue) do
 
   it('should use the critical icon for critical severity') do
     # given
-    critical_issue = described_class.new(severity: :critical, type: :t, message: 'm', recommendation: nil)
+    critical_issue = described_class.new(
+      severity: :critical,
+      type: :t,
+      message: 'm',
+      recommendation: nil
+    )
 
     # when / then
     expect(critical_issue.to_s).to(include('🔴'))
@@ -71,7 +76,12 @@ describe(SecureKeys::Validation::ValidationIssue) do
 
   it('should use the error icon for error severity') do
     # given
-    error_issue = described_class.new(severity: :error, type: :t, message: 'm', recommendation: nil)
+    error_issue = described_class.new(
+      severity: :error,
+      type: :t,
+      message: 'm',
+      recommendation: nil
+    )
 
     # when / then
     expect(error_issue.to_s).to(include('❌'))

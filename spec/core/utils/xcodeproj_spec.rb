@@ -33,7 +33,10 @@ describe(SecureKeys::Swift::Xcodeproj) do
 
     # when
     # define the argument handler
-    SecureKeys::Core::Console::Argument::Handler.deep_merge(key: :xcframework, value: { xcodeproj: expected_xcodeproj_path })
+    SecureKeys::Core::Console::Argument::Handler.deep_merge(
+      key: :xcframework,
+      value: { xcodeproj: expected_xcodeproj_path }
+    )
     xcodeproj = SecureKeys::Swift::Xcodeproj.xcodeproj
 
     # then
@@ -50,8 +53,10 @@ describe(SecureKeys::Swift::Xcodeproj) do
     # define the env variable
     ENV['SECURE_KEYS_XCFRAMEWORK_XCODEPROJ'] = expected_xcodeproj_path
     xcodeproj = SecureKeys::Swift::Xcodeproj.xcodeproj
-    xcodeproj_target = SecureKeys::Swift::Xcodeproj.xcodeproj_target_by_target_name(xcodeproj:,
-                                                                                    target_name: expected_target_name)
+    xcodeproj_target = SecureKeys::Swift::Xcodeproj.xcodeproj_target_by_target_name(
+      xcodeproj:,
+      target_name: expected_target_name
+    )
 
     # then
     expect(xcodeproj_target).not_to(be_nil)
@@ -71,8 +76,10 @@ describe(SecureKeys::Swift::Xcodeproj) do
 
     # then
     expect do
-      SecureKeys::Swift::Xcodeproj.xcodeproj_target_by_target_name(xcodeproj:,
-                                                                   target_name: expected_target_name)
+      SecureKeys::Swift::Xcodeproj.xcodeproj_target_by_target_name(
+        xcodeproj:,
+        target_name: expected_target_name
+      )
     end.to(raise_error(StandardError, expected_error_message))
   end
 end

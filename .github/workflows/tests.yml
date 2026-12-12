@@ -34,3 +34,11 @@ jobs:
 
       - name: Run tests
         run: bundle exec rspec
+
+      - name: Build the SwiftUI consumer for device and simulator
+        if: runner.os == 'macOS'
+        run: script/test-xcode
+
+      - name: Test the SecureKeysMacros package
+        if: runner.os == 'macOS'
+        run: swift test --package-path swift/SecureKeysMacros

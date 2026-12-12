@@ -1,0 +1,52 @@
+# Changelog
+
+## 2.0.0
+
+This release brings a new default integration, build-phase mode. It replaces the prebuilt XCFramework, which is now deprecated. The XCFramework commands still work in 2.0 but print a warning, and they will be removed in **3.0**.
+
+### Highlights
+
+- **Build-phase mode.**
+  - `secure-keys source install --target YourApp` adds a Run Script phase. On every build it regenerates an encrypted, git-ignored `SecureKeys.swift`, which is compiled straight into the app.
+  - Each secret has its own AES-256-GCM key, split into two XOR shares.
+  - Secret names, plaintext values and whole keys don't appear in a stripped binary, and `spec/generation/binary_leak_spec.rb` checks this.
+- **Key-path helpers.** `key(for: \.apiKey)` and `key(\.apiKey)` are checked by the compiler and autocompleted (Swift 6.1 / Xcode 16.3+). `SecureKeys.apiKey` works on any Swift version.
+- **Redacted mode.**
+  - `--redacted` turns secrets into `SecureKeys.Secret`, which prints as `<redacted>`. Read the value with `reveal()` or `withValue(_:)`.
+  - `install --strict` adds `-Werror DeprecatedDeclaration`, so printing, interpolating or logging a secret fails the build.
+- **Environments per build configuration.** `--environments Debug=development,Release=production` sets `SECURE_KEYS_ENV` for each configuration.
+- **Safer generation.**
+  - Keys listed under `server_only` in `.secure-keys.yml` are refused.
+  - Values that look like live production credentials are refused unless you pass `--allow-production`.
+- **`secure-keys validate lint`.** Finds generated secrets passed to `print`, `NSLog`, `os_log`, assertions and `Logger` calls in `.swift`, `.m` and `.mm` files.
+- **`swift/SecureKeysMacros` (optional package).**
+  - `@Redacted` / `@Sensitive` hide runtime tokens in your own types.
+  - `#obfuscated("…")` keeps non-secret literals out of `strings` output.
+- **Multiple environments.** `secure-keys env init | list | diff`, plus `env generate` for the deprecated XCFramework mode.
+- **Docs.** The README and the GitHub Pages guide have been rewritten, with diagrams and examples.
+
+### Upgrade notes
+
+- **Moving to build-phase mode (recommended):**
+  1. Run `secure-keys source install --target YourApp`. It also unlinks the old `SecureKeys.xcframework`.
+  2. Remove `import SecureKeys`.
+  3. Change `key(for: .name)` to `key(for: \.name)`, and `SecureKey.name.decryptedValue` to `SecureKeys.name`.
+  4. `"name".secretKey` has no replacement.
+- **Staying on the XCFramework for now:**
+  - Bare `secure-keys` and `--xcframework` still build and link it, with a deprecation warning.
+  - The XCFramework now contains static frameworks (with Swift module interfaces) instead of bare static libraries. It is still linked statically, so choose **Do Not Embed** in Xcode.
+  - To keep the 1.x behavior, use `gem 'secure-keys', '~> 1.2'` or `brew install derian-cordoba/secure-keys/secure-keys@1`.
+- **Behavior changes:**
+  - `validate scan` now fails when the given path doesn't exist.
+  - The scanner now reads `.env` dotfiles, reports every match on a line, and keeps going past invalid UTF-8.
+- **Dependencies:** the `json` requirement is relaxed from `~> 2.10.2` to `~> 2.10`, so installs can resolve a `json` release with the heap buffer overflow fix (2.19.9 or later).
+- **Ruby code layout:** the implementation moved to `lib/secure_keys/` (domain, application, infrastructure, interfaces). The old `lib/core`, `lib/environment`, `lib/validation` and `lib/services` require paths still work as compatibility shims.
+
+### Requirements
+
+- Ruby 3.3 or later
+- Full Xcode
+- iOS 13, macOS 10.15, tvOS 13 or watchOS 6 deployment targets
+- Swift 6.1 / Xcode 16.3+ for the key-path helpers and `--strict`
+
+Older releases: see [GitHub Releases](https://github.com/derian-cordoba/secure-keys/releases).

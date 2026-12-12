@@ -23,7 +23,7 @@ describe(SecureKeys::Core::Console::Argument::Parser) do
       '-h, --help                       Use the provided commands to select the params',
       '--ci                         Enable CI mode (default: false)',
       '-d, --delimiter DELIMITER        The delimiter to use for the key access (default: ",")',
-      '--[no-]generate              Generate the SecureKeys.xcframework',
+      '--[no-]generate              Generate the SecureKeys.xcframework (deprecated: use `secure-keys source`)',
       '-i, --identifier IDENTIFIER      The identifier to use for the key access (default: "secure-keys")',
       '--verbose                    Enable verbose mode (default: false)',
       '-v, --version                    Show the secure-keys version',
@@ -47,6 +47,8 @@ describe(SecureKeys::Core::Console::Argument::Parser) do
       '',
       '-h, --help                       Use the provided commands to select the params',
       '--[no-]add                   Add the SecureKeys XCFramework to the Xcode project (default: true)',
+      '-c CONFIGURATION,                The build configuration to use (default: Release)',
+      '--configuration',
       '-t, --target TARGET              The target to add the xcframework',
       '-r, --replace                    Replace the existing xcframework in the Xcode project (default: false)',
       '-x, --xcodeproj XCODEPROJ        The Xcode project path (default: the first found Xcode project)'

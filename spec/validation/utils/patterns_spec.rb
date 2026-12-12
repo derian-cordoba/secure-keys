@@ -13,15 +13,19 @@ describe(SecureKeys::Validation) do
 
   it('should have required keys on every entry') do
     patterns.each do |type, config|
-      expect(config.keys).to(include(:pattern, :description, :severity),
-                             "#{type} is missing one or more required keys")
+      expect(config.keys).to(
+        include(:pattern, :description, :severity),
+        "#{type} is missing one or more required keys"
+      )
     end
   end
 
   it('should have a Regexp as the :pattern value on every entry') do
     patterns.each do |type, config|
-      expect(config[:pattern]).to(be_a(Regexp),
-                                  "#{type} :pattern is not a Regexp, got #{config[:pattern].class}")
+      expect(config[:pattern]).to(
+        be_a(Regexp),
+        "#{type} :pattern is not a Regexp, got #{config[:pattern].class}"
+      )
     end
   end
 
@@ -29,8 +33,10 @@ describe(SecureKeys::Validation) do
     valid_severities = %i[low medium high critical]
 
     patterns.each do |type, config|
-      expect(valid_severities).to(include(config[:severity]),
-                                  "#{type} has unknown severity: #{config[:severity]}")
+      expect(valid_severities).to(
+        include(config[:severity]),
+        "#{type} has unknown severity: #{config[:severity]}"
+      )
     end
   end
 

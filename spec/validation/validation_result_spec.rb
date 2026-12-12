@@ -34,7 +34,12 @@ describe(SecureKeys::Validation::ValidationResult) do
   end
 
   def build_result(issues: [], detected_type: nil)
-    described_class.new(key: :api_key, value: 'some_value', issues:, detected_type:)
+    described_class.new(
+      key: :api_key,
+      value: 'some_value',
+      issues:,
+      detected_type:
+    )
   end
 
   # MARK: valid?

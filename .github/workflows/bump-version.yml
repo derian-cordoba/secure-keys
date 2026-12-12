@@ -48,7 +48,10 @@ jobs:
 
           echo "version=$version" >> $GITHUB_OUTPUT
 
+      # Exit code 78 ("neutral") is not supported by GitHub Actions and fails the job,
+      # so expose the result as an output and skip the remaining steps instead.
       - name: Check if version is already bumped
+        id: current
         if: steps.release.outputs.version != ''
         env:
           VERSION: ${{ steps.release.outputs.version }}
@@ -56,12 +59,14 @@ jobs:
           current_version="$(bundle exec bump current)"
 
           if [[ "$current_version" == "$VERSION" ]]; then
-            echo "✅ Version is already bumped"
-            exit 78
+            echo "bumped=true" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Version already bumped::v$VERSION is already set in lib/version.rb. Open the pull request from ${GITHUB_REF_NAME} to the base branch manually."
+          else
+            echo "bumped=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Bump version
-        if: steps.release.outputs.version != ''
+        if: steps.release.outputs.version != '' && steps.current.outputs.bumped != 'true'
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
@@ -71,7 +76,7 @@ jobs:
           bundle config set frozen true
 
       - uses: peter-evans/create-pull-request@v7
-        if: steps.release.outputs.version != ''
+        if: steps.release.outputs.version != '' && steps.current.outputs.bumped != 'true'
         with:
           token: ${{ secrets.GH_PAT }}
           base: ${{ vars.BASE_BRANCH || 'main' }}

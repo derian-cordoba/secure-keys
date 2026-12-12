@@ -77,7 +77,11 @@ describe(SecureKeys::Environment::EnvironmentConfig) do
 
   it('should return true when source is environment') do
     # given
-    config = described_class.new(name: 'production', identifier: 'prod', source: 'environment')
+    config = described_class.new(
+      name: 'production',
+      identifier: 'prod',
+      source: 'environment'
+    )
 
     # then
     expect(config.ci_mode?).to(be(true))
@@ -85,7 +89,11 @@ describe(SecureKeys::Environment::EnvironmentConfig) do
 
   it('should return false when source is keychain') do
     # given
-    config = described_class.new(name: 'development', identifier: 'dev', source: 'keychain')
+    config = described_class.new(
+      name: 'development',
+      identifier: 'dev',
+      source: 'keychain'
+    )
 
     # then
     expect(config.ci_mode?).to(be(false))
