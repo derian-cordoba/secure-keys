@@ -1,0 +1,127 @@
+import SecureKeysMacros
+import SecureKeysMacrosPlugin
+import SwiftSyntaxMacroExpansion
+import SwiftSyntaxMacros
+import SwiftSyntaxMacrosGenericTestSupport
+import Testing
+
+private let macros: [String: MacroSpec] = [
+    // The compiler passes the conformances the type still lacks; declare all three here
+    "Redacted": MacroSpec(type: RedactedMacro.self, conformances: ["CustomStringConvertible", "CustomDebugStringConvertible", "CustomReflectable"]),
+    "Sensitive": MacroSpec(type: SensitiveMacro.self),
+]
+
+@Suite struct RedactedMacroTests {
+    @Test func expandsDescriptionAndMirrorHidingSensitiveProperties() {
+        assertExpansion(
+            """
+            @Redacted
+            public struct Session {
+                let userID: String
+                @Sensitive var accessToken: String
+                static let shared = 1
+                var isExpired: Bool { false }
+            }
+            """,
+            expandedSource: """
+            public struct Session {
+                let userID: String
+                var accessToken: String
+                static let shared = 1
+                var isExpired: Bool { false }
+            }
+
+            extension Session: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+                public var description: String {
+                    "Session(userID: \\(String(reflecting: self.userID)), accessToken: <redacted>)"
+                }
+
+                public var debugDescription: String {
+                    description
+                }
+
+                public var customMirror: Mirror {
+                    Mirror(self, children: ["userID": self.userID, "accessToken": "<redacted>"], displayStyle: .struct)
+                }
+            }
+            """,
+            macros: macros
+        )
+    }
+
+    @Test func warnsWhenNothingIsSensitive() {
+        assertExpansion(
+            """
+            @Redacted
+            struct Plain {
+                let id: Int
+            }
+            """,
+            expandedSource: """
+            struct Plain {
+                let id: Int
+            }
+
+            extension Plain: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+                var description: String {
+                    "Plain(id: \\(String(reflecting: self.id)))"
+                }
+
+                var debugDescription: String {
+                    description
+                }
+
+                var customMirror: Mirror {
+                    Mirror(self, children: ["id": self.id], displayStyle: .struct)
+                }
+            }
+            """,
+            diagnostics: [
+                DiagnosticSpec(message: "@Redacted has no @Sensitive stored property to hide", line: 1, column: 1, severity: .warning),
+            ],
+            macros: macros
+        )
+    }
+
+    @Test func rejectsEnums() {
+        assertExpansion(
+            """
+            @Redacted
+            enum Mode {
+                case a
+            }
+            """,
+            expandedSource: """
+            enum Mode {
+                case a
+            }
+            """,
+            diagnostics: [
+                DiagnosticSpec(message: "@Redacted can only be applied to a struct, class or actor", line: 1, column: 1),
+            ],
+            macros: macros
+        )
+    }
+}
+
+// MARK: - Runtime
+
+@Redacted
+private struct Credentials {
+    let username: String
+    @Sensitive let password: String
+}
+
+@Suite struct RedactedRuntimeTests {
+    @Test func printsRedactedEverywhere() {
+        let credentials = Credentials(username: "demo-user", password: "not-a-real-password")
+        var dumped = ""
+        dump(credentials, to: &dumped)
+
+        for output in [String(describing: credentials), String(reflecting: credentials), "\(credentials)", dumped] {
+            #expect(!output.contains("not-a-real-password"), "\(output)")
+            #expect(output.contains("<redacted>"), "\(output)")
+            #expect(output.contains("demo-user"), "\(output)")
+        }
+    }
+}

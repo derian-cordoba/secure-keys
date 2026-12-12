@@ -1,7 +1,11 @@
 #!/usr/bin/env ruby
 
 require 'bundler/setup'
-require 'dotenv/load'
+begin
+  require 'dotenv/load'
+rescue SystemCallError
+  # .env can be unreadable inside Xcode's sandboxed script phases; secrets come from the Keychain or ENV there
+end
 require_relative '../lib/secure_keys'
 
 # Generate the keys

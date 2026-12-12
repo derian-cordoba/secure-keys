@@ -15,7 +15,7 @@ module SecureKeys
         def run
           result = execute_scan
           print_result(result:)
-          save_report(result:) if Console::Argument::Scan::Handler.fetch(key: :output)
+          save_report(result:) if handler.fetch(key: :output)
           exit(result.clean? ? 0 : 1)
         rescue Errno::ENOENT => e
           Core::Console::Logger.kill!(message: "Scan path not found: #{e.message}")
@@ -23,16 +23,21 @@ module SecureKeys
 
         private
 
+        # Resolved CLI options for this subcommand
+        def handler
+          Console::Argument::Scan::Handler
+        end
+
         # Build optional scanner overrides from CLI arguments via Handler.fetch
         # @return [Hash] A sparse options hash (only keys explicitly provided by the user)
         def scanner_options
           options = {}
 
-          if (extensions = Console::Argument::Scan::Handler.fetch(key: :extensions))
+          if (extensions = handler.fetch(key: :extensions))
             options[:extensions] = extensions.split(',').map(&:strip)
           end
 
-          if (excludes = Console::Argument::Scan::Handler.fetch(key: :excludes))
+          if (excludes = handler.fetch(key: :excludes))
             options[:excludes] = excludes.split(',').map(&:strip)
           end
 
@@ -44,11 +49,11 @@ module SecureKeys
         def execute_scan
           scanner = Scanner.new(options: scanner_options)
 
-          if Console::Argument::Scan::Handler.fetch(key: :staged, default: false)
+          if handler.fetch(key: :staged, default: false)
             Core::Console::Logger.important(message: 'Scanning staged git changes...')
             scanner.scan_git_diff(staged_only: true)
           else
-            path = Console::Argument::Scan::Handler.fetch(key: :path, default: '.')
+            path = handler.fetch(key: :path, default: '.')
             Core::Console::Logger.important(message: "Scanning directory: #{path}")
             scanner.scan_directory(path:)
           end
@@ -116,7 +121,7 @@ module SecureKeys
         # @param result [ScanResult] The scan result to serialise
         # @return [void]
         def save_report(result:)
-          output = Console::Argument::Scan::Handler.fetch(key: :output)
+          output = handler.fetch(key: :output)
           File.write(output, JSON.pretty_generate(result.to_h))
           Core::Console::Logger.success(message: "Report saved to: #{output}")
         end

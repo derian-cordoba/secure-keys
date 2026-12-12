@@ -1,0 +1,185 @@
+require 'open3'
+require 'tmpdir'
+require 'xcodeproj'
+
+describe('secure-keys source') do
+  let(:bin) { File.expand_path('../../bin/secure-keys', __dir__) }
+  let(:dir) { Dir.mktmpdir('secure_keys_source_cli_spec') }
+  let(:output) { File.join(dir, '.secure-keys/Generated/SecureKeys.swift') }
+  let(:ci_env) do
+    {
+      'SECURE_KEYS_CI' => 'true',
+      'SECURE_KEYS_IDENTIFIER' => 'apiKey,github-token',
+      'apiKey' => 'api-value',
+      'github-token' => 'gh-value',
+    }
+  end
+
+  after(:each) do
+    FileUtils.rm_rf(dir)
+  end
+
+  def run(*args, env: ci_env)
+    stdout, stderr, status = Open3.capture3(env, bin, 'source', *args, chdir: dir)
+    [stdout + stderr, status.exitstatus]
+  end
+
+  # MARK: generate
+
+  it('should write the hardened Swift source to the default path') do
+    log, code = run
+
+    expect(code).to(eq(0), log)
+    expect(File.read(output)).to(include('internal static var `apiKey`: String', 'internal static var `githubToken`: String'))
+  end
+
+  it('should write to a custom output with a public access level and custom type name') do
+    _, code = run('--output', 'Gen/Keys.swift', '--access-level', 'public', '--type-name', 'AppSecrets')
+
+    expect(code).to(eq(0))
+    expect(File.read(File.join(dir, 'Gen/Keys.swift'))).to(include('public enum AppSecrets {'))
+  end
+
+  it('should exit 1 and write nothing when a secret is missing') do
+    log, code = run(env: ci_env.merge('SECURE_KEYS_IDENTIFIER' => 'apiKey,missingKey'))
+
+    expect(code).to(eq(1))
+    expect(log).to(include('Missing secret: missingKey'))
+    expect(File.exist?(output)).to(be(false))
+  end
+
+  it('should refuse a live production credential unless --allow-production is passed') do
+    env = ci_env.merge('apiKey' => "sk_live_#{'a' * 24}")
+
+    log, code = run(env:)
+    expect(code).to(eq(1))
+    expect(log).to(include('--allow-production'))
+
+    _, code = run('--allow-production', env:)
+    expect(code).to(eq(0))
+  end
+
+  it('should wrap values in SecureKeys.Secret with --redacted') do
+    log, code = run('--redacted')
+
+    expect(code).to(eq(0), log)
+    expect(File.read(output)).to(include('internal static var `apiKey`: Secret {', 'internal struct Secret:'))
+  end
+
+  it('should exit 1 for names that are not valid Swift identifiers') do
+    log, code = run(env: ci_env.merge('SECURE_KEYS_IDENTIFIER' => '1password,apiKey'))
+
+    expect(code).to(eq(1))
+    expect(log).to(include('not valid Swift identifiers'))
+  end
+
+  # MARK: environments
+
+  context('with .secure-keys.yml') do
+    before(:each) do
+      File.write(File.join(dir, '.secure-keys.yml'), <<~YAML)
+        environments:
+          production:
+            source: environment
+            keys: [apiKey]
+            server_only: [adminToken]
+          locked:
+            source: environment
+            keys: [apiKey, adminToken]
+            server_only: [adminToken]
+      YAML
+    end
+
+    it('should use the keys of the environment selected with --env') do
+      _, code = run('--env', 'production', env: { 'apiKey' => 'api-value' })
+
+      expect(code).to(eq(0))
+      expect(File.read(output)).to(include('`apiKey`'))
+      expect(File.read(output)).not_to(include('githubToken'))
+    end
+
+    it('should select the environment from SECURE_KEYS_ENV (the Xcode build setting)') do
+      _, code = run(env: { 'SECURE_KEYS_ENV' => 'production', 'apiKey' => 'api-value' })
+
+      expect(code).to(eq(0))
+    end
+
+    it('should ignore an unrelated bare ENV variable') do
+      _, code = run(env: ci_env.merge('ENV' => '/home/user/.shrc'))
+
+      expect(code).to(eq(0))
+    end
+
+    it('should refuse server-only keys') do
+      log, code = run('--env', 'locked', env: { 'apiKey' => 'a', 'adminToken' => 'b' })
+
+      expect(code).to(eq(1))
+      expect(log).to(include('Server-only secrets cannot be embedded in the app: adminToken'))
+    end
+
+    it('should exit 1 with the available environments for an unknown one') do
+      log, code = run('--env', 'qa')
+
+      expect(code).to(eq(1))
+      expect(log).to(include('Available environments: production, locked'))
+    end
+  end
+
+  # MARK: install
+
+  context('install') do
+    before(:each) do
+      project = Xcodeproj::Project.new(File.join(dir, 'App.xcodeproj'))
+      project.new_target(:application, 'App', :ios, '16.0')
+      project.save
+    end
+
+    it('should install the build phase into the target') do
+      log, code = run('install', '--target', 'App', '--environments', 'Debug=development,Release=production')
+
+      expect(code).to(eq(0), log)
+      target = Xcodeproj::Project.open(File.join(dir, 'App.xcodeproj')).targets.first
+      expect(target.build_phases.first.display_name).to(eq('[secure-keys] Generate secrets'))
+      expect(target.build_configurations.map { |config| config.build_settings['SECURE_KEYS_ENV'] }).to(contain_exactly('development', 'production'))
+    end
+
+    it('should install a redacted phase and the strict compiler flag with --strict') do
+      log, code = run('install', '--target', 'App', '--strict')
+
+      expect(code).to(eq(0), log)
+      expect(log).to(include('.reveal()'))
+      target = Xcodeproj::Project.open(File.join(dir, 'App.xcodeproj')).targets.first
+      expect(target.build_phases.first.shell_script).to(include('source --output "$SCRIPT_OUTPUT_FILE_0" --redacted'))
+      expect(target.build_configurations.map { |config| config.build_settings['OTHER_SWIFT_FLAGS'] }.uniq).to(eq(['$(inherited) -Werror DeprecatedDeclaration']))
+    end
+
+    it('should exit 1 without --target') do
+      log, code = run('install')
+
+      expect(code).to(eq(1))
+      expect(log).to(include('Missing --target'))
+    end
+
+    it('should exit 1 for an unknown target') do
+      log, code = run('install', '--target', 'Nope')
+
+      expect(code).to(eq(1))
+      expect(log).to(include("Target 'Nope' was not found"))
+    end
+
+    it('should exit 1 for a malformed --environments map') do
+      log, code = run('install', '--target', 'App', '--environments', 'Debug')
+
+      expect(code).to(eq(1))
+      expect(log).to(include('expected Configuration=environment'))
+    end
+  end
+
+  # MARK: legacy deprecation
+
+  it('should print a deprecation warning when generating an XCFramework') do
+    log, = Open3.capture3(ci_env, bin, '--ci', chdir: dir)
+
+    expect(log).to(include('[DEPRECATED] XCFramework generation is deprecated'))
+  end
+end

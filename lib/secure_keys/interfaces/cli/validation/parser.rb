@@ -5,6 +5,9 @@ require_relative '../logger'
 require_relative 'scan/handler'
 require_relative 'scan/parser'
 require_relative 'actions/scan'
+require_relative 'lint/handler'
+require_relative 'lint/parser'
+require_relative 'actions/lint'
 
 module SecureKeys
   module Validation
@@ -29,6 +32,9 @@ module SecureKeys
             when 'scan'
               Scan::Parser.new
               Actions::Scan.new.run
+            when 'lint'
+              Lint::Parser.new
+              Actions::Lint.new.run
             when nil, '--help', '-h'
               puts self
               exit(0)
@@ -51,12 +57,14 @@ module SecureKeys
             separator('')
             separator('Subcommands:')
             separator("\tscan [path]   Scan a directory or staged git changes for exposed secrets")
+            separator("\tlint [path]   Find secrets passed to print/logging calls in Swift and Objective-C")
             separator('')
             separator('Examples:')
             separator("\tsecure-keys validate scan")
             separator("\tsecure-keys validate scan ./src")
             separator("\tsecure-keys validate scan --staged")
             separator("\tsecure-keys validate scan --output report.json")
+            separator("\tsecure-keys validate lint Sources")
           end
         end
       end

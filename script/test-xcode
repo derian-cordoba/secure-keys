@@ -6,16 +6,77 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 
 export BUNDLE_GEMFILE="$repo/Gemfile"
 
-workspace=$(mktemp -d)
+root=$(mktemp -d)
 
-trap 'rm -rf "$workspace"' EXIT
-cp -R "$repo/fixtures/SwiftUIApp+Backend/client/." "$workspace/"
-cd "$workspace"
+trap 'rm -rf "$root"' EXIT
 
 export SECURE_KEYS_IDENTIFIER=superSecret,firebaseApiKey,stripeApiKey
 export superSecret=fixture-only firebaseApiKey=fixture-only stripeApiKey=fixture-only
 
 cli="$repo/bin/secure-keys"
+
+fresh_fixture() {
+  rm -rf "$1"
+  mkdir -p "$1"
+  cp -R "$repo/fixtures/SwiftUIApp+Backend/client/." "$1/"
+}
+
+# MARK: Build-phase mode (recommended): sources are generated on every build
+
+workspace="$root/build-phase"
+fresh_fixture "$workspace"
+cd "$workspace"
+
+bundle exec "$cli" source install --target SwiftUIApp
+
+# Migrate the app code from the XCFramework API: drop the import and turn `.name` into a key path `\.name`
+sed -i '' -e '/^import SecureKeys$/d' -e 's/key(for: \.\([A-Za-z]*\))/key(for: \\.\1)/g' SwiftUIApp/ContentView.swift
+
+# The phase runs this repo's CLI; the CI variables above provide the secrets
+export SECURE_KEYS_COMMAND="$cli"
+export SECURE_KEYS_CI=true
+
+for configuration in Debug Release; do
+  for sdk in iphoneos iphonesimulator; do
+    xcodebuild -project SwiftUIApp.xcodeproj -scheme SwiftUIApp -configuration "$configuration" -sdk "$sdk" \
+      -derivedDataPath "$workspace/build-$sdk" CODE_SIGNING_ALLOWED=NO build
+  done
+done
+
+test -f .secure-keys/Generated/SecureKeys.swift
+
+# MARK: Build-phase mode, redacted + strict: printing a secret fails the build
+
+workspace="$root/build-phase-strict"
+fresh_fixture "$workspace"
+cd "$workspace"
+
+bundle exec "$cli" source install --target SwiftUIApp --strict
+
+# Secrets are SecureKeys.Secret values; the plaintext is read with reveal()
+sed -i '' -e '/^import SecureKeys$/d' -e 's/key(for: \.\([A-Za-z]*\))/key(for: \\.\1).reveal()/g' SwiftUIApp/ContentView.swift
+
+for sdk in iphoneos iphonesimulator; do
+  xcodebuild -project SwiftUIApp.xcodeproj -scheme SwiftUIApp -configuration Debug -sdk "$sdk" \
+    -derivedDataPath "$workspace/build-$sdk" CODE_SIGNING_ALLOWED=NO build
+done
+
+# The same code printing the Secret itself must not compile
+sed -i '' -e 's/key(for: \\.superSecret).reveal()/key(for: \\.superSecret)/' SwiftUIApp/ContentView.swift
+if xcodebuild -project SwiftUIApp.xcodeproj -scheme SwiftUIApp -configuration Debug -sdk iphonesimulator \
+  -derivedDataPath "$workspace/build-iphonesimulator" CODE_SIGNING_ALLOWED=NO build >"$workspace/strict.log" 2>&1; then
+  echo 'Expected the strict build to fail when a secret is interpolated' >&2
+  exit 1
+fi
+grep -q 'Secrets must not be interpolated' "$workspace/strict.log"
+
+unset SECURE_KEYS_COMMAND SECURE_KEYS_CI
+
+# MARK: XCFramework mode (deprecated)
+
+workspace="$root/xcframework"
+fresh_fixture "$workspace"
+cd "$workspace"
 
 bundle exec "$cli" --ci
 bundle exec "$cli" --no-generate --xcframework --target SwiftUIApp --replace

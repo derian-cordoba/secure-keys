@@ -29,7 +29,7 @@ module SecureKeys
         Thread.current[:secure_keys_invocation] = self
         yield
         0
-      rescue Infrastructure::ProcessFailure, Domain::SecretUnavailable => e
+      rescue Infrastructure::ProcessFailure, Domain::SecretUnavailable, Domain::SecretRejected, Domain::InvalidSecretName => e
         warn e.message
         1
       rescue SystemExit => e

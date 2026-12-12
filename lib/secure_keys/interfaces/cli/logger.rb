@@ -42,7 +42,7 @@ module SecureKeys
         # Log a deprecated message
         # @param message [String] the message to log
         def deprecated(message:)
-          logger.error(message.to_s.deprecated)
+          logger.warn("[DEPRECATED] #{message}".yellow)
         end
 
         # Log a command message

@@ -20,6 +20,9 @@ module SecureKeys
       # @return [String] The output directory for the generated xcframework
       attr_reader :output
 
+      # @return [Array<String>] Keys that must never be embedded in an app (kept on a server)
+      attr_reader :server_only
+
       # Build an EnvironmentConfig from a raw YAML hash entry
       # @param name [String] The environment name
       # @param data [Hash] The raw YAML hash for this environment
@@ -27,7 +30,8 @@ module SecureKeys
       def self.from_hash(name:, data:)
         delimiter = data['delimiter'].to_s.empty? ? ',' : data['delimiter'].to_s
         # Accept `keys: "a,b"` as well as a YAML list
-        keys = (data['keys'] || []).split(delimiter).map(&:strip).reject(&:empty?) if keys.is_a?(String)
+        keys = data['keys'] || []
+        keys = keys.split(delimiter).map(&:strip).reject(&:empty?) if keys.is_a?(String)
 
         new(
           name:,
@@ -35,7 +39,8 @@ module SecureKeys
           delimiter:,
           source: data['source'] || 'keychain',
           keys:,
-          output: data['output'] || ".secure-keys/#{name}"
+          output: data['output'] || ".secure-keys/#{name}",
+          server_only: data['server_only'] || []
         )
       end
 
@@ -51,7 +56,8 @@ module SecureKeys
         delimiter: ',',
         source: 'keychain',
         keys: [],
-        output: nil
+        output: nil,
+        server_only: []
       )
         @name = name.to_s.freeze
         @identifier = identifier.to_s.freeze
@@ -59,6 +65,7 @@ module SecureKeys
         @source = source.to_s.freeze
         @keys = Array(keys).map { |key| key.to_s.freeze }.freeze
         @output = (output || ".secure-keys/#{name}").to_s.freeze
+        @server_only = Array(server_only).map { |key| key.to_s.freeze }.freeze
         freeze
       end
 
@@ -78,6 +85,7 @@ module SecureKeys
           source:,
           keys:,
           output:,
+          server_only:,
         }
       end
     end

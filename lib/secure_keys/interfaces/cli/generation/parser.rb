@@ -35,6 +35,10 @@ module SecureKeys
               require_relative '../environments/parser'
               SecureKeys::Environment::Console::Argument::Parser.new.execute
             },
+            'source' => lambda {
+              require_relative '../source/parser'
+              Source::Console::Argument::Parser.new.execute
+            },
             'validate' => lambda {
               require_relative '../validation/parser'
               Validation::Console::Argument::Parser.new.execute
@@ -66,7 +70,7 @@ module SecureKeys
               String,
               "The delimiter to use for the key access (default: \"#{Globals.default_key_delimiter}\")"
             )
-            on('--[no-]generate', TrueClass, 'Generate the SecureKeys.xcframework')
+            on('--[no-]generate', TrueClass, 'Generate the SecureKeys.xcframework (deprecated: use `secure-keys source`)')
             on(
               '-i',
               '--identifier IDENTIFIER',

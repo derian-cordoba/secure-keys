@@ -4,349 +4,415 @@
   <img src="https://img.shields.io/badge/version-1.2.0-cyan" alt="SecureKeys version">
   <img src="https://img.shields.io/badge/iOS-^13.0-blue" alt="iOS version 13.0">
   <img src="https://img.shields.io/badge/Ruby-^3.3.6-red" alt="Ruby version 3.3.6">
+  <img src="https://img.shields.io/badge/Swift-6.1%2B%20for%20key%20paths-orange" alt="Swift 6.1+ for key paths">
 </div>
 
-`secure-keys` is a Ruby CLI that generates a `SecureKeys.xcframework` for iOS apps. It reads secret values from macOS Keychain on local machines or environment variables in CI, encrypts those values with AES-256-GCM, writes a Swift API, builds an XCFramework, and optionally adds that framework to an Xcode target.
+`secure-keys` is a Ruby CLI that puts secrets into Apple apps without keeping them in your repository.
 
-## Project Architecture
+- It reads the secret values from the **macOS Keychain** on developer machines and from **environment variables** in CI.
+- It encrypts each value with **its own AES-256-GCM key**.
+- An Xcode build phase regenerates a git-ignored Swift file on every build, and that file is compiled straight into your app.
 
-The gem entry point is `require 'secure_keys'`. Implementations live in `lib/secure_keys/`.
+```swift
+// No import, no framework: the generated type lives in your app module
+let apiKey = key(for: \.apiKey)
+```
 
-| Directory | Responsibility |
-| --- | --- |
-| `domain/` | Secret contracts, encrypted values, environment comparisons, detection rules, and findings |
-| `application/` | Framework generation, source scanning, and individual secret validation |
-| `infrastructure/` | Keychain, ENV, YAML, OpenSSL, filesystem, Git, Swift, and Xcode adapters |
-| `interfaces/` | CLI parsing and presentation, and the public Ruby scanner and validator |
-| `bootstrap/` | Default wiring for framework generation |
+> [!WARNING]
+> **XCFramework generation is deprecated** and will be removed in 2.0. Anyone with the app binary can read the key and ciphertext out of a compiled framework. See [Security model](#security-model) and [Migrating from the XCFramework](#migrating-from-the-xcframework).
 
-Existing require paths forward to the new implementation. Both Git and directory scans feed the same rule through the scan use case. Scan reports retain line context and mask detected credentials in `full_line` to keep neighboring credentials out of reports.
+> For a step-by-step guide with diagrams, see the GitHub Pages site, built from [`docs/index.md`](docs/index.md).
+
+## Contents
+
+- [How it works](#how-it-works)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Choosing a mode](#choosing-a-mode)
+- [Build-phase mode (recommended)](#build-phase-mode-recommended)
+- [Redacted mode](#redacted-mode)
+- [Providing secrets: Keychain and CI](#providing-secrets-keychain-and-ci)
+- [Multiple environments](#multiple-environments)
+- [Secret scanning and linting](#secret-scanning-and-linting)
+- [Swift macros (optional package)](#swift-macros-optional-package)
+- [Security model](#security-model)
+- [Migrating from the XCFramework](#migrating-from-the-xcframework)
+- [CLI reference](#cli-reference)
+- [Ruby API](#ruby-api)
+- [Troubleshooting](#troubleshooting)
+- [Contributing](#contributing)
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph sources["Secret sources (never in git)"]
+        KC["macOS Keychain<br/>local builds"]
+        ENV["Environment variables<br/>CI builds"]
+    end
+    YML[".secure-keys.yml<br/>optional"]
+    CLI["secure-keys source<br/>runs as the first build phase"]
+    GEN[".secure-keys/Generated/SecureKeys.swift<br/>git-ignored, 0600"]
+    APP["Your app binary"]
+
+    KC --> CLI
+    ENV --> CLI
+    YML -. "environment, key list,<br/>server_only" .-> CLI
+    CLI -- "AES-256-GCM,<br/>one key per secret" --> GEN
+    GEN -- "Compile Sources" --> APP
+```
+
+On every build:
+
+1. Xcode runs the `[secure-keys] Generate secrets` phase before anything is compiled.
+2. `secure-keys source` reads the list of secret names, then each value, from the Keychain (local) or the environment (CI).
+3. It refuses to embed anything listed under `server_only` and anything that looks like a live production credential (for example `sk_live_…`), unless you pass `--allow-production`.
+4. It encrypts each value with a fresh random AES-256-GCM key, splits that key into two XOR shares, and atomically writes `SecureKeys.swift`.
+5. Swift compiles that file together with the rest of your app.
+
+`secure-keys` does not create third-party API keys (GitHub, Firebase, Stripe, AWS…). You create them with each provider, and `secure-keys` only carries them into the app.
 
 ## Requirements
 
-- macOS 11.0 or later
-- Ruby 3.3 or later
-- Full Xcode installation with iOS and iOS Simulator SDKs, selected with `xcode-select`
-- iOS 13.0 or later
+| Requirement | Version |
+|---|---|
+| macOS | 11.0 or later |
+| Ruby | 3.3 or later |
+| Xcode | Full Xcode, selected with `xcode-select`. Key-path helpers and `--strict` need Xcode 16.3 / Swift 6.1 or later |
+| Deployment target | iOS 13, macOS 10.15, tvOS 13, watchOS 6 (CryptoKit) |
 
 ## Installation
 
-Install with Homebrew:
-
 ```bash
+# Homebrew
 brew tap derian-cordoba/secure-keys
 brew install derian-cordoba/secure-keys/secure-keys
-```
 
-Install with RubyGems:
-
-```bash
+# RubyGems
 gem install secure-keys
+
+# Bundler (then run the phase with --command "bundle exec secure-keys")
+bundle add secure-keys
 ```
 
-Install with Bundler:
+## Quick start
 
-```ruby
-gem 'secure-keys'
-```
-
-```bash
-bundle install
-```
-
-## Quick Start
-
-From an iOS project root:
+**1. Store the secrets in your Keychain.** The first entry holds the list of names. Each following entry holds one value.
 
 ```bash
 security add-generic-password -a "secure-keys" -s "secure-keys" -w "apiKey,githubToken"
-security add-generic-password -a "secure-keys" -s "apiKey" -w "your-api-key"
+security add-generic-password -a "secure-keys" -s "apiKey"      -w "your-api-key"
 security add-generic-password -a "secure-keys" -s "githubToken" -w "your-github-token"
-
-secure-keys
 ```
 
-The command creates `.secure-keys/SecureKeys.xcframework`.
-
-Use the generated framework from Swift:
-
-```swift
-import SecureKeys
-
-let apiKey = SecureKey.apiKey.decryptedValue
-let githubToken = key(for: .githubToken)
-```
-
-## How Secret Generation Works
-
-`secure-keys` does not create third-party API keys for providers such as GitHub, Firebase, Stripe, or AWS. Those secrets must be created in their owning service first.
-
-The tool generates an iOS framework that contains encrypted copies of the secret values you provide:
-
-1. Resolve the secret source:
-   - Local runs use macOS Keychain unless CI mode is enabled.
-   - CI runs use environment variables.
-2. Read the configured list of secret names.
-3. Read each secret value by name.
-4. Generate a random AES-256-GCM key for this build.
-5. Encrypt each secret value.
-6. Write a Swift `SecureKey` enum with encrypted byte arrays.
-7. Build `.secure-keys/SecureKeys.xcframework`.
-8. Remove temporary Swift package files.
-
-## Local Configuration With Keychain
-
-The default Keychain service and account identifier is `secure-keys`.
-
-Store the list of secret names:
+**2. Install the build phase** from the folder that contains your `.xcodeproj`:
 
 ```bash
-security add-generic-password -a "secure-keys" -s "secure-keys" -w "githubToken,apiKey"
-```
-
-Store each secret value under the same Keychain service:
-
-```bash
-security add-generic-password -a "secure-keys" -s "githubToken" -w "your-github-token"
-security add-generic-password -a "secure-keys" -s "apiKey" -w "your-api-key"
-```
-
-Use a custom Keychain identifier:
-
-```bash
-export SECURE_KEYS_IDENTIFIER="my-app-secrets"
-
-security add-generic-password -a "$SECURE_KEYS_IDENTIFIER" -s "$SECURE_KEYS_IDENTIFIER" -w "githubToken,apiKey"
-security add-generic-password -a "$SECURE_KEYS_IDENTIFIER" -s "githubToken" -w "your-github-token"
-security add-generic-password -a "$SECURE_KEYS_IDENTIFIER" -s "apiKey" -w "your-api-key"
-```
-
-Use a custom delimiter:
-
-```bash
-export SECURE_KEYS_DELIMITER="|"
-security add-generic-password -a "secure-keys" -s "secure-keys" -w "githubToken|apiKey"
-```
-
-## CI Configuration With Environment Variables
-
-CI mode is enabled automatically when common CI variables are present, including `CI=true` and `GITHUB_ACTIONS=true`. You can also force it:
-
-```bash
-secure-keys --ci
-```
-
-Set the list of secret names in `SECURE_KEYS_IDENTIFIER`:
-
-```bash
-export SECURE_KEYS_IDENTIFIER="github-token,api_key,firebaseToken"
-```
-
-Set each secret value as an environment variable. Secret names are looked up exactly first, then normalized by converting `-` to `_` and uppercasing.
-
-```bash
-export GITHUB_TOKEN="your-github-token"
-export API_KEY="your-api-key"
-export FIREBASETOKEN="your-firebase-token"
-```
-
-The `SECURE_KEYS_` prefix is also supported for secret values:
-
-```bash
-export SECURE_KEYS_API_KEY="your-api-key"
-```
-
-You can store the list in a dedicated environment variable instead:
-
-```bash
-export CUSTOM_SECRET_LIST="github-token,api_key"
-secure-keys --ci --identifier CUSTOM_SECRET_LIST
-```
-
-Use a custom delimiter in CI:
-
-```bash
-export SECURE_KEYS_DELIMITER="|"
-export SECURE_KEYS_IDENTIFIER="github-token|api_key|firebaseToken"
-```
-
-## CLI Reference
-
-```bash
-secure-keys --help
+secure-keys source install --target YourApp
 ```
 
 ```text
-Usage: secure-keys [--options]
-
-    -h, --help                       Use the provided commands to select the params
-        --ci                         Enable CI mode (default: false)
-    -d, --delimiter DELIMITER        The delimiter to use for the key access (default: ",")
-        --[no-]generate              Generate the SecureKeys.xcframework
-    -i, --identifier IDENTIFIER      The identifier to use for the key access (default: "secure-keys")
-        --verbose                    Enable verbose mode (default: false)
-    -v, --version                    Show the secure-keys version
-        --xcframework                Add the xcframework to the target
+Installed the secure-keys build phase in target 'YourApp' (YourApp.xcodeproj)
+Next: remove `import SecureKeys` and change `key(for: .name)` to `key(for: \.name)` (or use `SecureKeys.name`).
 ```
 
-Examples:
+**3. Build and use the secrets.**
+
+```swift
+let apiKey = key(for: \.apiKey)          // String
+let token  = SecureKeys.githubToken      // same thing, without the helper
+```
+
+## Choosing a mode
+
+```mermaid
+flowchart TD
+    A{"Is the secret high value?<br/>live payment key, admin token,<br/>signing key"} -- yes --> S["Keep it on your server<br/>list it under server_only"]
+    A -- no --> B{"Do you want the compiler<br/>to stop secrets reaching<br/>print or Logger?"}
+    B -- no --> P["source install<br/>secrets are String"]
+    B -- "warnings are enough" --> R["source install --redacted<br/>secrets are SecureKeys.Secret"]
+    B -- "fail the build" --> X["source install --strict<br/>--redacted + -Werror DeprecatedDeclaration"]
+```
+
+| | Default | `--redacted` | `--strict` |
+|---|:---:|:---:|:---:|
+| Secret type | `String` | `SecureKeys.Secret` | `SecureKeys.Secret` |
+| Read the value | `key(for: \.apiKey)` | `key(for: \.apiKey).reveal()` | `key(for: \.apiKey).reveal()` |
+| `print(secret)` at runtime | prints the value | `<redacted>` | `<redacted>` |
+| `print(secret)` / `"\(secret)"` / `Logger` at compile time | nothing | warning | **build error** |
+| Names, plaintext and keys kept out of the binary | ✅ | ✅ | ✅ |
+| Changes to your build settings | none | none | adds to `OTHER_SWIFT_FLAGS` |
+
+## Build-phase mode (recommended)
+
+### What the installer changes
+
+`secure-keys source install` edits your `.xcodeproj` and is safe to run again. You can review the result with `git diff YourApp.xcodeproj`.
+
+```mermaid
+flowchart LR
+    subgraph target["Target YourApp: Build Phases (in order)"]
+        direction TB
+        P0["1. [secure-keys] Generate secrets<br/>NEW, always runs first"]
+        P1["2. Compile Sources<br/>+ .secure-keys/Generated/SecureKeys.swift"]
+        P2["3. Link Binary With Libraries<br/>legacy SecureKeys*.xcframework removed"]
+        P3["4. Copy Bundle Resources"]
+        P0 --> P1 --> P2 --> P3
+    end
+```
+
+- **The phase runs on every build.** Xcode can't track changes in the Keychain or the environment, so the phase can't be skipped as up to date. It runs `secure-keys source --output "$SCRIPT_OUTPUT_FILE_0"` and adds the usual Ruby version-manager shims (rbenv, asdf, mise, Homebrew) to `PATH`.
+- **The generated file stays local.** `.secure-keys/Generated/SecureKeys.swift` is git-ignored through `.secure-keys/.gitignore`, written with `0600` permissions, and replaced atomically.
+- **Build settings:**
+  - `SECURE_KEYS_ENV` is set per configuration when you pass `--environments`.
+  - `ENABLE_USER_SCRIPT_SANDBOXING = NO` is set when you pass `--disable-script-sandboxing`.
+  - `-Werror DeprecatedDeclaration` is added to `OTHER_SWIFT_FLAGS` when you pass `--strict`, once only.
+
+### A build, step by step
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant X as Xcode
+    participant P as Run Script phase
+    participant C as secure-keys source
+    participant S as Keychain / ENV
+    participant F as SecureKeys.swift
+    participant SW as swiftc
+
+    X->>P: build target
+    P->>C: source --output $SCRIPT_OUTPUT_FILE_0
+    C->>S: read the name list (identifier)
+    C->>S: read each value
+    C->>C: reject server_only keys and live credentials
+    C->>C: AES-256-GCM seal, split each key into 2 shares
+    C->>F: atomic write (0600)
+    X->>SW: compile app sources + SecureKeys.swift
+```
+
+### Install options
+
+| Option | Purpose |
+|---|---|
+| `-t, --target NAME` | Target that compiles the secrets (required) |
+| `--xcodeproj PATH` | Project to edit (default: the first `*.xcodeproj` in the current folder) |
+| `--environments Debug=development,Release=production` | Sets `SECURE_KEYS_ENV` per build configuration, which picks an environment from `.secure-keys.yml` |
+| `--command "bundle exec secure-keys"` | Command the phase runs (default `secure-keys`). The `SECURE_KEYS_COMMAND` build setting or environment variable overrides it |
+| `-o, --output PATH` | Generated file, relative to the project folder |
+| `--disable-script-sandboxing` | Sets `ENABLE_USER_SCRIPT_SANDBOXING = NO`, for setups where a sandboxed script can't reach the Keychain |
+| `--redacted` | Generates `SecureKeys.Secret` values (see [Redacted mode](#redacted-mode)) |
+| `--strict` | `--redacted`, plus `-Werror DeprecatedDeclaration`, so printing or logging a secret fails the build |
+
+`secure-keys source` without `install` writes the file once. This is what the phase runs, and you can also run it yourself:
 
 ```bash
-secure-keys
-secure-keys --verbose
-secure-keys --ci --identifier CUSTOM_SECRET_LIST
-secure-keys --identifier "my-app-secrets" --delimiter "|"
-secure-keys -i "my-app-secrets" -d "|"
+secure-keys source --env production --output Generated/SecureKeys.swift
+secure-keys source --access-level public --type-name AppSecrets   # for a framework target
 ```
 
-## Multi-Environment Support
+### The Swift API
 
-`secure-keys env` manages distinct secret sets for multiple environments — development, staging, and production — each with its own identifier, key list, secret source, and output path. Configuration is driven by a `.secure-keys.yml` file in your project root.
+```swift
+// Key-path helpers (Swift 6.1 / Xcode 16.3+)
+let apiKey = key(for: \.apiKey)
+let token  = key(\.githubToken)
 
-### Configuration file
+// The namespace directly (any Swift version)
+let same = SecureKeys.apiKey
+```
 
-Create a default configuration file:
+- **Checked at compile time.** The key path is a `KeyPath<SecureKeys.Type, String>`, so a misspelled name doesn't compile and Xcode autocompletes after `\.`.
+- **Nothing leaks from a printed key path.** In a stripped build it reads `\SecureKeys.Type.<computed 0x…>`.
+- **Names become Swift identifiers.** Secret names are camelized: `api-key` becomes `SecureKeys.apiKey`. Swift keywords are escaped with backticks.
+
+### Anatomy of the generated file
+
+This is real output for two **fake** values, shortened. It is regenerated with new keys on every build.
+
+```swift
+// Generated by secure-keys v1.2.0. Do not edit and do not commit this file.
+import CryptoKit
+import Foundation
+
+@available(iOS 13.0, macOS 10.15, tvOS 13.0, watchOS 6.0, *)
+internal enum SecureKeys {                     // ① caseless enum: no cases, so no names in reflection metadata
+    internal static var `apiKey`: String {     // ② decrypted on each read, never stored
+        _secureKeysOpen(
+            [0x8c, 0x39, 0xdf, 0x51, /* … */],   // ciphertext
+            [0x18, 0xc5, 0xc2, 0xeb, /* … */],   // 96-bit nonce
+            [0x3e, 0x00, 0x51, 0x6e, /* … */],   // 128-bit GCM tag
+            _sk0a,                               // ③ first half of this secret's key…
+            _sk0b                                // …second half, at the other end of the file
+        )
+    }
+}
+
+internal func key(for keyPath: KeyPath<SecureKeys.Type, String>) -> String { SecureKeys.self[keyPath: keyPath] }
+
+private let _sk0a: [UInt8] = [/* 32 random bytes */]           // ③ share A
+
+@inline(never)
+private func _secureKeysOpen(/* … */) -> String { /* A XOR B, then AES.GCM.open */ }
+
+private let _sk0b: [UInt8] = [/* 32 bytes: key XOR share A */] // ③ share B
+```
+
+`spec/generation/binary_leak_spec.rb` compiles this output with `swiftc -O`, strips the binary, and fails if any secret name, plaintext value or AES key appears in it.
+
+## Redacted mode
+
+With `--redacted` (or `install --strict`), each secret is a `SecureKeys.Secret` instead of a `String`. The plaintext only comes out where your code explicitly asks for it.
+
+```mermaid
+flowchart LR
+    S["SecureKeys.Secret"] -- "reveal()" --> V["String<br/>use it right away"]
+    S -- "withValue { … }" --> V
+    S -- "print / dump / interpolation /<br/>Logger / String(describing:)" --> R["#lt;redacted#gt;<br/>+ compile-time warning or error"]
+```
+
+```swift
+let apiKey = key(for: \.apiKey)                                        // SecureKeys.Secret
+
+request.setValue(apiKey.reveal(), forHTTPHeaderField: "X-Api-Key")    // ✅ explicit
+apiKey.withValue { Analytics.configure(token: $0) }                   // ✅ scoped
+
+print(apiKey)                       // ⚠️ "Secrets must not be printed"       → prints <redacted>
+let s = "key=\(apiKey)"             // ⚠️ "Secrets must not be interpolated"  → key=<redacted>
+logger.info("key: \(apiKey)")       // ⚠️ "Secrets must not be logged"        → key: <redacted>
+print("a", apiKey)                  // no warning (see below)                  → a <redacted>
+```
+
+Each ⚠️ becomes a **build error** with `--strict`:
+
+```text
+Client.swift:12:5: error: 'print(_:separator:terminator:)' is deprecated: Secrets must not be printed
+```
+
+| Call | Runtime | Compile time | With `--strict` |
+|---|---|---|---|
+| `print(secret)`, `debugPrint(secret)` | `<redacted>` | warning | error |
+| `"\(secret)"` | `<redacted>` | warning | error |
+| `Logger().info("\(secret)")` | `<redacted>` | warning | error |
+| `print("a", secret)`, `dump(secret)`, `[secret]` | `<redacted>` | — | — (use [`validate lint`](#lint-swift-sources)) |
+| `secret.reveal()` | plaintext | — | — |
+
+Notes:
+
+- `-Werror DeprecatedDeclaration` (Swift 6.1, SE-0443) applies to **every** deprecation in the target. That's why `--strict` is opt-in.
+- `Secret` is deliberately not `Codable`, `Equatable` or `Hashable`. In this mode, `Secret` can't be used as a secret name.
+- `spec/generation/redaction_spec.rb` compiles the output and checks the runtime redaction, the warnings and the `-Werror` errors.
+
+## Providing secrets: Keychain and CI
+
+```mermaid
+flowchart TD
+    Q{"CI detected?<br/>CI=true, GITHUB_ACTIONS…<br/>or --ci"} -- no --> K["Keychain<br/>service = identifier<br/>default: secure-keys"]
+    Q -- yes --> E["Environment variables"]
+    K --> L1["list entry: 'apiKey,githubToken'"]
+    K --> V1["one entry per value"]
+    E --> L2["SECURE_KEYS_IDENTIFIER=apiKey,githubToken"]
+    E --> V2["apiKey → apiKey, APIKEY,<br/>SECURE_KEYS_APIKEY"]
+```
+
+### Local: Keychain
 
 ```bash
-secure-keys env init
+# Default identifier "secure-keys"
+security add-generic-password -a "secure-keys" -s "secure-keys" -w "githubToken,apiKey"
+security add-generic-password -a "secure-keys" -s "githubToken" -w "your-github-token"
+security add-generic-password -a "secure-keys" -s "apiKey"      -w "your-api-key"
+
+# Custom identifier and delimiter
+export SECURE_KEYS_IDENTIFIER="my-app-secrets"
+export SECURE_KEYS_DELIMITER="|"
+security add-generic-password -a "$SECURE_KEYS_IDENTIFIER" -s "$SECURE_KEYS_IDENTIFIER" -w "githubToken|apiKey"
 ```
 
-This writes `.secure-keys.yml` to the current directory with a development/staging/production template. Edit the file to match your project's secrets:
+Add `-U` to update an existing entry.
+
+### CI: environment variables
+
+CI mode turns on automatically when common CI variables are present (`CI=true`, `GITHUB_ACTIONS=true`…). You can also force it with `--ci`.
+
+- **The name list** is read from `SECURE_KEYS_IDENTIFIER`, from the variable named by `--identifier`, or from `keys:` in `.secure-keys.yml`.
+- **Each value** is looked up under its exact name first, then the normalized name (`-` becomes `_`, then uppercased), then that name with the `SECURE_KEYS_` prefix.
+
+| Secret name | Variables tried, in order |
+|---|---|
+| `apiKey` | `apiKey` → `APIKEY` → `SECURE_KEYS_APIKEY` |
+| `github-token` | `github-token` → `GITHUB_TOKEN` → `SECURE_KEYS_GITHUB_TOKEN` |
+
+**GitHub Actions example.** `xcodebuild` passes the job's environment through to the build phase:
 
 ```yaml
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+
+      - name: Build
+        env:
+          SECURE_KEYS_IDENTIFIER: apiKey,githubToken
+          SECURE_KEYS_COMMAND: bundle exec secure-keys
+          APIKEY: ${{ secrets.APP_API_KEY }}
+          GITHUBTOKEN: ${{ secrets.APP_GITHUB_TOKEN }}
+        run: |
+          xcodebuild -project YourApp.xcodeproj -scheme YourApp \
+            -destination 'generic/platform=iOS Simulator' build
+```
+
+## Multiple environments
+
+Use one `.secure-keys.yml` for every environment. Each build configuration picks its environment through the `SECURE_KEYS_ENV` build setting.
+
+```mermaid
+flowchart LR
+    D["Debug"] -- "SECURE_KEYS_ENV=development" --> DEV["development<br/>source: keychain"]
+    R["Release"] -- "SECURE_KEYS_ENV=production" --> PROD["production<br/>source: environment"]
+    DEV --> F["SecureKeys.swift"]
+    PROD --> F
+```
+
+```bash
+secure-keys env init                       # writes a .secure-keys.yml template
+secure-keys source install --target YourApp --environments Debug=development,Release=production
+```
+
+```yaml
+# .secure-keys.yml
 environments:
   development:
-    identifier: my-app-dev    # Keychain service name
-    delimiter: ","
-    source: keychain           # Read from macOS Keychain
-    keys:
-      - apiKey
-      - debugToken
-      - analyticsKey
-    output: .secure-keys/development
-
-  staging:
-    identifier: my-app-staging
-    delimiter: ","
-    source: environment        # Read from environment variables
-    keys:
-      - apiKey
-      - analyticsKey
-    output: .secure-keys/staging
+    identifier: my-app-dev      # Keychain service (local) or env var holding the key list (CI)
+    source: keychain
+    keys: [apiKey, debugToken, analyticsKey]
 
   production:
     identifier: my-app-prod
-    delimiter: ","
     source: environment
-    keys:
-      - apiKey
-      - analyticsKey
-    output: .secure-keys/production
+    keys: [apiKey, analyticsKey]
+    server_only: [stripeSecretKey]   # source refuses to embed these
 ```
 
 | Field | Purpose |
 |---|---|
-| `identifier` | Keychain service name (local) or environment variable holding the key list (CI) |
-| `delimiter` | Character that separates key names in the Keychain value (default: `,`) |
-| `source` | `keychain` for local development, `environment` for CI/CD |
-| `keys` | List of secret names to encrypt into the xcframework |
-| `output` | Directory where `SecureKeys.xcframework` is written |
+| `identifier` | Keychain service name (local), or the environment variable holding the key list (CI). In CI, `my-app-prod` is read as `MY_APP_PROD` |
+| `delimiter` | Separator for key lists stored as one string (default `,`) |
+| `source` | `keychain` or `environment` |
+| `keys` | Secret names, as a YAML list or a delimited string |
+| `server_only` | Names that must never be embedded in an app |
+| `output` | Output folder for the deprecated XCFramework mode only |
 
-### Local development
-
-Install development secrets into the Keychain once:
-
-```bash
-IDENTIFIER="my-app-dev"
-
-security add-generic-password -a "$IDENTIFIER" -s "$IDENTIFIER" \
-  -w "apiKey,debugToken,analyticsKey" -U
-
-security add-generic-password -a "$IDENTIFIER" -s "apiKey"       -w "<your-api-key>"       -U
-security add-generic-password -a "$IDENTIFIER" -s "debugToken"   -w "<your-debug-token>"   -U
-security add-generic-password -a "$IDENTIFIER" -s "analyticsKey" -w "<your-analytics-key>" -U
-```
-
-Generate the development xcframework:
+Other `env` commands:
 
 ```bash
-secure-keys env generate development
+secure-keys env list                          # environment names
+secure-keys env diff development production   # compare config and key lists
 ```
-
-The framework is written to `.secure-keys/development/SecureKeys.xcframework`.
-
-### CI/CD
-
-For environments with `source: environment`, export the key list and each secret value as environment variables before running `generate`:
-
-```bash
-export MY_APP_STAGING="apiKey,analyticsKey"
-export apiKey="your-staging-api-key"
-export analyticsKey="your-staging-analytics-key"
-
-secure-keys env generate staging
-```
-
-The key-list variable name is the `identifier` value with `-` replaced by `_` and uppercased (e.g. `my-app-staging` → `MY_APP_STAGING`). Individual secret values follow the same lookup order as the core CLI: exact name first, then normalized (`-` → `_`, uppercased), then with the `SECURE_KEYS_` prefix.
-
-### Subcommands
-
-```text
-Usage: secure-keys env [subcommand] [--options]
-
-    -h, --help                       Show help for the env command
-
-Subcommands:
-  init              Create a default .secure-keys.yml configuration file
-  list              List all configured environments
-  generate [name]   Generate an xcframework for the given environment
-  diff <a> <b>      Compare two configured environments
-```
-
-#### `env init`
-
-```bash
-secure-keys env init
-```
-
-Creates `.secure-keys.yml` in the current directory from a default template. Exits with code 1 if the file already exists.
-
-#### `env list`
-
-```bash
-secure-keys env list
-```
-
-Prints all environment names defined in `.secure-keys.yml`.
-
-#### `env generate`
-
-```bash
-# Generate for a specific environment
-secure-keys env generate development
-secure-keys env generate staging
-secure-keys env generate production
-
-# Generate for all configured environments at once
-secure-keys env generate --all
-```
-
-Each environment's xcframework is written to its configured `output` directory. Running `--all` generates one xcframework per environment without overwriting outputs from previous environments.
-
-```text
-Usage: secure-keys env generate [name] [--options]
-
-    -h, --help    Show help for the env generate subcommand
-        --all     Generate xcframeworks for all configured environments (default: false)
-```
-
-#### `env diff`
-
-```bash
-secure-keys env diff development production
-```
-
-Compares two environments and reports differences in their configuration and key lists. Useful before a release to confirm that staging and production are in sync.
 
 ```text
 Comparing: development → production
@@ -360,285 +426,77 @@ Comparing: development → production
 ──────────────────────────────────────────────────────────────────────
 ```
 
-### Output structure
+`secure-keys env generate [name|--all]` builds per-environment XCFrameworks and is deprecated together with that mode.
 
-Each `generate` call writes its xcframework to the `output` path defined for that environment:
+## Secret scanning and linting
 
-```text
-.secure-keys/
-├── development/
-│   └── SecureKeys.xcframework
-├── staging/
-│   └── SecureKeys.xcframework
-└── production/
-    └── SecureKeys.xcframework
+```mermaid
+flowchart LR
+    subgraph validate["secure-keys validate"]
+        SC["scan<br/>any text file<br/>25+ credential patterns"]
+        LI["lint<br/>.swift .m .mm<br/>secrets in print/log calls<br/>+ the same patterns"]
+    end
+    G["git diff --staged"] --> SC
+    G --> LI
+    DIR["a folder"] --> SC
+    DIR --> LI
+    SC --> O["report, optional JSON<br/>exit 1 on findings"]
+    LI --> O
 ```
 
-Link the appropriate xcframework in Xcode under **General → Frameworks, Libraries, and Embedded Content**. Use one Xcode scheme per environment, each pointing to the matching `.secure-keys/<environment>/SecureKeys.xcframework`.
-
-Add `.secure-keys/` to `.gitignore` to avoid committing generated xcframeworks:
-
-```gitignore
-.secure-keys/
-```
-
-## Xcode Integration
-
-Generate the framework only:
+### Scan for hard-coded credentials
 
 ```bash
-secure-keys
-```
-
-Generate and add the framework to an Xcode target:
-
-```bash
-secure-keys --xcframework --target "YourTargetName" --add
-```
-
-Replace an existing framework reference:
-
-```bash
-secure-keys --xcframework --target "YourTargetName" --replace
-```
-
-Add an already generated framework without rebuilding:
-
-```bash
-secure-keys --no-generate --xcframework --target "YourTargetName"
-```
-
-Select a project explicitly:
-
-```bash
-secure-keys --xcframework --target "YourTargetName" --xcodeproj "/path/to/YourProject.xcodeproj"
-```
-
-The same options can be configured with environment variables:
-
-```bash
-export SECURE_KEYS_XCFRAMEWORK_TARGET="YourTargetName"
-export SECURE_KEYS_XCFRAMEWORK_ADD=true
-export SECURE_KEYS_XCFRAMEWORK_REPLACE=false
-export SECURE_KEYS_XCFRAMEWORK_XCODEPROJ="/path/to/YourProject.xcodeproj"
-
-secure-keys --xcframework
-```
-
-Short environment variable names are also supported:
-
-```bash
-export XCFRAMEWORK_TARGET="YourTargetName"
-export XCFRAMEWORK_ADD=true
-export XCFRAMEWORK_REPLACE=false
-export XCFRAMEWORK_XCODEPROJ="/path/to/YourProject.xcodeproj"
-```
-
-### Manual Xcode Setup
-
-If you do not use `--xcframework`, add the framework manually:
-
-1. Open the Xcode project target.
-2. Open `General`.
-3. Add `.secure-keys/SecureKeys.xcframework` to `Frameworks, Libraries, and Embedded Content`.
-4. Choose **Do Not Embed** for the static framework.
-
-## Swift API
-
-The generated framework exposes `SecureKey`, `key(for:)`, `key(_:)`, and a `String.secretKey` helper.
-
-```swift
-import SecureKeys
-
-let apiKey = SecureKey.apiKey.decryptedValue
-let githubToken = key(for: .githubToken)
-let sameGithubToken = key(.githubToken)
-let keyFromString: SecureKey = "apiKey".secretKey
-let valueFromString = "apiKey".secretKey.decryptedValue
-let staticValue = String.key(for: .apiKey)
-```
-
-Generated key names are camelized for Swift enum cases:
-
-```text
-api-key      -> SecureKey.apiKey
-githubToken  -> SecureKey.githubToken
-```
-
-## Output Files
-
-The main output is:
-
-```text
-.secure-keys/SecureKeys.xcframework
-```
-
-Generation writes a Swift package manifest and three source files under `Sources/SecureKeys`. `SecureKeys.swift` contains the encrypted cases, `KeyAccess.swift` exposes the public helpers, and `SecretDecoder.swift` handles AES-GCM decryption. A temporary Xcode framework target compiles those same files for device and simulator. The XCFramework contains the static frameworks and their Swift module interfaces. A successful build replaces the corresponding output.
-
-## Security Notes
-
-- Do not commit `.secure-keys/SecureKeys.xcframework` unless your release process intentionally requires it.
-- Do not commit `.env` files or raw secret values.
-- Treat app-bundled secrets as obfuscation, not as a perfect security boundary. A determined attacker can inspect a shipped app binary.
-- Prefer server-side secret usage for highly sensitive credentials.
-- Use environment-specific keys for development, staging, and production.
-- Rotate keys regularly and revoke leaked credentials immediately.
-
-## Secret Scanning and Validation
-
-`secure-keys` ships both a CLI and a Ruby API for validating individual secret values and scanning source files or git diffs for accidentally exposed credentials.
-
-### CLI
-
-Scan the current directory:
-
-```bash
-secure-keys validate scan
-```
-
-Scan a specific path:
-
-```bash
-secure-keys validate scan ./src
-```
-
-Scan only staged git changes (useful as a pre-commit hook):
-
-```bash
-secure-keys validate scan --staged
-```
-
-Save the report as JSON:
-
-```bash
-secure-keys validate scan --output report.json
-```
-
-Override the file extensions and exclusions:
-
-```bash
+secure-keys validate scan                          # current folder
+secure-keys validate scan ./src --output report.json
+secure-keys validate scan --staged                 # only staged changes
 secure-keys validate scan --extensions .rb,.swift,.go --excludes vendor,tmp,build
 ```
 
-Enable verbose output:
+### Lint Swift sources
 
-```bash
-secure-keys validate scan --verbose
+`secure-keys validate lint` flags generated secrets that end up in `print`, `debugPrint`, `dump`, `NSLog`, `os_log`, assertions or `Logger` calls (`.info(`, `.error(`…). That includes `.reveal()` results and the legacy `secretKey` / `decryptedValue` API. It also runs the credential patterns from `scan`.
+
+```swift
+// Sources/Client.swift
+print("API key: \(key(for: \.apiKey))")                                   // flagged
+logger.info("token \(SecureKeys.githubToken)")                           // flagged
+request.setValue(key(for: \.apiKey), forHTTPHeaderField: "X-Api-Key")   // fine
 ```
-
-Full option reference:
 
 ```text
-Usage: secure-keys validate scan [path] [--options]
-
-    -h, --help          Show help for the scan subcommand
-        --staged        Scan staged git changes instead of a directory (default: false)
-    -o, --output FILE   Save the scan report as JSON to FILE
-        --extensions    Comma-separated file extensions to scan (e.g. .rb,.swift)
-        --excludes      Comma-separated directory names to exclude from the scan
-        --verbose       Enable verbose output (default: false)
+$ secure-keys validate lint Sources
+Linting: Sources
+----------------------------------------------------------------------
+	Files scanned:  1
+	Findings:       2
+----------------------------------------------------------------------
+	🟠 High:      2
+----------------------------------------------------------------------
+	HIGH (2):
+		🟠 Sources/Client.swift:1:0 [secret_logged] Secret passed to a print or logging call — print(… key(for: \.apiKey) …)
+		└ print("API key: \(key(for: \.apiKey))")
+		🟠 Sources/Client.swift:2:6 [secret_logged] Secret passed to a print or logging call — .info(… SecureKeys.githubToken …)
+		└ logger.info("token \(SecureKeys.githubToken)")
 ```
 
-Exit codes:
+Lint checks one line at a time, so a call split across several lines is missed. Redacted mode catches those at compile time. Pass `--type-name` if you generate with a custom `--type-name`.
 
-| Code | Meaning |
+### Run both before every commit
+
+```sh
+#!/bin/sh
+# .git/hooks/pre-commit  (chmod +x)
+secure-keys validate scan --staged && secure-keys validate lint --staged
+```
+
+| Exit code | Meaning |
 |---|---|
-| `0` | Scan completed with no findings |
-| `1` | One or more secrets were detected |
+| `0` | No findings |
+| `1` | At least one finding |
 
-### Validating a Secret
-
-`SecureKeys::Validation::Validator` checks a single value against a set of security rules and returns a `ValidationResult`.
-
-```ruby
-require 'validation/validator'
-
-validator = SecureKeys::Validation::Validator.new
-result    = validator.validate(key: :api_key, value: ENV['API_KEY'])
-
-puts result.summary          # ✅ api_key — no issues  /  ❌ api_key — 2 issue(s)
-puts result.valid?           # true / false
-puts result.severity_level   # :ok | :warning | :error | :critical
-result.print                 # formatted report to stdout
-```
-
-Available validation options:
-
-| Option | Type | Default | Description |
-|---|---|---|---|
-| `check_entropy` | Boolean | `false` | Flag low-entropy (repetitive) values |
-| `allow_production` | Boolean | `false` | Skip the production-key warning |
-| `warn_on_pattern` | Boolean | `false` | Emit an informational notice when a pattern matches |
-
-```ruby
-result = validator.validate(
-  key: :stripe_key,
-  value: ENV['STRIPE_KEY'],
-  options: { check_entropy: true, warn_on_pattern: true }
-)
-```
-
-Detect the type of a secret value:
-
-```ruby
-info = validator.detect_type(value: 'ghp_abc...')
-# => { type: :github_token, description: "GitHub Personal Access Token", severity: :high, ... }
-```
-
-Get provider-specific security recommendations:
-
-```ruby
-validator.recommendations(key: :githubToken)
-# => ["Use GitHub Personal Access Tokens with minimal required scopes", ...]
-```
-
-### Scanning Files for Exposed Secrets
-
-`SecureKeys::Validation::Scanner` scans source files or git diffs for credentials that match any of the 25+ built-in patterns.
-
-Scan a directory:
-
-```ruby
-require 'validation/scanner'
-
-scanner = SecureKeys::Validation::Scanner.new
-result  = scanner.scan_directory(path: '.')
-
-puts result.clean?        # true if no findings
-puts result.files_count   # number of files scanned
-
-result.findings.each { |f| puts f.to_s }
-result.print if !result.clean?
-```
-
-Scan only staged git changes (useful in a pre-commit hook):
-
-```ruby
-result = scanner.scan_git_diff                    # staged only (default)
-result = scanner.scan_git_diff(staged_only: false) # staged + unstaged
-```
-
-Customize the scan at initialization or per call:
-
-```ruby
-scanner = SecureKeys::Validation::Scanner.new(
-  options: {
-    extensions: ['.rb', '.swift', '.go'],
-    excludes:   ['vendor', 'node_modules', '.git'],
-    max_depth:  5
-  }
-)
-```
-
-Filter findings by severity:
-
-```ruby
-result.by_severity(severity: :critical).each { |f| puts f.to_s }
-```
-
-### Detected Patterns
-
-The scanner recognizes the following secret types out of the box:
+<details>
+<summary>Detected credential patterns</summary>
 
 | Pattern | Severity |
 |---|---|
@@ -663,10 +521,14 @@ The scanner recognizes the following secret types out of the box:
 | Heroku API key | high |
 | Base64-encoded secret | low |
 | Suspicious assignment (catch-all) | low |
+| Secret passed to a print or logging call (`lint` only) | high |
 
-### Validation Configuration
+</details>
 
-All thresholds can be overridden with environment variables. Both the bare name and the `SECURE_KEYS_` prefix are supported.
+<details>
+<summary>Scanner configuration (environment variables)</summary>
+
+Both the bare name and the `SECURE_KEYS_` prefix work.
 
 | Environment variable | Default | Description |
 |---|---|---|
@@ -675,59 +537,322 @@ All thresholds can be overridden with environment variables. Both the bare name 
 | `SECURE_KEYS_SECRET_LENGTH` | `16` | Minimum secret length |
 | `SECURE_KEYS_PASSWORD_LENGTH` | `12` | Minimum password length |
 | `SECURE_KEYS_KEY_LENGTH` | `16` | Minimum generic key length |
-| `SECURE_KEYS_SCAN_EXTENSIONS` | `.swift,.rb,.py,.js,...` | Comma-separated file extensions to scan |
-| `SECURE_KEYS_SCAN_EXCLUDES` | `.git,node_modules,Pods,...` | Comma-separated names to exclude |
-| `SECURE_KEYS_MAX_SCAN_DEPTH` | `10` | Maximum directory traversal depth |
+| `SECURE_KEYS_SCAN_EXTENSIONS` | `.swift,.rb,.py,.js,...` | File extensions to scan |
+| `SECURE_KEYS_SCAN_EXCLUDES` | `.git,node_modules,Pods,...` | Names to exclude |
+| `SECURE_KEYS_MAX_SCAN_DEPTH` | `10` | Maximum folder depth |
 | `SECURE_KEYS_MIN_ENTROPY_THRESHOLD` | `3.0` | Shannon entropy threshold for `check_entropy` |
+
+</details>
+
+## Swift macros (optional package)
+
+`swift/SecureKeysMacros` is a separate Swift package with helpers for **your own** types and literals. It holds no secrets, and the generated file doesn't depend on it. Add it with **File → Add Package Dependencies → Add Local…**, or as a SwiftPM path dependency.
+
+```swift
+import SecureKeysMacros
+
+@Redacted
+struct Session {
+    let userID: String
+    @Sensitive let accessToken: String
+}
+
+print(Session(userID: "42", accessToken: "…"))
+// Session(userID: "42", accessToken: <redacted>)
+
+let host = #obfuscated("internal-api.example.com")   // not visible to `strings`
+```
+
+<details>
+<summary>What <code>@Redacted</code> expands to</summary>
+
+```swift
+extension Session: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    var description: String {
+        "Session(userID: \(String(reflecting: self.userID)), accessToken: <redacted>)"
+    }
+
+    var debugDescription: String {
+        description
+    }
+
+    var customMirror: Mirror {
+        Mirror(self, children: ["userID": self.userID, "accessToken": "<redacted>"], displayStyle: .struct)
+    }
+}
+```
+
+</details>
+
+| Macro | What it does |
+|---|---|
+| `@Redacted` / `@Sensitive` | Generates `description`, `debugDescription` and `customMirror` for a struct, class or actor, with `<redacted>` in place of each `@Sensitive` stored property. Use it for tokens the app **receives at runtime** |
+| `#obfuscated("…")` | Encrypts a string literal at compile time with a new AES-256-GCM key each time, so it doesn't show up in `strings` output. **Not for secrets:** the literal stays in your source code |
+
+- The first build compiles swift-syntax, and Xcode asks you to **Trust & Enable** the macro. On CI, pass `-skipMacroValidation` to `xcodebuild`.
+- Macros run sandboxed, with no Keychain, environment or network access, so they can't fetch secrets. Secrets still come from the build phase.
+- `@Redacted` doesn't change `Codable`. Leave sensitive properties out of encoding yourself.
+
+## Security model
+
+Anything an app can decrypt, someone with the app can decrypt too. `secure-keys` keeps secrets out of your **repository** and makes them **expensive to extract** from the binary. It can't make an embedded secret impossible to extract.
+
+```mermaid
+flowchart LR
+    subgraph build["At build time (secure-keys source)"]
+        V["plaintext value"] --> AES["AES-256-GCM seal"]
+        K["random 256-bit key K"] --> AES
+        K --> SPLIT["random share A<br/>B = K XOR A"]
+    end
+    subgraph binary["In the binary"]
+        CT["ciphertext + nonce + tag"]
+        A["share A<br/>(top of file)"]
+        B["share B<br/>(bottom of file)"]
+    end
+    subgraph run["At runtime (on each read)"]
+        X["K = A XOR B"] --> OPEN["AES.GCM.open"] --> OUT["String / Secret"]
+    end
+    AES --> CT
+    SPLIT --> A
+    SPLIT --> B
+    A --> X
+    B --> X
+    CT --> OPEN
+```
+
+| Who | What they can get |
+|---|---|
+| Someone reading the repository, PRs or CI logs | Nothing. Generated files are git-ignored and values are never printed |
+| Someone with the app binary (static analysis) | The ciphertext, plus the key shares if they reverse-engineer the decoder. Names, plaintext and whole keys are not in the binary, which raises the cost |
+| Someone running the app on a jailbroken device or with Frida | The plaintext, by hooking decryption. Nothing on the client prevents this |
+
+- **Keep high-value secrets on a server.** That covers live payment keys, admin tokens and signing keys. Call your backend and verify the app with [App Attest](https://developer.apple.com/documentation/devicecheck/establishing-your-app-s-integrity) or [Firebase App Check](https://firebase.google.com/docs/app-check/ios/custom-resource), and list those keys under `server_only`.
+- **Commit nothing generated.** Don't commit `.secure-keys/`, `.env` files or raw values.
+- **Separate and rotate keys.** Use different keys per environment, rotate them regularly, and revoke a leaked key right away.
+
+## Migrating from the XCFramework
+
+```bash
+secure-keys source install --target YourApp   # add --environments … if you used env generate
+```
+
+| Before (XCFramework) | After (build phase) |
+|---|---|
+| `import SecureKeys` | *(remove the import)* |
+| `key(for: .apiKey)` | `key(for: \.apiKey)` |
+| `key(.apiKey)` | `key(\.apiKey)` |
+| `SecureKey.apiKey.decryptedValue` | `SecureKeys.apiKey` |
+| `"apiKey".secretKey` | *no replacement*: string lookup would keep the names in the binary |
+| `.secure-keys/SecureKeys.xcframework` | *delete it*; the installer already unlinked it |
+
+<details>
+<summary>Deprecated XCFramework mode reference</summary>
+
+These commands print a deprecation warning and will be removed in 2.0.
+
+```bash
+secure-keys                                                  # build .secure-keys/SecureKeys.xcframework
+secure-keys --xcframework --target "YourApp" --add           # build and link it
+secure-keys --xcframework --target "YourApp" --replace       # replace an existing reference
+secure-keys --no-generate --xcframework --target "YourApp"   # link without rebuilding
+secure-keys --xcframework --target "YourApp" --xcodeproj "/path/to/YourApp.xcodeproj"
+secure-keys env generate --all                               # one framework per environment
+```
+
+The same options can be set with `SECURE_KEYS_XCFRAMEWORK_TARGET`, `SECURE_KEYS_XCFRAMEWORK_ADD`, `SECURE_KEYS_XCFRAMEWORK_REPLACE` and `SECURE_KEYS_XCFRAMEWORK_XCODEPROJ`, or the same names without the `SECURE_KEYS_` prefix.
+
+To set it up by hand: add `.secure-keys/SecureKeys.xcframework` under **General → Frameworks, Libraries, and Embedded Content** and choose **Do Not Embed**.
+
+Legacy Swift API:
+
+```swift
+import SecureKeys
+
+let apiKey = SecureKey.apiKey.decryptedValue
+let token = key(for: .githubToken)
+let fromString = "apiKey".secretKey.decryptedValue
+```
+
+</details>
+
+## CLI reference
+
+```text
+secure-keys source [install]        Generate the Swift source, or install the build phase
+secure-keys validate scan [path]    Scan a folder or staged changes for exposed credentials
+secure-keys validate lint [path]    Find secrets passed to print/logging calls in Swift and Objective-C
+secure-keys env init|list|diff      Manage .secure-keys.yml environments
+secure-keys --version
+secure-keys                         Deprecated: build the XCFramework
+```
+
+<details>
+<summary><code>secure-keys source --help</code></summary>
+
+```text
+Usage: secure-keys source [install] [--options]
+
+    -h, --help                       Show help for the source command
+Generate the encrypted Swift source (run by the Xcode build phase):
+    -o, --output PATH                Generated file (default: .secure-keys/Generated/SecureKeys.swift)
+    -e, --env NAME                   Environment from .secure-keys.yml (default: $SECURE_KEYS_ENV)
+        --access-level LEVEL         Swift access level: internal or public (default: internal)
+        --type-name NAME             Name of the generated Swift namespace (default: SecureKeys)
+        --redacted                   Expose secrets as SecureKeys.Secret, which prints as <redacted> (read with reveal())
+        --allow-production           Embed values that look like live production credentials
+        --ci                         Read secrets from environment variables (default: auto-detected)
+    -i, --identifier IDENTIFIER      Key list identifier (default: "secure-keys")
+    -d, --delimiter DELIMITER        Key list delimiter (default: ",")
+
+Install the build phase (secure-keys source install):
+    -t, --target NAME                Xcode target that compiles the secrets
+        --xcodeproj PATH             Xcode project (default: first *.xcodeproj in the current directory)
+        --command COMMAND            Command run by the phase (default: secure-keys; e.g. "bundle exec secure-keys")
+        --environments MAP           Environment per build configuration, e.g. Debug=development,Release=production
+        --disable-script-sandboxing  Set ENABLE_USER_SCRIPT_SANDBOXING=NO on the target
+        --strict                     Install with --redacted and fail the build when a secret is printed or logged (Swift 6.1+)
+        --verbose                    Enable verbose output
+```
+
+</details>
+
+<details>
+<summary><code>secure-keys validate scan|lint --help</code></summary>
+
+```text
+Usage: secure-keys validate scan [path] [--options]
+
+    -h, --help          Show help for the scan subcommand
+        --staged        Scan staged git changes instead of a directory (default: false)
+    -o, --output FILE   Save the scan report as JSON to FILE
+        --extensions    Comma-separated file extensions to scan (e.g. .rb,.swift)
+        --excludes      Comma-separated directory names to exclude from the scan
+        --verbose       Enable verbose output (default: false)
+
+Usage: secure-keys validate lint [path] [--options]
+
+    -h, --help                       Show help for the lint subcommand
+        --staged                     Lint staged git changes instead of a directory (default: false)
+    -o, --output FILE                Save the lint report as JSON to FILE
+        --extensions EXTENSIONS      Comma-separated file extensions to lint (default: .swift,.m,.mm)
+        --excludes EXCLUDES          Comma-separated directory names to exclude
+        --type-name NAME             Name of the generated Swift namespace (default: SecureKeys)
+        --verbose                    Enable verbose output (default: false)
+```
+
+</details>
+
+<details>
+<summary><code>secure-keys env --help</code></summary>
+
+```text
+Usage: secure-keys env [subcommand] [--options]
+
+Subcommands:
+	init              Create a default .secure-keys.yml configuration file
+	list              List all configured environments
+	generate [name]   Generate an xcframework for the given environment
+	diff <a> <b>      Compare two configured environments
+```
+
+</details>
+
+## Ruby API
+
+The validator and the scanner are also available from Ruby.
+
+```ruby
+require 'validation/validator'
+
+validator = SecureKeys::Validation::Validator.new
+result = validator.validate(key: :stripe_key, value: ENV['STRIPE_KEY'],
+                            options: { check_entropy: true, warn_on_pattern: true })
+
+result.valid?           # true / false
+result.severity_level   # :ok | :warning | :error | :critical
+result.summary          # "❌ stripe_key — 2 issue(s)"
+
+validator.detect_type(value: 'ghp_abc...')       # => { type: :github_token, severity: :high, ... }
+validator.recommendations(key: :githubToken)     # => ["Use GitHub Personal Access Tokens with minimal required scopes", ...]
+```
+
+```ruby
+require 'validation/scanner'
+
+scanner = SecureKeys::Validation::Scanner.new(
+  options: { extensions: ['.rb', '.swift'], excludes: ['vendor', '.git'], max_depth: 5 }
+)
+
+result = scanner.scan_directory(path: '.')        # or scanner.scan_git_diff(staged_only: true)
+result.clean?
+result.by_severity(severity: :critical).each { |finding| puts finding }
+```
+
+| Validator option | Default | Description |
+|---|---|---|
+| `check_entropy` | `false` | Flag low-entropy (repetitive) values |
+| `allow_production` | `false` | Skip the production-key warning |
+| `warn_on_pattern` | `false` | Add an informational notice when a pattern matches |
 
 ## Troubleshooting
 
-`Error fetching the key from Keychain`
+| Symptom | Fix |
+|---|---|
+| `Error fetching the key from Keychain` | Check the identifier: the name list must be stored with account **and** service set to the identifier (default `secure-keys`). Each value is stored under that account, with the secret name as the service |
+| `Missing secret: apiKey` in CI | Export `apiKey`, `APIKEY` or `SECURE_KEYS_APIKEY`. camelCase names are uppercased, not snake_cased |
+| Build phase: `secure-keys: command not found` | Xcode doesn't load your shell profile. Install with `--command "bundle exec secure-keys"`, or set the `SECURE_KEYS_COMMAND` build setting to an absolute path |
+| Build phase can't read the Keychain | Reinstall with `--disable-script-sandboxing` |
+| `key(for: \.apiKey)` doesn't compile on an older Xcode | Key paths to static properties need Swift 6.1 (Xcode 16.3+). Use `SecureKeys.apiKey` on older toolchains |
+| `Secret 'x' looks like a … Keep it on a server` / `Server-only secrets cannot be embedded` | Move that key to your server and list it under `server_only`, or pass `--allow-production` if embedding it is intended |
+| Unrelated deprecations fail the build after `--strict` | `-Werror DeprecatedDeclaration` covers the whole target. Fix those deprecations or use `--redacted` |
+| `xcodebuild` fails with a Command Line Tools error | `sudo xcode-select -s /Applications/Xcode.app` |
 
-Verify the Keychain service, account, and identifier values. For the default configuration, the list must be stored with account `secure-keys` and service `secure-keys`.
+## Contributing
 
-`Error fetching the key from ENV variables`
+### Architecture
 
-Verify CI mode is enabled and that each configured key has a matching environment variable. For example, `github-token` maps to `GITHUB_TOKEN`.
+The gem entry point is `require 'secure_keys'`, and the code lives in `lib/secure_keys/`. Dependencies point inward:
 
-`xcodebuild` fails
-
-Verify the selected developer directory points inside Xcode:
-
-```bash
-xcode-select -p
+```mermaid
+flowchart TB
+    I["interfaces/<br/>CLI parsing and output, public Ruby API"] --> A["application/<br/>use cases: generate source, scan, validate"]
+    B["bootstrap/<br/>wiring"] --> A
+    B --> INF
+    A --> D["domain/<br/>secrets, environments, scanning rules, findings"]
+    INF["infrastructure/<br/>Keychain, ENV, YAML, OpenSSL, Swift templates,<br/>Xcode project, git"] --> D
+    A -. "ports" .-> INF
 ```
 
-`SecureKeys.xcframework` is not found by Xcode
+| Directory | Responsibility |
+|---|---|
+| `domain/` | Secret contracts, encrypted values, environment comparisons, detection rules (`LineRule`, `SinkRule`), findings |
+| `application/` | Source generation, framework generation, source scanning, secret validation |
+| `infrastructure/` | Keychain, ENV, YAML, OpenSSL, filesystem, git, Swift templates (`generation/templates/build_phase/*.swift`), Xcode project editing |
+| `interfaces/` | CLI parsing and presentation, plus the public Ruby scanner and validator |
+| `bootstrap/` | Default wiring |
 
-Verify the XCFramework file reference resolves on disk and appears in the intended target’s **Link Binary With Libraries** phase.
+Older require paths forward to the new code.
 
-## Development
-
-Install dependencies:
+### Tests
 
 ```bash
 bundle install
+bundle exec rspec                                     # Ruby specs; the :swift ones compile real Swift
+bundle exec rubocop
+swift test --package-path swift/SecureKeysMacros      # macro expansion tests
+script/test-xcode                                     # full Xcode only: builds the SwiftUI fixture
+script/test-docker                                    # RuboCop + RSpec on Linux, offline container
+bundle exec ./bin/secure-keys --help                  # run the local CLI
 ```
 
-Run the test suite:
+`script/test-xcode` copies the SwiftUI fixture to a temporary folder and builds it for device and simulator in three setups, using synthetic secrets:
 
-```bash
-bundle exec rspec
-```
+1. Build-phase mode.
+2. `--strict` mode, which must **fail** when a secret is interpolated.
+3. The deprecated XCFramework mode.
 
-Run the local CLI:
-
-```bash
-bundle exec ./bin/secure-keys --help
-```
+Design notes: [`docs/ios-artifact-alternatives.md`](docs/ios-artifact-alternatives.md), [`docs/swift-safety-utilities.md`](docs/swift-safety-utilities.md), [`docs/architecture-proposal.md`](docs/architecture-proposal.md).
 
 ## License
 
 This project is licensed under the MIT [License](LICENSE).
-
-### Isolated compatibility checks
-
-Run `script/test-docker` for RuboCop and RSpec on Linux. Docker downloads dependencies during image creation. The test container runs offline with a read-only root filesystem, temporary writable storage, and no host mounts.
-
-On a Mac with full Xcode, `script/test-xcode` copies the SwiftUI fixture into a temporary directory and builds it against single and multiple configuration XCFrameworks for device and simulator. It uses synthetic secrets and also exercises `--no-generate` and `--replace`.

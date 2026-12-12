@@ -30,7 +30,7 @@ Gem::Specification.new do |spec|
     'rubygems_mfa_required' => 'true',
   }
 
-  spec.files = Dir['lib/**/*.rb', 'lib/secure_keys/infrastructure/generation/templates/*.swift', 'bin/*'] + %w[README.md LICENSE]
+  spec.files = Dir['lib/**/*.rb', 'lib/secure_keys/infrastructure/generation/templates/**/*.swift', 'bin/*'] + %w[README.md LICENSE]
   spec.executables = spec.files.grep(%r{^bin/}) { |file| File.basename(file) }
 
   spec.add_dependency 'base64', '~> 0.2.0'

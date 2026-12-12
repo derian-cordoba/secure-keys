@@ -12,12 +12,14 @@ describe(SecureKeys::Validation::Console::Argument::Parser) do
       '',
       'Subcommands:',
       'scan [path]   Scan a directory or staged git changes for exposed secrets',
+      'lint [path]   Find secrets passed to print/logging calls in Swift and Objective-C',
       '',
       'Examples:',
       'secure-keys validate scan',
       'secure-keys validate scan ./src',
       'secure-keys validate scan --staged',
-      'secure-keys validate scan --output report.json'
+      'secure-keys validate scan --output report.json',
+      'secure-keys validate lint Sources'
     ]
 
     # when
