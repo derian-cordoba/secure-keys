@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.1
+
+### Fixes
+
+- **The installed `secure-keys` no longer loads the current folder's `Gemfile`.** The executable required `bundler/setup` unconditionally, so a RubyGems or Homebrew install failed inside any project with a `Gemfile` that doesn't list secure-keys (fastlane, CocoaPods). Build-phase mode runs from `$SRCROOT`, so it hit this by default. `bundle exec secure-keys` keeps working as before.
+- **Release workflow:** a failed GitHub Packages push no longer skips the tag, the GitHub Release and the Homebrew formula update.
+
 ## 2.0.0
 
 This release brings a new default integration, build-phase mode. It replaces the prebuilt XCFramework, which is now deprecated. The XCFramework commands still work in 2.0 but print a warning, and they will be removed in **3.0**.
