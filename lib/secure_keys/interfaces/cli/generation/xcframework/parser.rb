@@ -18,7 +18,6 @@ module SecureKeys
               # Configure the argument parser
               configure!
               order!(SecureKeys::CLI::Invocation.argv, into: Handler.arguments)
-              validate!
             end
 
             private
@@ -41,11 +40,6 @@ module SecureKeys
                 String,
                 'The build configuration to use (default: Release)'
               )
-              on(
-                '--configurations CONFIGURATIONS',
-                String,
-                'Comma-separated list of configurations for multi-config mode (e.g. Debug,Release)'
-              )
               on('-t', '--target TARGET', String, 'The target to add the xcframework')
               on(
                 '-r',
@@ -59,13 +53,6 @@ module SecureKeys
                 String,
                 'The Xcode project path (default: the first found Xcode project)'
               )
-            end
-
-            # Validate mutually exclusive flags
-            def validate!
-              return unless Handler.arguments[:configurations] && Handler.arguments[:configuration] != 'Release'
-
-              raise OptionParser::InvalidArgument, '--configuration and --configurations are mutually exclusive'
             end
           end
         end

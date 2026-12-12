@@ -34,7 +34,6 @@ module SecureKeys
           identifier: key_identifier,
           delimiter:,
           names: key_names,
-          configurations: Globals.xcframework_configurations,
           build: Globals.generate_xcframework?
         )
       end

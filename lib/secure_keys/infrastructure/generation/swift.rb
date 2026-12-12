@@ -1,7 +1,5 @@
 module SecureKeys
   module Swift
-    module_function
-
     # Constants
 
     # The name of the directory that contains the keys
@@ -18,14 +16,5 @@ module SecureKeys
 
     # The name of the directory that contains the generated xcframework
     XCFRAMEWORK_DIRECTORY = "#{SWIFT_PACKAGE_NAME}.xcframework".freeze
-
-    # Returns the XCFramework directory name for a given configuration
-    # @param configuration [String] e.g. 'Debug', 'Release'
-    # @return [String] e.g. 'SecureKeys-Debug.xcframework'
-    def xcframework_directory_for(configuration:)
-      raise ArgumentError, 'Invalid configuration name' unless configuration.match?(/\A[[:alnum:]_][[:alnum:] _.()-]*\z/)
-
-      "#{SWIFT_PACKAGE_NAME}-#{configuration}.xcframework".freeze
-    end
   end
 end

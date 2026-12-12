@@ -14,10 +14,6 @@ module SecureKeys
         build(configuration: Globals.xcframework_configuration, output: XCFRAMEWORK_DIRECTORY)
       end
 
-      def generate_for(configuration:)
-        build(configuration:, output: Swift.xcframework_directory_for(configuration:))
-      end
-
       def configure_xcframework_to_xcodeproj
         ProjectIntegration.new.configure_xcframework_to_xcodeproj
       end

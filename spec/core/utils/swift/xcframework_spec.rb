@@ -16,7 +16,8 @@ describe SecureKeys::Swift::XCFramework do
       FileUtils.mkdir_p(File.join(directory, argv.last)) if argv.include?('-create-xcframework')
     end
 
-    described_class.new(runner:).generate_for(configuration: 'Staging')
+    allow(SecureKeys::Globals).to receive(:xcframework_configuration).and_return('Staging')
+    described_class.new(runner:).generate
     project = Xcodeproj::Project.open('.secure-keys/Package/SecureKeys.xcodeproj')
     target = project.targets.fetch(0)
     expect(target.build_settings('Staging')['MACH_O_TYPE']).to eq('staticlib')
@@ -26,6 +27,6 @@ describe SecureKeys::Swift::XCFramework do
       'iphonesimulator'
     )
     expect(commands.last.count('-framework')).to eq(2)
-    expect(File.directory?('.secure-keys/SecureKeys-Staging.xcframework')).to be(true)
+    expect(File.directory?('.secure-keys/SecureKeys.xcframework')).to be(true)
   end
 end

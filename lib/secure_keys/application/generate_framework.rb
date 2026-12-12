@@ -3,7 +3,7 @@ require_relative '../domain/secrets/secret_name'
 
 module SecureKeys
   module Application
-    GenerationRequest = Data.define(:identifier, :delimiter, :names, :configurations, :build)
+    GenerationRequest = Data.define(:identifier, :delimiter, :names, :build)
 
     class GenerateFramework
       def initialize(
@@ -43,11 +43,7 @@ module SecureKeys
         @workspace.prepare
         begin
           @workspace.write(secrets:, key_bytes: @cipher.secure_key_bytes)
-          if request.configurations.empty?
-            @framework.generate
-          else
-            request.configurations.each { |configuration| @framework.generate_for(configuration:) }
-          end
+          @framework.generate
         ensure
           @workspace.clean
         end

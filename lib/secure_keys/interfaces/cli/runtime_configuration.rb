@@ -87,32 +87,6 @@ module SecureKeys
       )
     end
 
-    # Returns true when multi-configuration mode is active
-    # @return [Boolean]
-    def multi_configuration_mode?
-      !Core::Console::Argument::Handler.fetch(key: %i[xcframework configurations])
-                                       .to_s
-                                       .empty?
-    end
-
-    # Returns the list of configurations for multi-configuration mode
-    # @return [Array<String>] e.g. ['Debug', 'Release']
-    def xcframework_configurations
-      Core::Console::Argument::Handler.fetch(key: %i[xcframework configurations])
-                                      .to_s
-                                      .split(',')
-                                      .map(&:strip)
-                                      .reject(&:empty?)
-    end
-
-    # Returns the path to a specific named XCFramework (multi-config mode)
-    # @param configuration [String] e.g. 'Debug'
-    # @return [String, nil]
-    def secure_keys_xcframework_path_for(configuration:)
-      xcframework_directory = Swift.xcframework_directory_for(configuration:)
-      Dir.glob("**/#{Swift::KEYS_DIRECTORY}/#{xcframework_directory}").first
-    end
-
     # Returns the supported iOS platforms
     # @return [Array] supported iOS platforms
     def ios_platforms

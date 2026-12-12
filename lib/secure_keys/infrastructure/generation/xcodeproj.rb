@@ -94,15 +94,6 @@ module SecureKeys
           config.build_settings['FRAMEWORK_SEARCH_PATHS'] = retained if retained != Array(paths)
         end
       end
-
-      def select_configuration_artifacts(xcodeproj_target:, filenames:)
-        xcodeproj_target.build_configurations.each do |config|
-          settings = config.build_settings
-          previous = Array(settings['EXCLUDED_SOURCE_FILE_NAMES'] || '$(inherited)')
-          selected = filenames.fetch(config.name, nil)
-          settings['EXCLUDED_SOURCE_FILE_NAMES'] = (previous - filenames.values) | (filenames.values - [selected])
-        end
-      end
     end
   end
 end

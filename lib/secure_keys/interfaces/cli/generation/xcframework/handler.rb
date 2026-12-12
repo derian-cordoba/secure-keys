@@ -16,7 +16,6 @@ module SecureKeys
             DEFAULTS = {
               add: true,
               configuration: 'Release',
-              configurations: nil,
               replace: false,
               target: nil,
               xcodeproj: nil,

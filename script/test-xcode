@@ -86,11 +86,10 @@ for sdk in iphoneos iphonesimulator; do
     -derivedDataPath "$workspace/build-single-$sdk" CODE_SIGNING_ALLOWED=NO build
 done
 
-bundle exec "$cli" --ci --xcframework --target SwiftUIApp --configurations Debug,Release --replace
+# Rebuild the framework in Debug and replace the linked one
+bundle exec "$cli" --ci --xcframework --target SwiftUIApp --configuration Debug --replace
 
-for configuration in Debug Release; do
-  for sdk in iphoneos iphonesimulator; do
-    xcodebuild -project SwiftUIApp.xcodeproj -scheme SwiftUIApp -configuration "$configuration" -sdk "$sdk" \
-      -derivedDataPath "$workspace/build-multiple-$sdk" CODE_SIGNING_ALLOWED=NO build
-  done
+for sdk in iphoneos iphonesimulator; do
+  xcodebuild -project SwiftUIApp.xcodeproj -scheme SwiftUIApp -configuration Debug -sdk "$sdk" \
+    -derivedDataPath "$workspace/build-debug-$sdk" CODE_SIGNING_ALLOWED=NO build
 done

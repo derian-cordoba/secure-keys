@@ -30,13 +30,6 @@ describe SecureKeys::Swift::Xcodeproj do
       expect(widget.frameworks_build_phase.files_references.map(&:real_path)).to include(Pathname(old_path))
       expect(app.frameworks_build_phase.files_references.map(&:real_path)).not_to include(Pathname(old_path))
       expect(app.build_settings('Debug')['FRAMEWORK_SEARCH_PATHS']).to eq(['$(inherited)', 'Custom'])
-
-      filenames = { 'Release' => 'SecureKeys-Release.xcframework', 'Debug' => 'SecureKeys-Debug.xcframework' }
-      described_class.select_configuration_artifacts(xcodeproj_target: app, filenames:)
-      filenames.each do |configuration, selected|
-        excluded = app.build_settings(configuration).fetch('EXCLUDED_SOURCE_FILE_NAMES')
-        expect(excluded & filenames.values).to eq(filenames.values - [selected])
-      end
     end
   end
 end

@@ -6,7 +6,7 @@ describe(SecureKeys::Application::GenerateFramework) do
   let(:source) { double('source') }
   let(:cipher) { SecureKeys::OpenSSL::Cipher.new }
   let(:workspace) { double('workspace', prepare: nil, write: nil, clean: nil) }
-  let(:framework) { double('framework', generate: nil, generate_for: nil) }
+  let(:framework) { double('framework', generate: nil) }
   let(:integrator) { double('integrator', configure_xcframework_to_xcodeproj: :configured) }
   let(:use_case) { described_class.new(source:, cipher:, workspace:, framework:, integrator:) }
 
@@ -14,9 +14,9 @@ describe(SecureKeys::Application::GenerateFramework) do
     allow(source).to(receive(:fetch)) { |key:| secrets[key] }
   end
 
-  def request(names: nil, configurations: [], build: true)
+  def request(names: nil, build: true)
     SecureKeys::Application::GenerationRequest.new(
-      identifier: 'keys', delimiter: ',', names:, configurations:, build:
+      identifier: 'keys', delimiter: ',', names:, build:
     )
   end
 
@@ -72,14 +72,6 @@ describe(SecureKeys::Application::GenerateFramework) do
 
     expect { use_case.call(request:) }.to(raise_error(RuntimeError, 'xcodebuild failed'))
     expect(workspace).to(have_received(:clean))
-  end
-
-  it('should build once per configuration in multi-configuration mode') do
-    use_case.call(request: request(configurations: %w[Debug Release]))
-
-    expect(framework).to(have_received(:generate_for).with(configuration: 'Debug'))
-    expect(framework).to(have_received(:generate_for).with(configuration: 'Release'))
-    expect(framework).not_to(have_received(:generate))
   end
 
   it('should only integrate the existing framework when build is false') do
