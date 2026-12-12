@@ -1,0 +1,1002 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>secure-keys</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Encrypt API keys into your iOS app on every build, without ever committing them.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a build log read top to bottom. Left-aligned sections, one sticky nav, code panels as the main visual. */
+:root {
+  --paper: #f2f4f8;
+  --surface: #ffffff;
+  --sunken: #e8ecf2;
+  --ink: #0e1a2b;
+  --muted: #55627a;
+  --line: #d6dce6;
+  --accent: #d9481c;          /* Swift orange, darkened for text on white */
+  --accent-soft: #fbe7df;
+  --ok: #1d7a4b;
+  --ok-soft: #e1f2e8;
+  --warn: #9a6200;
+  --warn-soft: #fbefd6;
+  --err: #b8322a;
+  --err-soft: #f9e1df;
+  --code-bg: #0f1a2a;
+  --code-fg: #dde5f0;
+  --code-muted: #7d8ba3;
+  --code-line: #1e2b40;
+  --tok-kw: #ff8a65;
+  --tok-str: #9fd8a8;
+  --tok-ty: #8cc4ff;
+  --tok-num: #e6c07b;
+  --tok-attr: #d6a8ff;
+  --focus: #2f6fe0;
+  --font-display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", -apple-system, "Segoe UI", Roboto, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0b1320; --surface: #111c2e; --sunken: #0e1828; --ink: #e6ecf5; --muted: #95a3ba; --line: #23334b;
+    --accent: #ff7a4d; --accent-soft: #3a1f17; --ok: #4cc38a; --ok-soft: #12301f; --warn: #f2b33d; --warn-soft: #33270f;
+    --err: #ff6b5e; --err-soft: #3a1714; --code-bg: #08101c; --code-line: #172338; --focus: #6ea2ff; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0b1320; --surface: #111c2e; --sunken: #0e1828; --ink: #e6ecf5; --muted: #95a3ba; --line: #23334b;
+  --accent: #ff7a4d; --accent-soft: #3a1f17; --ok: #4cc38a; --ok-soft: #12301f; --warn: #f2b33d; --warn-soft: #33270f;
+  --err: #ff6b5e; --err-soft: #3a1714; --code-bg: #08101c; --code-line: #172338; --focus: #6ea2ff; color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.aside { margin-top: 16px; color: var(--muted); max-width: 80ch; }
+html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/1.6 var(--font-body); -webkit-font-smoothing: antialiased; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+a { color: var(--accent); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+code, pre, kbd { font-family: var(--font-mono); }
+p code, li code, td code, .note code { font-size: .88em; background: var(--sunken); padding: .1em .35em; border-radius: 4px; }
+h1, h2, h3 { font-family: var(--font-display); line-height: 1.12; text-wrap: balance; margin: 0; }
+h2 { font-size: clamp(1.7rem, 3.2vw, 2.4rem); font-weight: 700; letter-spacing: -.01em; }
+h3 { font-size: 1.15rem; font-weight: 700; }
+p { margin: 0; }
+
+.wrap { max-width: 1140px; margin-inline: auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.eyebrow { font: 500 .78rem/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { color: var(--muted); max-width: 62ch; font-size: 1.05rem; }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+
+/* Header */
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.top .wrap { display: flex; align-items: center; gap: 20px; min-height: 56px; }
+.brand { font: 700 1.1rem/1 var(--font-display); color: var(--ink); text-decoration: none; display: flex; gap: 8px; align-items: center; }
+.brand .ver { font: 500 .72rem/1 var(--font-mono); color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 4px 8px; }
+.top nav { display: flex; gap: 4px; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: none; }
+.top nav a { color: var(--muted); text-decoration: none; font-size: .9rem; padding: 6px 10px; border-radius: 6px; white-space: nowrap; }
+.top nav a:hover { color: var(--ink); background: var(--sunken); }
+.icon-btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; height: 34px; min-width: 34px; padding: 0 10px; cursor: pointer; font: 500 .85rem var(--font-body); }
+.icon-btn:hover { background: var(--sunken); }
+
+/* Hero */
+.hero { padding-block: 64px 56px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.hero .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 48px; align-items: center; }
+.hero h1 { font-size: clamp(2.2rem, 5vw, 3.6rem); font-weight: 700; letter-spacing: -.02em; }
+.hero h1 em { font-style: normal; color: var(--accent); }
+.hero .stack { gap: 22px; }
+.install { display: flex; flex-direction: column; gap: 10px; }
+.tabs { display: inline-flex; gap: 2px; background: var(--sunken); border-radius: 8px; padding: 3px; align-self: flex-start; flex-wrap: wrap; }
+.tabs button { border: 0; background: transparent; color: var(--muted); font: 500 .85rem var(--font-body); padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
+.cmd { display: flex; align-items: center; gap: 10px; background: var(--code-bg); color: var(--code-fg); border-radius: 8px; padding: 10px 10px 10px 14px; font: 400 .88rem/1.5 var(--font-mono); }
+.cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; }
+.cmd code::before { content: "$ "; color: var(--code-muted); }
+.copy { border: 1px solid var(--code-line); background: transparent; color: var(--code-muted); border-radius: 6px; font: 500 .75rem var(--font-body); padding: 5px 9px; cursor: pointer; flex: none; }
+.copy:hover { color: var(--code-fg); border-color: var(--code-muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--muted); font-size: .88rem; padding: 0; margin: 0; list-style: none; }
+.facts li::before { content: "✓ "; color: var(--ok); font-weight: 600; }
+
+/* Terminal */
+.term { background: var(--code-bg); border-radius: 12px; border: 1px solid var(--code-line); overflow: hidden; box-shadow: 0 18px 40px -18px rgb(8 16 28 / .55); min-width: 0; }
+.term-bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--code-line); }
+.term-bar i { width: 11px; height: 11px; border-radius: 50%; background: #3a4a63; display: block; }
+.term-bar span { flex: 1; text-align: center; font: 500 .75rem var(--font-mono); color: var(--code-muted); }
+.term-bar .copy { flex: none; }
+.term pre { margin: 0; padding: 16px 18px 20px; color: var(--code-fg); font-size: .82rem; line-height: 1.65; min-height: 300px; overflow-x: auto; white-space: pre; }
+.term .p { color: var(--tok-kw); }
+.term .o { color: var(--code-muted); }
+.term .s { color: var(--tok-str); }
+.term .h { color: var(--tok-ty); }
+.caret { display: inline-block; width: .55em; height: 1.1em; background: var(--code-fg); vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* Sections */
+section.band { padding-block: 72px; border-bottom: 1px solid var(--line); }
+section.band.alt { background: var(--surface); }
+.sec-head { display: grid; gap: 12px; margin-bottom: 32px; }
+
+/* Code blocks */
+.code { background: var(--code-bg); color: var(--code-fg); border-radius: var(--radius); border: 1px solid var(--code-line); overflow: hidden; min-width: 0; }
+.code-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px 8px 16px; border-bottom: 1px solid var(--code-line); font: 500 .75rem var(--font-mono); color: var(--code-muted); }
+.code pre { margin: 0; padding: 14px 16px; overflow-x: auto; font-size: .82rem; line-height: 1.6; }
+.t-kw { color: var(--tok-kw); } .t-str { color: var(--tok-str); } .t-com { color: var(--code-muted); font-style: italic; }
+.t-ty { color: var(--tok-ty); } .t-num { color: var(--tok-num); } .t-attr { color: var(--tok-attr); } .t-flag { color: var(--tok-ty); }
+
+/* Pipeline */
+.pipeline { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; position: relative; counter-reset: step; }
+.stage { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; text-align: left; background: none; border: 0; padding: 0 14px 0 0; cursor: pointer; color: var(--ink); font: inherit; }
+.stage .dot { width: 38px; height: 38px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); display: grid; place-items: center; font: 600 .85rem var(--font-mono); color: var(--muted); position: relative; z-index: 1; transition: background-color .25s, color .25s, border-color .25s; }
+.stage::after { content: ""; position: absolute; top: 19px; left: 38px; right: 0; height: 2px; background: var(--line); }
+.stage:last-child::after { display: none; }
+.stage .text { display: grid; gap: 4px; min-width: 0; padding-top: 4px; }
+.stage .label { font: 600 .95rem/1.3 var(--font-display); overflow-wrap: anywhere; }
+.stage .sub { color: var(--muted); font-size: .82rem; line-height: 1.4; overflow-wrap: anywhere; }
+.stage.done .dot { border-color: var(--ok); color: var(--ok); }
+.stage.done::after { background: var(--ok); }
+.stage.active .dot { border-color: var(--accent); background: var(--accent); color: #fff; box-shadow: 0 0 0 6px var(--accent-soft); }
+.stage-detail { margin-top: 28px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: stretch; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; min-width: 0; }
+.panel h3 { margin-bottom: 8px; }
+.panel p { color: var(--muted); }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.btn { border: 1px solid var(--accent); background: var(--accent); color: #fff; font: 600 .9rem var(--font-body); padding: 9px 16px; border-radius: 8px; cursor: pointer; }
+.btn:hover { filter: brightness(1.06); }
+.btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+.btn.ghost:hover { background: var(--sunken); }
+.log { background: var(--code-bg); color: var(--code-fg); border-radius: var(--radius); padding: 16px; font: 400 .8rem/1.7 var(--font-mono); min-height: 150px; overflow-x: auto; white-space: pre; min-width: 0; }
+.log .dim { color: var(--code-muted); } .log .good { color: var(--tok-str); } .log .bad { color: #ff8a7e; } .log .warn { color: var(--tok-num); }
+
+/* Key split */
+.split { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px; margin-top: 40px; align-items: start; }
+.bytes { display: grid; gap: 10px; }
+.brow { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; align-items: center; }
+.brow .name { font-size: .85rem; color: var(--muted); }
+.brow .name b { display: block; color: var(--ink); font-weight: 600; }
+.hex { display: flex; flex-wrap: wrap; gap: 4px; font: 500 .8rem var(--font-mono); }
+.hex span { padding: 4px 6px; border-radius: 4px; background: var(--sunken); min-width: 2.6em; text-align: center; transition: background .3s; }
+.brow.k .hex span { background: var(--accent-soft); color: var(--accent); }
+.brow.r .hex span { background: var(--ok-soft); color: var(--ok); }
+.xor { font: 500 .8rem var(--font-mono); color: var(--muted); padding-left: 162px; }
+
+/* Annotated file */
+.anno { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.anno pre { counter-reset: ln; }
+.anno .l { display: block; padding-left: 8px; margin-left: -8px; border-left: 3px solid transparent; transition: opacity .2s, background .2s; }
+.anno.focus .l { opacity: .35; }
+.anno.focus .l.on { opacity: 1; background: rgb(255 138 101 / .08); border-left-color: var(--tok-kw); }
+.notes { display: flex; flex-direction: column; gap: 10px; }
+.note { text-align: left; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); padding: 14px 16px; cursor: pointer; color: var(--ink); font: inherit; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; }
+.note:hover, .note[aria-pressed="true"] { border-color: var(--accent); }
+.note[aria-pressed="true"] { box-shadow: inset 3px 0 0 var(--accent); }
+.note .n { width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font: 600 .8rem var(--font-mono); }
+.note strong { display: block; font-size: .95rem; }
+.note span.t { color: var(--muted); font-size: .88rem; line-height: 1.5; }
+
+/* Modes */
+.modes { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 20px; margin-top: 8px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); flex-wrap: wrap; }
+.seg button { border: 0; background: transparent; padding: 10px 16px; font: 600 .9rem var(--font-mono); color: var(--muted); cursor: pointer; border-right: 1px solid var(--line); }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.gut { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; }
+.badge { display: inline-block; font: 600 .7rem/1 var(--font-mono); padding: 4px 6px; border-radius: 4px; }
+.mode-meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.pill { font: 500 .78rem var(--font-mono); padding: 5px 10px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); background: var(--surface); }
+.pill.ok { color: var(--ok); border-color: var(--ok); background: var(--ok-soft); }
+.pill.warn { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }
+.pill.err { color: var(--err); border-color: var(--err); background: var(--err-soft); }
+.mark { display: inline-block; width: 18px; text-align: center; }
+
+/* Sources */
+.sources { display: grid; gap: 18px; }
+.lookup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+label { font-weight: 600; font-size: .9rem; }
+input[type="text"], select, textarea { width: 100%; font: 400 .9rem var(--font-mono); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+textarea { min-height: 220px; resize: vertical; line-height: 1.6; white-space: pre; overflow-x: auto; }
+.tried { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; counter-reset: t; }
+.tried li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.tried li::before { counter-increment: t; content: counter(t); font: 600 .75rem var(--font-mono); color: var(--muted); border: 1px solid var(--line); border-radius: 50%; width: 22px; height: 22px; display: grid; place-items: center; }
+.tried code { font-size: .9rem; overflow-wrap: anywhere; }
+.envmap { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.envmap > *, .lookup > *, .panel > * { min-width: 0; }
+.envmap td code, .envmap th { overflow-wrap: anywhere; }
+
+/* Lint */
+.lint { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+.findings { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.finding { border: 1px solid var(--line); border-left: 4px solid var(--err); border-radius: 8px; padding: 10px 14px; background: var(--surface); }
+.finding .where { font: 500 .78rem var(--font-mono); color: var(--muted); }
+.finding .what { font: 500 .85rem var(--font-mono); overflow-wrap: anywhere; }
+.clean { border-left-color: var(--ok); }
+
+/* Safety */
+.threats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.threat { border-top: 4px solid var(--line); padding-top: 16px; display: grid; gap: 8px; align-content: start; }
+.threat.ok { border-color: var(--ok); } .threat.warn { border-color: var(--warn); } .threat.err { border-color: var(--err); }
+.threat .st { font: 600 .78rem var(--font-mono); text-transform: uppercase; letter-spacing: .06em; }
+.threat.ok .st { color: var(--ok); } .threat.warn .st { color: var(--warn); } .threat.err .st { color: var(--err); }
+.threat p { color: var(--muted); font-size: .95rem; }
+.callout { margin-top: 28px; border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; background: var(--surface); max-width: 80ch; }
+
+/* Migrate */
+.diff .del { color: #ff9a8f; background: rgb(255 107 94 / .08); display: block; }
+.diff .add { color: var(--tok-str); background: rgb(76 195 138 / .08); display: block; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 600 .78rem var(--font-mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.table-wrap { overflow-x: auto; }
+
+footer { padding-block: 40px 56px; color: var(--muted); font-size: .9rem; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: space-between; }
+footer nav { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+
+@media (max-width: 900px) {
+  .hero .wrap, .stage-detail, .split, .anno, .modes, .lookup, .lint, .two { grid-template-columns: minmax(0, 1fr); }
+  .threats { grid-template-columns: minmax(0, 1fr); }
+  .pipeline { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .stage { flex-direction: row; align-items: center; padding: 0; }
+  .stage::after { top: 38px; left: 18px; width: 2px; height: 14px; right: auto; }
+  .stage .text { padding-top: 0; }
+  .xor { padding-left: 0; }
+  .brow { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
+@media (max-width: 560px) { .top nav { display: none; } .hero { padding-block: 40px; } section.band { padding-block: 52px; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { transition: none !important; animation: none !important; } }
+
+/* ---------- Liquid glass layer ---------- */
+:root {
+  --glass: rgba(255, 255, 255, .56);
+  --glass-strong: rgba(255, 255, 255, .78);
+  --glass-border: rgba(255, 255, 255, .72);
+  --glass-hi: rgba(255, 255, 255, .95);
+  --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, .42) 0%, rgba(255, 255, 255, .08) 42%, rgba(255, 255, 255, 0) 100%);
+  --glass-shadow: 0 1px 1px rgba(14, 26, 43, .04), 0 12px 32px -14px rgba(14, 26, 43, .28);
+  --code-glass: rgba(11, 19, 34, .92);
+  --blob-a: rgba(255, 122, 77, .50);
+  --blob-b: rgba(64, 150, 255, .42);
+  --blob-c: rgba(46, 196, 170, .34);
+  --blur: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --glass: rgba(26, 38, 60, .50); --glass-strong: rgba(34, 48, 74, .72); --glass-border: rgba(255, 255, 255, .11);
+    --glass-hi: rgba(255, 255, 255, .16);
+    --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, .09) 0%, rgba(255, 255, 255, .02) 45%, rgba(255, 255, 255, 0) 100%);
+    --glass-shadow: 0 1px 1px rgba(0, 0, 0, .3), 0 16px 40px -16px rgba(0, 0, 0, .7);
+    --code-glass: rgba(5, 10, 20, .78); --blob-a: rgba(255, 110, 64, .30); --blob-b: rgba(56, 128, 255, .34); --blob-c: rgba(32, 178, 150, .22);
+  }
+}
+:root[data-theme="dark"] {
+  --glass: rgba(26, 38, 60, .50); --glass-strong: rgba(34, 48, 74, .72); --glass-border: rgba(255, 255, 255, .11);
+  --glass-hi: rgba(255, 255, 255, .16);
+  --glass-sheen: linear-gradient(180deg, rgba(255, 255, 255, .09) 0%, rgba(255, 255, 255, .02) 45%, rgba(255, 255, 255, 0) 100%);
+  --glass-shadow: 0 1px 1px rgba(0, 0, 0, .3), 0 16px 40px -16px rgba(0, 0, 0, .7);
+  --code-glass: rgba(5, 10, 20, .78); --blob-a: rgba(255, 110, 64, .30); --blob-b: rgba(56, 128, 255, .34); --blob-c: rgba(32, 178, 150, .22);
+}
+
+/* Ambient color field the glass refracts */
+.ambient { position: fixed; inset: 0; z-index: -1; pointer-events: none; transform: translateZ(0);
+  background:
+    radial-gradient(60vmax 60vmax at 18% 12%, var(--blob-a), transparent 62%),
+    radial-gradient(70vmax 70vmax at 92% 48%, var(--blob-b), transparent 62%),
+    radial-gradient(55vmax 55vmax at 38% 100%, var(--blob-c), transparent 62%); }
+
+/* Shared glass material */
+/* Glass material. Live backdrop blur is expensive, so only the few large surfaces get it;
+   small controls use the same translucent fill and sheen without blur. */
+.top > .wrap, .panel, .note, .callout, .threat, .tabs, .seg, .finding, .pill, .icon-btn, .btn.ghost,
+input[type="text"], select, textarea, .hex span, .stage .dot {
+  background-color: var(--glass-strong);
+  background-image: var(--glass-sheen);
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-hi), var(--glass-shadow);
+}
+.top > .wrap, .panel, .callout, .threat {
+  background-color: var(--glass);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(170%);
+  backdrop-filter: blur(var(--blur)) saturate(170%);
+}
+.hex span, .pill, .stage .dot, .finding { box-shadow: inset 0 1px 0 var(--glass-hi); }
+.code, .log, .term, .cmd {
+  background-color: var(--code-glass);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, 0) 40%);
+  border: 1px solid rgba(255, 255, 255, .10);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .10), var(--glass-shadow);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --glass: var(--surface); --glass-strong: var(--surface); }
+}
+
+/* Surfaces let the color field through */
+body, body::before { background: var(--paper); }
+.hero, section.band, section.band.alt { background: transparent; border-bottom: 0; }
+.hero { padding-block: 48px 40px; }
+
+/* Floating capsule header */
+.top { background: transparent; border-bottom: 0; backdrop-filter: none; -webkit-backdrop-filter: none; padding-top: 10px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.top > .wrap { max-width: 1108px; border-radius: 999px; padding-left: 20px; padding-right: 8px; min-height: 52px; }
+.top nav a { border-radius: 999px; }
+.top nav a:hover { background: var(--glass-strong); }
+.icon-btn { border-radius: 999px; height: 36px; padding: 0 14px; }
+
+/* Rounder, softer geometry */
+:root { --radius: 20px; }
+.panel, .callout { border-radius: 22px; padding: 22px; }
+.code, .log, .term { border-radius: 20px; }
+.cmd { border-radius: 14px; }
+.copy { border-radius: 999px; border-color: rgba(255, 255, 255, .14); }
+.note { border-radius: 18px; }
+.note:hover, .note[aria-pressed="true"] { border-color: var(--accent); background-color: var(--glass-strong); }
+.finding { border-radius: 14px; border-left: 4px solid var(--err); }
+.finding.clean { border-left-color: var(--ok); }
+input[type="text"], select, textarea { border-radius: 14px; }
+
+/* Capsule controls */
+.tabs { border-radius: 999px; padding: 4px; }
+.tabs button { border-radius: 999px; padding: 7px 14px; }
+.tabs button[aria-selected="true"] { background: var(--glass-strong); box-shadow: inset 0 1px 0 var(--glass-hi), 0 2px 8px -2px rgba(14, 26, 43, .25); color: var(--ink); }
+.seg { border-radius: 999px; padding: 4px; gap: 2px; }
+.seg button { border-right: 0; border-radius: 999px; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); box-shadow: 0 4px 14px -4px rgba(14, 26, 43, .45); }
+.btn { border-radius: 999px; padding: 10px 20px; border: 1px solid color-mix(in srgb, var(--accent) 70%, white);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 82%, white), var(--accent));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 8px 20px -8px color-mix(in srgb, var(--accent) 70%, transparent); }
+.btn.ghost { border-radius: 999px; color: var(--ink); }
+.btn.ghost:hover { background-color: var(--glass-strong); }
+.pill { border-radius: 999px; }
+.pill.ok { background-color: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 55%, transparent); }
+.pill.warn { background-color: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+.pill.err { background-color: var(--err-soft); border-color: color-mix(in srgb, var(--err) 55%, transparent); }
+
+/* Pipeline bubbles as glass orbs */
+.stage .dot { width: 42px; height: 42px; }
+.stage::after { top: 21px; left: 42px; background: var(--glass-border); height: 2px; }
+.stage.done .dot { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 60%, transparent); }
+.stage.done::after { background: color-mix(in srgb, var(--ok) 70%, transparent); }
+.stage.active .dot { color: #fff; border-color: transparent; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 78%, white), var(--accent));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent), 0 10px 24px -8px var(--accent); }
+
+/* Threat cards */
+.threat { border-radius: 20px; padding: 22px; border-top: 1px solid var(--glass-border); }
+.threat.ok { box-shadow: inset 0 3px 0 var(--ok), inset 0 4px 0 var(--glass-hi), var(--glass-shadow); }
+.threat.warn { box-shadow: inset 0 3px 0 var(--warn), inset 0 4px 0 var(--glass-hi), var(--glass-shadow); }
+.threat.err { box-shadow: inset 0 3px 0 var(--err), inset 0 4px 0 var(--glass-hi), var(--glass-shadow); }
+
+/* Byte chips */
+.hex span { border-radius: 8px; box-shadow: inset 0 1px 0 var(--glass-hi); }
+.brow.k .hex span { background-color: var(--accent-soft); color: var(--accent); }
+.brow.r .hex span { background-color: var(--ok-soft); color: var(--ok); }
+
+table th, table td { border-bottom-color: var(--glass-border); }
+@media (max-width: 900px) {
+  .stage::after { top: 42px; left: 20px; width: 2px; height: 14px; }
+}
+@media (max-width: 560px) { .top > .wrap { padding-left: 16px; } }
+</style>
+</head>
+<body>
+<div class="ambient" aria-hidden="true"></div>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top">secure-keys <span class="ver">v2.0.1</span></a>
+    <nav aria-label="Sections">
+      <a href="#build">How it works</a>
+      <a href="#inside">The generated file</a>
+      <a href="#modes">Redacted mode</a>
+      <a href="#sources">Keychain &amp; CI</a>
+      <a href="#lint">Lint</a>
+      <a href="#safety">Security</a>
+      <a href="#migrate">Migrate</a>
+    </nav>
+    <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch color theme">Theme</button>
+  </div>
+</header>
+
+<main id="top">
+  <!-- Hero -->
+  <section class="hero">
+    <div class="wrap">
+      <div class="stack">
+        <span class="eyebrow">Ruby CLI for iOS, macOS, tvOS and watchOS</span>
+        <h1>API keys in your app. <em>Never in your repo.</em></h1>
+        <p class="lede">secure-keys reads secrets from your Keychain or from CI, encrypts each one with its own AES-256-GCM key, and compiles them into your app on every build. There is no framework to link and nothing generated to commit.</p>
+        <div class="install">
+          <div class="tabs" role="tablist" aria-label="Install with">
+            <button role="tab" id="i-brew" aria-selected="true" aria-controls="install-cmd" data-cmd="brew install derian-cordoba/secure-keys/secure-keys">Homebrew</button>
+            <button role="tab" id="i-gem" aria-selected="false" aria-controls="install-cmd" data-cmd="gem install secure-keys">RubyGems</button>
+            <button role="tab" id="i-bundler" aria-selected="false" aria-controls="install-cmd" data-cmd="bundle add secure-keys">Bundler</button>
+          </div>
+          <div class="cmd" id="install-cmd" role="tabpanel"><code>brew install derian-cordoba/secure-keys/secure-keys</code><button class="copy" type="button">Copy</button></div>
+          <div class="cmd"><code>secure-keys source install --target MyApp</code><button class="copy" type="button">Copy</button></div>
+        </div>
+        <ul class="facts">
+          <li>One key per secret</li>
+          <li>No names or plaintext in the binary</li>
+          <li><code>key(for: \.apiKey)</code> checked by the compiler</li>
+        </ul>
+      </div>
+
+      <div class="term" aria-label="Example terminal session">
+        <div class="term-bar"><i></i><i></i><i></i><span>MyApp — zsh</span><button class="copy" id="replay" type="button">▶ Replay</button></div>
+        <pre id="screencast"><span class="p">$</span> security add-generic-password -a secure-keys -s secure-keys -w <span class="s">"apiKey,mapsKey"</span>
+<span class="p">$</span> security add-generic-password -a secure-keys -s apiKey -w <span class="s">"••••••••••••"</span>
+<span class="p">$</span> security add-generic-password -a secure-keys -s mapsKey -w <span class="s">"••••••••••••"</span>
+<span class="p">$</span> secure-keys source install --target MyApp
+<span class="good s">Installed the secure-keys build phase in target 'MyApp' (MyApp.xcodeproj)</span>
+<span class="o">Next: remove `import SecureKeys` and change `key(for: .name)` to `key(for: \.name)` (or use `SecureKeys.name`).</span>
+<span class="p">$</span> xcodebuild -scheme MyApp build
+<span class="h">▸ Running script '[secure-keys] Generate secrets'</span>
+<span class="s">Generated 2 secret(s) in .secure-keys/Generated/SecureKeys.swift</span>
+<span class="h">▸ Compiling SecureKeys.swift, ContentView.swift, MyApp.swift</span>
+<span class="s">** BUILD SUCCEEDED **</span></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- Build pipeline -->
+  <section class="band" id="build">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="eyebrow">How it works</span>
+        <h2>What happens when you press ⌘B</h2>
+        <p class="lede">The installer adds one Run Script phase that runs before anything compiles. Step through a build, or press Run build.</p>
+      </div>
+
+      <div class="pipeline" id="pipeline" role="tablist" aria-label="Build steps">
+        <button class="stage" role="tab" data-i="0"><span class="dot">1</span><span class="text"><span class="label">Xcode starts the phase</span><span class="sub">First phase, every build</span></span></button>
+        <button class="stage" role="tab" data-i="1"><span class="dot">2</span><span class="text"><span class="label">Read the secrets</span><span class="sub">Keychain or environment</span></span></button>
+        <button class="stage" role="tab" data-i="2"><span class="dot">3</span><span class="text"><span class="label">Check what's allowed</span><span class="sub">server_only, live keys</span></span></button>
+        <button class="stage" role="tab" data-i="3"><span class="dot">4</span><span class="text"><span class="label">Encrypt</span><span class="sub">New key per secret</span></span></button>
+        <button class="stage" role="tab" data-i="4"><span class="dot">5</span><span class="text"><span class="label">Write and compile</span><span class="sub">Git-ignored, 0600</span></span></button>
+      </div>
+
+      <div class="stage-detail">
+        <div class="panel stack" aria-live="polite">
+          <h3 id="stage-title">Xcode starts the phase</h3>
+          <p id="stage-text"></p>
+          <div class="row" style="margin-top:auto">
+            <button class="btn" id="run-build" type="button">Run build</button>
+            <button class="btn ghost" id="step-next" type="button">Next step</button>
+          </div>
+        </div>
+        <div class="log" id="stage-log" aria-label="Build log"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Inside the generated file -->
+  <section class="band alt" id="inside">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="eyebrow">.secure-keys/Generated/SecureKeys.swift</span>
+        <h2>Inside the generated file</h2>
+        <p class="lede">This is real output for two fake values, shortened. Pick a note to see which lines it explains.</p>
+      </div>
+
+      <div class="anno" id="anno">
+        <div class="code">
+          <div class="code-title"><span>SecureKeys.swift (generated, git-ignored)</span></div>
+<pre><code><span class="l" data-g="0"><span class="t-com">// Generated by secure-keys v2.0.1. Do not edit and do not commit this file.</span></span><span class="l" data-g="0"><span class="t-kw">import</span> CryptoKit</span><span class="l" data-g="0"><span class="t-kw">import</span> Foundation</span><span class="l" data-g="0"> </span><span class="l" data-g="1"><span class="t-kw">internal enum</span> <span class="t-ty">SecureKeys</span> {</span><span class="l" data-g="1">    <span class="t-kw">internal static var</span> `apiKey`: <span class="t-ty">String</span> {</span><span class="l" data-g="2">        _secureKeysOpen(</span><span class="l" data-g="2">            [<span class="t-num">0x8c</span>, <span class="t-num">0x39</span>, <span class="t-num">0xdf</span>, <span class="t-num">0x51</span>, <span class="t-com">/* … ciphertext */</span>],</span><span class="l" data-g="2">            [<span class="t-num">0x18</span>, <span class="t-num">0xc5</span>, <span class="t-num">0xc2</span>, <span class="t-num">0xeb</span>, <span class="t-com">/* … 12-byte nonce */</span>],</span><span class="l" data-g="2">            [<span class="t-num">0x3e</span>, <span class="t-num">0x00</span>, <span class="t-num">0x51</span>, <span class="t-num">0x6e</span>, <span class="t-com">/* … 16-byte tag */</span>],</span><span class="l" data-g="3">            _sk0a,</span><span class="l" data-g="3">            _sk0b</span><span class="l" data-g="2">        )</span><span class="l" data-g="1">    }</span><span class="l" data-g="1">}</span><span class="l" data-g="0"> </span><span class="l" data-g="5"><span class="t-kw">internal func</span> key(for keyPath: <span class="t-ty">KeyPath</span>&lt;<span class="t-ty">SecureKeys</span>.<span class="t-ty">Type</span>, <span class="t-ty">String</span>&gt;) -&gt; <span class="t-ty">String</span> {</span><span class="l" data-g="5">    <span class="t-ty">SecureKeys</span>.<span class="t-kw">self</span>[keyPath: keyPath]</span><span class="l" data-g="5">}</span><span class="l" data-g="0"> </span><span class="l" data-g="3"><span class="t-kw">private let</span> _sk0a: [<span class="t-ty">UInt8</span>] = [<span class="t-num">0x02</span>, <span class="t-num">0xb8</span>, <span class="t-com">/* … 32 random bytes */</span>]</span><span class="l" data-g="0"> </span><span class="l" data-g="4"><span class="t-attr">@inline</span>(never)</span><span class="l" data-g="4"><span class="t-kw">private func</span> _secureKeysOpen(<span class="t-com">/* sealed, nonce, tag, first, second */</span>) -&gt; <span class="t-ty">String</span> {</span><span class="l" data-g="4">    <span class="t-com">// key = first XOR second, then AES.GCM.open(…)</span></span><span class="l" data-g="4">}</span><span class="l" data-g="0"> </span><span class="l" data-g="3"><span class="t-kw">private let</span> _sk0b: [<span class="t-ty">UInt8</span>] = [<span class="t-num">0x90</span>, <span class="t-num">0x75</span>, <span class="t-com">/* … key XOR _sk0a */</span>]</span></code></pre>
+        </div>
+
+        <div class="notes" id="notes">
+          <button class="note" type="button" data-g="1" aria-pressed="false"><span class="n">1</span><span><strong>A caseless enum</strong><span class="t">Secrets are static properties, not enum cases. Case names stay readable in a stripped binary; static property names don't.</span></span></button>
+          <button class="note" type="button" data-g="2" aria-pressed="false"><span class="n">2</span><span><strong>Ciphertext, nonce and tag</strong><span class="t">Each value is sealed with AES-256-GCM. The tag means a tampered byte fails to decrypt instead of producing garbage.</span></span></button>
+          <button class="note" type="button" data-g="3" aria-pressed="false"><span class="n">3</span><span><strong>The key, in two halves</strong><span class="t">Each secret has its own random key, stored as two XOR shares at opposite ends of the file. The whole key never appears as contiguous bytes.</span></span></button>
+          <button class="note" type="button" data-g="4" aria-pressed="false"><span class="n">4</span><span><strong>Decrypted on every read</strong><span class="t">One non-inlined decoder combines the shares and opens the box. Nothing keeps the plaintext around.</span></span></button>
+          <button class="note" type="button" data-g="5" aria-pressed="false"><span class="n">5</span><span><strong>Key-path helper</strong><span class="t"><code>key(for: \.apiKey)</code> is checked by the compiler and autocompleted. A printed key path reads <code>\SecureKeys.Type.&lt;computed 0x…&gt;</code>.</span></span></button>
+        </div>
+      </div>
+
+      <div class="split">
+        <div class="stack">
+          <h3>Watch a key split, build after build</h3>
+          <p class="lede" style="font-size:.95rem">The first 8 of 32 bytes. Every build draws new random values, so two builds never share a key or a share.</p>
+          <div class="bytes" id="bytes" aria-live="polite"></div>
+          <div class="row"><button class="btn ghost" id="rebuild" type="button">Run another build</button><span class="pill" id="build-no">Build #1</span></div>
+        </div>
+        <div class="panel stack">
+          <h3>Checked on every change</h3>
+          <p><code>spec/generation/binary_leak_spec.rb</code> compiles the generated file with <code>swiftc -O</code>, strips the binary and fails if any secret name, plaintext value or whole AES key appears in it.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Looked for in the binary</th><th>Found</th></tr></thead>
+              <tbody>
+                <tr><td>Secret names</td><td>0</td></tr>
+                <tr><td>Plaintext values</td><td>0</td></tr>
+                <tr><td>Whole AES keys</td><td>0</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Modes -->
+  <section class="band" id="modes">
+    
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="eyebrow">--redacted · --strict</span>
+        <h2>Make printing a secret a build error</h2>
+        <p class="lede">Most leaks come from a debug print or a log line. Redacted mode turns each secret into a <code>SecureKeys.Secret</code> that prints as &lt;redacted&gt;, and strict mode stops the build. Pick a mode to see what the same code does.</p>
+      </div>
+
+      <div class="seg" role="group" aria-label="Mode">
+        <button type="button" data-mode="plain" aria-pressed="false">default</button>
+        <button type="button" data-mode="redacted" aria-pressed="false">--redacted</button>
+        <button type="button" data-mode="strict" aria-pressed="true">--strict</button>
+      </div>
+
+      <div class="modes" style="margin-top:20px">
+        <div class="code">
+          <div class="code-title"><span>NetworkClient.swift</span><span id="mode-install">secure-keys source install --target MyApp --strict</span></div>
+          <pre><code id="mode-code"></code></pre>
+        </div>
+        <div class="stack">
+          <div class="log" id="mode-log" aria-live="polite"></div>
+          <div class="mode-meta" id="mode-meta"></div>
+        </div>
+      </div>
+      <p class="aside">Strict mode adds <code>-Werror DeprecatedDeclaration</code> (Swift 6.1 / Xcode 16.3+) to the target, which makes every deprecation an error, so it is opt-in. <code>print("a", secret)</code> isn't caught at compile time but still prints &lt;redacted&gt;; <a href="#lint">lint</a> flags it.</p>
+    </div>
+  </section>
+
+  <!-- Sources -->
+  <section class="band alt" id="sources">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="eyebrow">Keychain locally · environment in CI</span>
+        <h2>Where the values come from</h2>
+        <p class="lede">Developers keep values in their Keychain. CI is detected automatically (<code>CI=true</code>, <code>GITHUB_ACTIONS=true</code>…) and reads environment variables instead.</p>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="Secret source" id="src-tabs">
+        <button role="tab" aria-selected="true" aria-controls="src-local" id="t-local">Local Keychain</button>
+        <button role="tab" aria-selected="false" aria-controls="src-ci" id="t-ci">GitHub Actions</button>
+        <button role="tab" aria-selected="false" aria-controls="src-env" id="t-env">Several environments</button>
+      </div>
+
+      <div class="sources" style="margin-top:18px">
+        <div id="src-local" role="tabpanel" aria-labelledby="t-local" class="two">
+          <div class="code">
+            <div class="code-title"><span>Terminal</span><button class="copy" type="button" data-copy-from="kc-cmds">Copy</button></div>
+<pre><code data-lang="bash" id="kc-cmds"># The list of names, under the identifier (default "secure-keys")
+security add-generic-password -a "secure-keys" -s "secure-keys" -w "apiKey,mapsKey"
+
+# One entry per value (-U updates an existing one)
+security add-generic-password -a "secure-keys" -s "apiKey"  -w "your-api-key"
+security add-generic-password -a "secure-keys" -s "mapsKey" -w "your-maps-key"</code></pre>
+          </div>
+          <div class="panel stack">
+            <h3>Onboarding a teammate</h3>
+            <p>They need the values, shared through your password manager, and the three commands on the left. No file to pass around. A missing value stops the build with <code>Missing secret: apiKey</code> instead of shipping an empty key.</p>
+          </div>
+        </div>
+
+        <div id="src-ci" role="tabpanel" aria-labelledby="t-ci" hidden>
+          <div class="lookup">
+            <div class="code">
+              <div class="code-title"><span>.github/workflows/ios.yml</span><button class="copy" type="button" data-copy-from="ci-yml">Copy</button></div>
+<pre><code data-lang="yaml" id="ci-yml">- name: Build
+  env:
+    SECURE_KEYS_IDENTIFIER: apiKey,mapsKey
+    SECURE_KEYS_COMMAND: bundle exec secure-keys
+    APIKEY: ${{ secrets.APP_API_KEY }}
+    MAPSKEY: ${{ secrets.APP_MAPS_KEY }}
+  run: |
+    xcodebuild -project MyApp.xcodeproj -scheme MyApp \
+      -destination 'generic/platform=iOS Simulator' build</code></pre>
+            </div>
+            <div class="panel stack">
+              <label for="lookup-name">Which variable does CI read?</label>
+              <input type="text" id="lookup-name" value="github-token" autocomplete="off" spellcheck="false">
+              <ol class="tried" id="lookup-out" aria-live="polite"></ol>
+              <p style="font-size:.88rem">Tried in this order; the first one that is set wins.</p>
+            </div>
+          </div>
+        </div>
+
+        <div id="src-env" role="tabpanel" aria-labelledby="t-env" hidden>
+          <div class="lookup">
+            <div class="code">
+              <div class="code-title"><span>.secure-keys.yml (names only, safe to commit)</span></div>
+<pre><code data-lang="yaml">environments:
+  development:
+    identifier: my-app-dev
+    source: keychain
+    keys: [apiKey, mapsKey, debugMenuToken]
+
+  production:
+    identifier: my-app-prod
+    source: environment
+    keys: [apiKey, mapsKey]
+    server_only: [paymentsSecretKey]</code></pre>
+            </div>
+            <div class="panel stack envmap">
+              <label for="env-config">Build configuration</label>
+              <select id="env-config">
+                <option value="Debug">Debug</option>
+                <option value="Release">Release</option>
+              </select>
+              <div class="table-wrap"><table><tbody id="env-out"></tbody></table></div>
+              <div class="cmd"><code>secure-keys source install --target MyApp --environments Debug=development,Release=production</code><button class="copy" type="button">Copy</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Lint -->
+  <section class="band" id="lint">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="eyebrow">secure-keys validate lint</span>
+        <h2>Catch leaks before review</h2>
+        <p class="lede">Lint flags generated secrets passed to <code>print</code>, <code>NSLog</code>, <code>os_log</code>, assertions and <code>Logger</code> calls. Edit the code below; this page runs the same rule.</p>
+      </div>
+      <div class="lint">
+        <div class="stack">
+          <label for="lint-src">Sources/Client.swift</label>
+          <textarea id="lint-src" spellcheck="false" autocomplete="off"></textarea>
+        </div>
+        <div class="stack">
+          <div class="row" style="justify-content:space-between"><span class="label" style="font-weight:600">Report</span><span class="pill" id="lint-count"></span></div>
+          <ul class="findings" id="lint-out" aria-live="polite"></ul>
+          <div class="cmd"><code>secure-keys validate lint --staged</code><button class="copy" type="button">Copy</button></div>
+          <p style="color:var(--muted);font-size:.9rem">Run it in a pre-commit hook or in CI; it exits with 1 when it finds something. Lint reads one line at a time, so redacted mode covers calls split across lines.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Safety -->
+  <section class="band alt" id="safety">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="eyebrow">Threat model</span>
+        <h2>How safe is it?</h2>
+        <p class="lede">An app can always decrypt its own secrets, so someone with the app can too. secure-keys keeps them out of your repository and makes pulling them out of the binary slow and annoying.</p>
+      </div>
+      <div class="threats">
+        <div class="threat ok"><span class="st">Protected</span><h3>Repository, pull requests, CI logs</h3><p>The generated file is git-ignored and values are never printed. There is nothing to find.</p></div>
+        <div class="threat warn"><span class="st">Harder</span><h3>Static analysis of the .ipa</h3><p>No names, no plaintext and no whole key in the binary. An attacker has to reverse-engineer the decoder first.</p></div>
+        <div class="threat err"><span class="st">Not protected</span><h3>Jailbreak or Frida at runtime</h3><p>Decryption can be hooked while the app runs. Nothing on the client prevents that.</p></div>
+      </div>
+      <div class="callout stack">
+        <h3>Keep high-value keys on a server</h3>
+        <p style="color:var(--muted)">Payment, admin and signing keys belong on your backend, behind <a href="https://developer.apple.com/documentation/devicecheck/establishing-your-app-s-integrity">App Attest</a> or <a href="https://firebase.google.com/docs/app-check/ios/custom-resource">Firebase App Check</a>. List them under <code>server_only</code> and generation refuses them. Values that look like live credentials (<code>sk_live_…</code>, AWS keys) are refused unless you pass <code>--allow-production</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Migrate -->
+  <section class="band" id="migrate">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="eyebrow">From 1.x</span>
+        <h2>Moving off the XCFramework</h2>
+        <p class="lede">The XCFramework mode still works in 2.0 with a deprecation warning and will be removed in 3.0. Moving over is one command and a find-and-replace.</p>
+      </div>
+      <div class="two">
+        <div class="code diff">
+          <div class="code-title"><span>ContentView.swift</span></div>
+<pre><code><span class="del">- import SecureKeys</span><span class="del">- let apiKey = key(for: .apiKey)</span><span class="del">- let token = SecureKey.githubToken.decryptedValue</span><span class="add">+ let apiKey = key(for: \.apiKey)</span><span class="add">+ let token = SecureKeys.githubToken</span></code></pre>
+        </div>
+        <div class="stack">
+          <div class="cmd"><code>secure-keys source install --target MyApp</code><button class="copy" type="button">Copy</button></div>
+          <p style="color:var(--muted)">The installer also unlinks the old <code>SecureKeys.xcframework</code>. Then delete <code>.secure-keys/*.xcframework</code>. Looking secrets up by string (<code>"apiKey".secretKey</code>) has no replacement, because it would keep every name in the binary.</p>
+          <p style="color:var(--muted)">Not ready yet? <code>brew install derian-cordoba/secure-keys/secure-keys@1</code> or <code>gem 'secure-keys', '~> 1.2'</code>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>secure-keys 2.0.1 · MIT License</span>
+    <nav aria-label="More">
+      <a href="https://github.com/derian-cordoba/secure-keys">Repository</a>
+      <a href="https://github.com/derian-cordoba/secure-keys#readme">Full reference</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="guide.html">Step-by-step guide</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/tree/main/swift/SecureKeysMacros">Swift macros</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+  /* Theme toggle (remembered per browser) */
+  const root = document.documentElement;
+  try { const saved = localStorage.getItem('sk-theme'); if (saved) root.dataset.theme = saved; } catch (e) {}
+  $('#theme-toggle').addEventListener('click', () => {
+    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    root.dataset.theme = dark ? 'light' : 'dark';
+    try { localStorage.setItem('sk-theme', root.dataset.theme); } catch (e) {}
+  });
+
+  /* Copy buttons */
+  document.addEventListener('click', async (event) => {
+    const button = event.target.closest('.copy[data-copy-from], .cmd .copy');
+    if (!button) return;
+    const source = button.dataset.copyFrom ? document.getElementById(button.dataset.copyFrom) : button.parentElement.querySelector('code');
+    const text = source.textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      button.textContent = 'Copied';
+    } catch (e) {
+      const range = document.createRange(); range.selectNodeContents(source);
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      button.textContent = 'Selected';
+    }
+    setTimeout(() => { button.textContent = 'Copy'; }, 1500);
+  });
+
+  /* Syntax highlighting for small samples */
+  const rules = {
+    swift: /(\/\/[^\n]*)|("(?:[^"\\\n]|\\.)*")|(@\w+)|\b(let|var|func|enum|struct|extension|import|private|internal|static|return|guard|else|try|in|self|true|false|nil)\b|\b([A-Z]\w*)\b|\b(0x[0-9a-fA-F]+|\d+(?:\.\d+)?)\b/g,
+    bash: /(#[^\n]*)|("(?:[^"\\\n]|\\.)*"|'[^'\n]*')|((?!))|\b(security|secure-keys|xcodebuild|bundle|exec)\b|((?!))|(\s--?[a-zA-Z][\w-]*)/g,
+    yaml: /(#[^\n]*)|("(?:[^"\\\n]|\\.)*"|'[^'\n]*')|((?!))|(^\s*-?\s*[\w-]+(?=:))|((?!))|(\$\{\{[^}]*\}\})/gm
+  };
+  const classes = ['t-com', 't-str', 't-attr', 't-kw', 't-ty', 't-flag'];
+  function highlight(text, lang) {
+    const re = rules[lang]; let out = ''; let last = 0;
+    text.replace(re, (match, ...groups) => {
+      const offset = groups[groups.length - 2];
+      const index = groups.slice(0, 6).findIndex((g) => g);
+      out += esc(text.slice(last, offset));
+      out += index < 0 ? esc(match) : `<span class="${lang === 'swift' && index === 5 ? 't-num' : classes[index]}">${esc(match)}</span>`;
+      last = offset + match.length;
+      return match;
+    });
+    return out + esc(text.slice(last));
+  }
+  $$('code[data-lang]').forEach((el) => { el.innerHTML = highlight(el.textContent, el.dataset.lang); });
+
+  /* Install tabs */
+  $$('.install .tabs button').forEach((tab) => tab.addEventListener('click', () => {
+    $$('.install .tabs button').forEach((t) => t.setAttribute('aria-selected', String(t === tab)));
+    $('#install-cmd code').textContent = tab.dataset.cmd;
+  }));
+
+  /* Terminal screencast: complete at rest, replays on demand */
+  const screen = $('#screencast');
+  const transcript = screen.innerHTML;
+  let playing = false;
+  $('#replay').addEventListener('click', async () => {
+    if (playing) return;
+    if (reduce) { screen.innerHTML = transcript; return; }
+    playing = true;
+    const lines = transcript.split('\n');
+    screen.innerHTML = '';
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    for (const line of lines) {
+      const isCommand = line.startsWith('<span class="p">$</span>');
+      if (isCommand) {
+        const tmp = document.createElement('span'); tmp.innerHTML = line;
+        const plain = tmp.textContent.slice(2);
+        screen.insertAdjacentHTML('beforeend', '<span class="p">$</span> ');
+        const typed = document.createElement('span'); screen.appendChild(typed);
+        const caret = document.createElement('span'); caret.className = 'caret'; screen.appendChild(caret);
+        for (let i = 0; i < plain.length; i++) { typed.textContent += plain[i]; await sleep(plain.length > 60 ? 12 : 28); }
+        caret.remove(); typed.remove();
+        screen.insertAdjacentHTML('beforeend', line.replace('<span class="p">$</span> ', '') + '\n');
+        await sleep(350);
+      } else {
+        screen.insertAdjacentHTML('beforeend', line + '\n');
+        await sleep(line.includes('BUILD') ? 600 : 260);
+      }
+    }
+    screen.innerHTML = transcript;
+    playing = false;
+  });
+
+  /* Build pipeline */
+  const steps = [
+    { title: 'Xcode starts the phase', text: 'The "[secure-keys] Generate secrets" phase is the first build phase and runs on every build. Xcode cannot see changes in the Keychain or the environment, so it can never be skipped as up to date.',
+      log: '<span class="dim">PhaseScriptExecution [secure-keys]\\ Generate\\ secrets</span>\n<span class="dim">cd "$SRCROOT"</span>\nsecure-keys source --output "$SCRIPT_OUTPUT_FILE_0"' },
+    { title: 'Read the secrets', text: 'It reads the list of names, then each value. Locally that is the Keychain entry named after the identifier; in CI it is SECURE_KEYS_IDENTIFIER and one environment variable per secret. A missing value stops the build.',
+      log: 'source: <span class="good">keychain</span>  identifier: secure-keys\nnames: apiKey, mapsKey\n<span class="dim">reading apiKey … ok</span>\n<span class="dim">reading mapsKey … ok</span>' },
+    { title: "Check what's allowed", text: 'Keys listed under server_only in .secure-keys.yml are refused. So is any value that looks like a live credential, such as sk_live_… or an AWS access key, unless you pass --allow-production.',
+      log: 'server_only: paymentsSecretKey <span class="dim">(not requested)</span>\napiKey   <span class="good">allowed</span>\nmapsKey  <span class="good">allowed</span>\n<span class="dim">example refusal:</span>\n<span class="bad">Secret \'stripeKey\' looks like a Stripe Secret Key. Keep it on a server…</span>' },
+    { title: 'Encrypt', text: 'Each value gets a fresh random 256-bit key and is sealed with AES-256-GCM. The key is split into two random XOR shares that are written to opposite ends of the file.',
+      log: 'apiKey   AES-256-GCM  key → <span class="warn">_sk0a ⊕ _sk0b</span>\nmapsKey  AES-256-GCM  key → <span class="warn">_sk1a ⊕ _sk1b</span>\n<span class="dim">new keys every build</span>' },
+    { title: 'Write and compile', text: 'The file is written atomically with 0600 permissions to .secure-keys/Generated/SecureKeys.swift, which is git-ignored. Xcode then compiles it with the rest of your app. There is nothing to import.',
+      log: '<span class="good">Generated 2 secret(s) in .secure-keys/Generated/SecureKeys.swift</span>\n<span class="dim">CompileSwift … SecureKeys.swift</span>\n<span class="good">** BUILD SUCCEEDED **</span>' }
+  ];
+  let current = 0; let timer = null;
+  const stages = $$('#pipeline .stage');
+  function show(i) {
+    current = i;
+    stages.forEach((s, n) => { s.classList.toggle('active', n === i); s.classList.toggle('done', n < i); s.setAttribute('aria-selected', String(n === i)); });
+    $('#stage-title').textContent = steps[i].title;
+    $('#stage-text').textContent = steps[i].text;
+    $('#stage-log').innerHTML = steps[i].log;
+  }
+  stages.forEach((s) => s.addEventListener('click', () => { clearInterval(timer); show(Number(s.dataset.i)); }));
+  $('#step-next').addEventListener('click', () => { clearInterval(timer); show((current + 1) % steps.length); });
+  $('#run-build').addEventListener('click', () => {
+    clearInterval(timer); show(0);
+    if (reduce) { show(steps.length - 1); return; }
+    timer = setInterval(() => { if (current >= steps.length - 1) { clearInterval(timer); return; } show(current + 1); }, 1600);
+  });
+  show(0);
+
+  /* Annotated file */
+  const anno = $('#anno');
+  $$('#notes .note').forEach((note) => note.addEventListener('click', () => {
+    const on = note.getAttribute('aria-pressed') !== 'true';
+    $$('#notes .note').forEach((n) => n.setAttribute('aria-pressed', 'false'));
+    $$('.l', anno).forEach((l) => l.classList.remove('on'));
+    anno.classList.toggle('focus', on);
+    if (!on) return;
+    note.setAttribute('aria-pressed', 'true');
+    $$(`.l[data-g="${note.dataset.g}"]`, anno).forEach((l) => l.classList.add('on'));
+  }));
+
+  /* Key split demo */
+  let build = 1;
+  const hex = (b) => '0x' + b.toString(16).padStart(2, '0');
+  const random = (n) => { const a = new Uint8Array(n); (window.crypto || window.msCrypto).getRandomValues(a); return [...a]; };
+  function renderSplit() {
+    const key = random(8); const a = random(8); const b = key.map((k, i) => k ^ a[i]); const back = a.map((x, i) => x ^ b[i]);
+    const row = (cls, name, sub, bytes) => `<div class="brow ${cls}"><div class="name"><b>${name}</b>${sub}</div><div class="hex">${bytes.map((x) => `<span>${hex(x)}</span>`).join('')}</div></div>`;
+    $('#bytes').innerHTML =
+      row('k', 'Key K', 'random, never stored', key) +
+      row('', 'Share A', '_sk0a, top of file', a) +
+      row('', 'Share B', '_sk0b = K ⊕ A, bottom', b) +
+      `<div class="xor">at runtime: A ⊕ B</div>` +
+      row('r', 'Recovered K', back.every((x, i) => x === key[i]) ? 'matches K ✓' : 'mismatch', back);
+    $('#build-no').textContent = `Build #${build}`;
+  }
+  $('#rebuild').addEventListener('click', () => { build += 1; renderSplit(); });
+  renderSplit();
+
+  /* Modes */
+  const modes = {
+    plain: {
+      install: 'secure-keys source install --target MyApp',
+      code: [
+        ['', 'let apiKey = key(for: \\.apiKey)                 // String'],
+        ['ok', 'request.setValue(apiKey, forHTTPHeaderField: "X-Api-Key")'],
+        ['', ''],
+        ['bad', 'print(apiKey)'],
+        ['bad', 'logger.info("key \\(apiKey)")'],
+        ['bad', 'let url = "https://api.example.com?key=\\(apiKey)"']
+      ],
+      log: '<span class="good">** BUILD SUCCEEDED **</span>\n\n<span class="dim">Console</span>\ndemo-api-key-123\nkey demo-api-key-123',
+      meta: [['ok', 'builds'], ['err', 'value printed in logs']]
+    },
+    redacted: {
+      install: 'secure-keys source install --target MyApp --redacted',
+      code: [
+        ['', 'let apiKey = key(for: \\.apiKey)                 // SecureKeys.Secret'],
+        ['ok', 'request.setValue(apiKey.reveal(), forHTTPHeaderField: "X-Api-Key")'],
+        ['', ''],
+        ['warn', 'print(apiKey)'],
+        ['warn', 'logger.info("key \\(apiKey)")'],
+        ['warn', 'let url = "https://api.example.com?key=\\(apiKey)"']
+      ],
+      log: '<span class="warn">NetworkClient.swift:4:1: warning: \'print(_:separator:terminator:)\' is deprecated: Secrets must not be printed</span>\n<span class="warn">NetworkClient.swift:5:19: warning: \'appendInterpolation\' is deprecated: Secrets must not be logged</span>\n<span class="warn">NetworkClient.swift:6:41: warning: \'appendInterpolation\' is deprecated: Secrets must not be interpolated; call reveal() where the value is consumed</span>\n<span class="good">** BUILD SUCCEEDED **</span>\n\n<span class="dim">Console</span>\n&lt;redacted&gt;\nkey &lt;redacted&gt;',
+      meta: [['ok', 'builds'], ['warn', '3 warnings'], ['ok', 'prints <redacted>']]
+    },
+    strict: {
+      install: 'secure-keys source install --target MyApp --strict',
+      code: [
+        ['', 'let apiKey = key(for: \\.apiKey)                 // SecureKeys.Secret'],
+        ['ok', 'request.setValue(apiKey.reveal(), forHTTPHeaderField: "X-Api-Key")'],
+        ['', ''],
+        ['bad', 'print(apiKey)'],
+        ['bad', 'logger.info("key \\(apiKey)")'],
+        ['bad', 'let url = "https://api.example.com?key=\\(apiKey)"']
+      ],
+      log: '<span class="bad">NetworkClient.swift:4:1: error: \'print(_:separator:terminator:)\' is deprecated: Secrets must not be printed</span>\n<span class="bad">NetworkClient.swift:5:19: error: \'appendInterpolation\' is deprecated: Secrets must not be logged</span>\n<span class="bad">NetworkClient.swift:6:41: error: \'appendInterpolation\' is deprecated: Secrets must not be interpolated; call reveal() where the value is consumed</span>\n<span class="bad">** BUILD FAILED **</span>',
+      meta: [['err', 'build fails'], ['err', '3 errors'], ['ok', 'nothing leaks']]
+    }
+  };
+  const markFor = (mode, kind) => {
+    if (kind === 'ok') return '<span class="mark" style="color:var(--tok-str)">✓</span>';
+    if (!kind) return '<span class="mark"></span>';
+    if (mode === 'plain') return '<span class="mark" style="color:#ff8a7e" title="leaks the value">!</span>';
+    if (mode === 'redacted') return '<span class="mark" style="color:var(--tok-num)" title="warning">⚠</span>';
+    return '<span class="mark" style="color:#ff8a7e" title="error">✕</span>';
+  };
+  function setMode(mode) {
+    const m = modes[mode];
+    $$('#modes .seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+    $('#mode-install').textContent = m.install;
+    $('#mode-code').innerHTML = m.code.map(([kind, line]) => markFor(mode, kind) + ' ' + highlight(line, 'swift')).join('\n');
+    $('#mode-log').innerHTML = m.log;
+    $('#mode-meta').innerHTML = m.meta.map(([kind, text]) => `<span class="pill ${kind}">${esc(text)}</span>`).join('');
+  }
+  $$('#modes .seg button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  setMode('strict');
+
+  /* Source tabs */
+  const srcTabs = $$('#src-tabs button');
+  srcTabs.forEach((tab) => tab.addEventListener('click', () => {
+    srcTabs.forEach((t) => { const on = t === tab; t.setAttribute('aria-selected', String(on)); document.getElementById(t.getAttribute('aria-controls')).hidden = !on; });
+  }));
+
+  /* CI variable lookup: exact name, then normalized (- to _, uppercased), then SECURE_KEYS_ + normalized */
+  function lookup() {
+    const name = $('#lookup-name').value.trim() || 'apiKey';
+    const normalized = name.replace(/-/g, '_').toUpperCase();
+    const tried = [...new Set([name, normalized, `SECURE_KEYS_${normalized}`])];
+    $('#lookup-out').innerHTML = tried.map((v) => `<li><code>${esc(v)}</code></li>`).join('');
+  }
+  $('#lookup-name').addEventListener('input', lookup);
+  lookup();
+
+  /* Environments */
+  const envs = {
+    Debug: [['SECURE_KEYS_ENV', 'development'], ['Source', 'Keychain (my-app-dev)'], ['Embedded', 'apiKey, mapsKey, debugMenuToken']],
+    Release: [['SECURE_KEYS_ENV', 'production'], ['Source', 'environment (MY_APP_PROD)'], ['Embedded', 'apiKey, mapsKey'], ['Refused', 'paymentsSecretKey (server_only)']]
+  };
+  function renderEnv() {
+    $('#env-out').innerHTML = envs[$('#env-config').value].map(([k, v]) => `<tr><th scope="row">${k}</th><td><code>${esc(v)}</code></td></tr>`).join('');
+  }
+  $('#env-config').addEventListener('change', renderEnv);
+  renderEnv();
+
+  /* Lint playground: same patterns as lib/secure_keys/domain/scanning/sink_rule.rb */
+  const SINKS = [
+    /\b(?:print|debugPrint|dump|NSLog|os_log|fatalError|assertionFailure|preconditionFailure|assert|precondition)\s*\(/,
+    /\.(?:trace|debug|info|notice|warning|error|critical|fault|log)\s*\(/
+  ];
+  const ACCESS = /\bkey\(\s*(?:for:\s*)?\\?\.\w+\)?|\bSecureKeys\.\w+|\.reveal\(\)|\.withValue\b|\.secretKey\b|\.decryptedValue\b/;
+  const sample = [
+    'let apiKey = key(for: \\.apiKey)',
+    'request.setValue(apiKey, forHTTPHeaderField: "X-Api-Key")',
+    '',
+    'print("API key: \\(key(for: \\.apiKey))")',
+    'logger.info("token \\(SecureKeys.githubToken)")',
+    '// print(key(for: \\.apiKey))   comments are skipped',
+    'NSLog("%@", "secret".secretKey.decryptedValue)',
+    'assert(!key(\\.mapsKey).reveal().isEmpty)'
+  ].join('\n');
+  const src = $('#lint-src');
+  src.value = sample;
+  function lint() {
+    const findings = [];
+    src.value.split('\n').forEach((line, i) => {
+      const trimmed = line.trim();
+      if (trimmed.startsWith('//') || trimmed.startsWith('/*') || trimmed.startsWith('*')) return;
+      const sinks = SINKS.map((re) => line.match(re)).filter(Boolean).sort((a, b) => a.index - b.index);
+      if (!sinks.length) return;
+      const sink = sinks[0];
+      const rest = line.slice(sink.index + sink[0].length);
+      const access = rest.match(ACCESS);
+      if (!access) return;
+      findings.push({ line: i + 1, column: sink.index, text: `${sink[0].replace(/\($/, '').trim()}(… ${access[0].trim()} …)`, full: trimmed });
+    });
+    $('#lint-count').textContent = findings.length ? `${findings.length} finding${findings.length > 1 ? 's' : ''} · exit 1` : 'clean · exit 0';
+    $('#lint-count').className = 'pill ' + (findings.length ? 'err' : 'ok');
+    $('#lint-out').innerHTML = findings.length
+      ? findings.map((f) => `<li class="finding"><div class="where">Sources/Client.swift:${f.line}:${f.column} · secret_logged · high</div><div class="what">${esc(f.text)}</div></li>`).join('')
+      : '<li class="finding clean"><div class="what">No secrets passed to print or logging calls</div></li>';
+  }
+  src.addEventListener('input', lint);
+  lint();
+})();
+</script>
+</body>
+</html>

@@ -21,7 +21,7 @@ let apiKey = key(for: \.apiKey)
 > [!WARNING]
 > **XCFramework generation is deprecated** and will be removed in 3.0. Anyone with the app binary can read the key and ciphertext out of a compiled framework. See [Security model](#security-model) and [Migrating from the XCFramework](#migrating-from-the-xcframework).
 
-> For a step-by-step guide with diagrams, see the GitHub Pages site, built from [`docs/index.md`](docs/index.md).
+> For an interactive tour (build pipeline, generated file, redacted mode, lint playground), see the GitHub Pages site built from [`docs/index.html`](docs/index.html). The step-by-step guide is in [`docs/guide.md`](docs/guide.md).
 
 ## Contents
 
