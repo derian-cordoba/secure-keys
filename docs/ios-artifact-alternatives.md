@@ -15,7 +15,7 @@ The plan changed direction during implementation: instead of keeping the XCFrame
 | 4. Build-phase mode | Done: `secure-keys source` and `secure-keys source install`; `SECURE_KEYS_ENV` per build configuration replaces per-configuration frameworks; `script/test-xcode` builds the migrated fixture in CI |
 | 4b. Key-path helpers | Done: `key(for: \.name)` and `key(\.name)` take a `KeyPath<SecureKeys.Type, String>` (metatype key paths, Swift 6.1+). A key path to a computed static property refers to the getter's address, so a stripped binary keeps 0 name hits and a printed key path reads `<computed 0x…>`; the leak spec asserts both. Migration from the XCFramework is "delete the import, `.name` → `\.name`". |
 | 5. Server-only keys | Done: `server_only` in `.secure-keys.yml`; critical live-credential patterns are refused unless `--allow-production` |
-| 6. 2.0 cleanup | Pending: remove XCFramework generation and the pbxproj framework-linking code |
+| 6. 3.0 cleanup | Pending (moved from 2.0): remove XCFramework generation and the pbxproj framework-linking code |
 
 Still to verify on a machine with full Xcode (CI runs it): whether a sandboxed Run Script phase can read the Keychain. If it can't, `--disable-script-sandboxing` is the fallback.
 

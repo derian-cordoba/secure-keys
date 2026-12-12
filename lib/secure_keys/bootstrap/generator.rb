@@ -39,7 +39,7 @@ module SecureKeys
         )
       end
 
-      XCFRAMEWORK_DEPRECATION = 'XCFramework generation is deprecated and will be removed in secure-keys 2.0. ' \
+      XCFRAMEWORK_DEPRECATION = 'XCFramework generation is deprecated and will be removed in secure-keys 3.0. ' \
                                 'A compiled framework does not hide its key or ciphertext from anyone with the app binary. ' \
                                 "Switch to the build-phase mode: 'secure-keys source install --target <YourApp>'.".freeze
 

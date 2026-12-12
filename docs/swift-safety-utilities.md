@@ -11,7 +11,7 @@ API decision: **option A** (opt-in `--redacted`).
 | 1. `Secret` type and guards | Done:<br>- `secure-keys source --redacted` generates `SecureKeys.Secret`, the key-path helpers returning it, and deprecated guards for `print`, `debugPrint`, `DefaultStringInterpolation` and `OSLogInterpolation`.<br>- `source install --redacted` / `--strict`; `--strict` adds `-Werror DeprecatedDeclaration` to `OTHER_SWIFT_FLAGS`.<br>- Tests: `spec/generation/redaction_spec.rb`, plus a strict build of the fixture in `script/test-xcode` that must fail when a secret is interpolated. |
 | 2. Lint | Done as **`secure-keys validate lint`** (next to `validate scan`, instead of a top-level `lint`). `SinkRule` and the existing `LineRule` run on `.swift`/`.m`/`.mm` files. |
 | 3. Macros | Done in `swift/SecureKeysMacros`:<br>- `@Redacted` / `@Sensitive` and `#obfuscated`.<br>- Tests use Swift Testing with `SwiftSyntaxMacrosGenericTestSupport`, so they also run without XCTest (Command Line Tools).<br>- CI runs `swift test --package-path swift/SecureKeysMacros`.<br>- **Dropped from scope:** `#secretsSelfCheck` (the package cannot see the generated type) and the `Codable` part of `@Redacted` (excluding stored properties breaks synthesized `Decodable` unless they have defaults). |
-| 4. 2.0 default | Pending (breaking) |
+| 4. 3.0 default | Pending (breaking); 2.0.0 shipped without it |
 
 ## TL;DR
 
@@ -83,7 +83,7 @@ Protection only holds while app code holds a `Secret`, not a `String`. `key(for:
 |---|---|---|
 | **A. Opt-in (recommended for 1.x)**: `secure-keys source --redacted` makes `SecureKeys.x` and `key(for:)` return `Secret` | `key(for: \.apiKey).reveal()` | Only projects that pass the flag |
 | B. Additive: keep `key(for:) -> String`, add `secret(for:) -> Secret` | `secret(for: \.apiKey)` | Nothing, but the unsafe path stays the default |
-| C. Default in 2.0, together with removing the XCFramework | `key(for: \.apiKey).reveal()` | Every call site, once |
+| C. Default in 3.0, together with removing the XCFramework | `key(for: \.apiKey).reveal()` | Every call site, once |
 
 ### 2.4 Build setting (installer)
 
@@ -126,7 +126,7 @@ All of these ship in a SwiftPM package, `SecureKeysMacros`, that holds no secret
 | 1 | `Secret` type and the three deprecated guards in `SecureKeys.swift`, behind `--redacted`; `--strict` installer flag | Renderer spec. Swift compile spec: the redaction output; a deprecation warning for interpolation, `Logger` and `print`; an error with `-Werror DeprecatedDeclaration`. The leak spec, re-run with `--redacted` |
 | 2 | `secure-keys lint` (scanner rules for logging sinks, Swift files) | Unit specs on fixture sources, with known true and false positives |
 | 3 | `SecureKeysMacros` package: `@Redacted`, `#obfuscated` (`#secretsSelfCheck` optional) | `SwiftSyntaxMacrosTestSupport` expansion tests. Leak spec for `#obfuscated` literals. Fixture app build in `script/test-xcode` |
-| 4 | 2.0: make `Secret` the default (option C) and remove the XCFramework | Migration notes in the README |
+| 4 | 3.0: make `Secret` the default (option C) and remove the XCFramework | Migration notes in the README |
 
 ## Experiments
 
