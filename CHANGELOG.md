@@ -39,6 +39,7 @@ This release brings a new default integration, build-phase mode. It replaces the
 - **Behavior changes:**
   - `validate scan` now fails when the given path doesn't exist.
   - The scanner now reads `.env` dotfiles, reports every match on a line, and keeps going past invalid UTF-8.
+- **Dependencies:** the `json` requirement is relaxed from `~> 2.10.2` to `~> 2.10`, so installs can resolve a `json` release with the heap buffer overflow fix (2.19.9 or later).
 - **Ruby code layout:** the implementation moved to `lib/secure_keys/` (domain, application, infrastructure, interfaces). The old `lib/core`, `lib/environment`, `lib/validation` and `lib/services` require paths still work as compatibility shims.
 
 ### Requirements
