@@ -1,6 +1,9 @@
 #!/usr/bin/env ruby
 
-require 'bundler/setup'
+# Only a source checkout uses this repository's Gemfile. An installed gem (RubyGems,
+# Homebrew) must not, because Bundler would load the Gemfile of the current directory,
+# such as an iOS project's fastlane/CocoaPods Gemfile, and fail to find secure-keys there.
+require 'bundler/setup' if File.exist?(File.expand_path('../Gemfile', __dir__)) && !defined?(Bundler)
 begin
   require 'dotenv/load'
 rescue SystemCallError
