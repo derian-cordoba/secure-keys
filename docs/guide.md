@@ -67,13 +67,15 @@ brew install derian-cordoba/secure-keys/secure-keys
 
 ### Step 2: add your secrets to the Keychain
 
-The entry named after the identifier (default `secure-keys`) holds the **list of names**. Every other entry holds **one value**.
+Each command asks for the value without showing it. Values are never passed as arguments, so they stay out of your shell history.
 
 ```bash
-security add-generic-password -a "secure-keys" -s "secure-keys" -w "apiKey,mapsKey"
-security add-generic-password -a "secure-keys" -s "apiKey"      -w "your-api-key"
-security add-generic-password -a "secure-keys" -s "mapsKey"     -w "your-maps-key"
+secure-keys keys add apiKey
+secure-keys keys add mapsKey
+secure-keys keys list        # apiKey, mapsKey
 ```
+
+Behind the scenes, the entry named after the identifier (default `secure-keys`) holds the **list of names**, and `keys add` keeps it up to date. Every other entry holds **one value**. For that reason the identifier itself can't be used as a secret name.
 
 ```mermaid
 flowchart LR
@@ -184,15 +186,12 @@ private let _sk0b: [UInt8] = [/* key XOR share */]
 ### Add a new secret
 
 ```bash
-# 1. Add the name to the list (-U updates the entry)
-security add-generic-password -U -a "secure-keys" -s "secure-keys" -w "apiKey,mapsKey,searchKey"
-# 2. Store the value
-security add-generic-password -a "secure-keys" -s "searchKey" -w "your-search-key"
+secure-keys keys add searchKey
 ```
 
 Build, and `key(for: \.searchKey)` is available.
 
-If you use `.secure-keys.yml`, add the name under `keys:` instead, and commit that change.
+If you use `.secure-keys.yml` with a `keys:` list, add the name there too and commit that change; `secure-keys keys add searchKey --env development` then stores only the value.
 
 ### Onboard a teammate
 
@@ -200,7 +199,8 @@ New developers don't need any file from you. They need the **values**, shared th
 
 ```bash
 brew install derian-cordoba/secure-keys/secure-keys
-# the security add-generic-password commands from step 2
+secure-keys keys add apiKey
+secure-keys keys add mapsKey
 ```
 
 If a value is missing, the build stops with `Missing secret: <name>` instead of producing an app with an empty key.
@@ -208,7 +208,7 @@ If a value is missing, the build stops with `Missing secret: <name>` instead of 
 ### Rotate a key
 
 1. Create the new key with the provider.
-2. Update it in the Keychain (`security add-generic-password -U …`) and in your CI secrets.
+2. Update it in the Keychain (`secure-keys keys add apiKey --update`) and in your CI secrets.
 3. Build and release.
 4. Revoke the old key once the previous app versions no longer need it.
 
@@ -236,6 +236,13 @@ environments:
     source: environment          # filled in by CI
     keys: [apiKey, mapsKey]
     server_only: [paymentsSecretKey]
+```
+
+Store the development values under that environment's identifier:
+
+```bash
+secure-keys keys add apiKey --env development
+secure-keys keys list --env development     # flags names with no stored value
 ```
 
 ```mermaid

@@ -427,9 +427,12 @@ table th, table td { border-bottom-color: var(--glass-border); }
 
       <div class="term" aria-label="Example terminal session">
         <div class="term-bar"><i></i><i></i><i></i><span>MyApp — zsh</span><button class="copy" id="replay" type="button">▶ Replay</button></div>
-        <pre id="screencast"><span class="p">$</span> security add-generic-password -a secure-keys -s secure-keys -w <span class="s">"apiKey,mapsKey"</span>
-<span class="p">$</span> security add-generic-password -a secure-keys -s apiKey -w <span class="s">"••••••••••••"</span>
-<span class="p">$</span> security add-generic-password -a secure-keys -s mapsKey -w <span class="s">"••••••••••••"</span>
+        <pre id="screencast"><span class="p">$</span> secure-keys keys add apiKey
+<span class="o">Value for 'apiKey': </span>
+<span class="good s">Added 'apiKey' in the Keychain (identifier: secure-keys)</span>
+<span class="p">$</span> secure-keys keys add mapsKey
+<span class="o">Value for 'mapsKey': </span>
+<span class="good s">Added 'mapsKey' in the Keychain (identifier: secure-keys)</span>
 <span class="p">$</span> secure-keys source install --target MyApp
 <span class="good s">Installed the secure-keys build phase in target 'MyApp' (MyApp.xcodeproj)</span>
 <span class="o">Next: remove `import SecureKeys` and change `key(for: .name)` to `key(for: \.name)` (or use `SecureKeys.name`).</span>
@@ -571,16 +574,18 @@ table th, table td { border-bottom-color: var(--glass-border); }
         <div id="src-local" role="tabpanel" aria-labelledby="t-local" class="two">
           <div class="code">
             <div class="code-title"><span>Terminal</span><button class="copy" type="button" data-copy-from="kc-cmds">Copy</button></div>
-<pre><code data-lang="bash" id="kc-cmds"># The list of names, under the identifier (default "secure-keys")
-security add-generic-password -a "secure-keys" -s "secure-keys" -w "apiKey,mapsKey"
+<pre><code data-lang="bash" id="kc-cmds"># Prompts for each value without showing it
+secure-keys keys add apiKey
+secure-keys keys add mapsKey
 
-# One entry per value (-U updates an existing one)
-security add-generic-password -a "secure-keys" -s "apiKey"  -w "your-api-key"
-security add-generic-password -a "secure-keys" -s "mapsKey" -w "your-maps-key"</code></pre>
+# Replace a value, check what's stored, remove a secret
+secure-keys keys add apiKey --update
+secure-keys keys list
+secure-keys keys remove mapsKey</code></pre>
           </div>
           <div class="panel stack">
             <h3>Onboarding a teammate</h3>
-            <p>They need the values, shared through your password manager, and the three commands on the left. No file to pass around. A missing value stops the build with <code>Missing secret: apiKey</code> instead of shipping an empty key.</p>
+            <p>They need the values, shared through your password manager, and a <code>secure-keys keys add</code> per secret. <code>keys list</code> flags any name still missing a value. No file to pass around. A missing value stops the build with <code>Missing secret: apiKey</code> instead of shipping an empty key.</p>
           </div>
         </div>
 
@@ -631,6 +636,7 @@ security add-generic-password -a "secure-keys" -s "mapsKey" -w "your-maps-key"</
               </select>
               <div class="table-wrap"><table><tbody id="env-out"></tbody></table></div>
               <div class="cmd"><code>secure-keys source install --target MyApp --environments Debug=development,Release=production</code><button class="copy" type="button">Copy</button></div>
+              <div class="cmd"><code>secure-keys keys add apiKey --env development</code><button class="copy" type="button">Copy</button></div>
             </div>
           </div>
         </div>

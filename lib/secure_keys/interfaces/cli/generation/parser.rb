@@ -35,6 +35,10 @@ module SecureKeys
               require_relative '../environments/parser'
               SecureKeys::Environment::Console::Argument::Parser.new.execute
             },
+            'keys' => lambda {
+              require_relative '../keys/parser'
+              Keys::Console::Argument::Parser.new.execute
+            },
             'source' => lambda {
               require_relative '../source/parser'
               Source::Console::Argument::Parser.new.execute
