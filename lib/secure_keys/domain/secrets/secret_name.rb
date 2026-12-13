@@ -8,6 +8,9 @@ module SecureKeys
     # Raised when a secret must not be embedded in an app binary
     class SecretRejected < StandardError; end
 
+    # Raised when a secret already exists and the caller did not ask to replace it
+    class SecretConflict < StandardError; end
+
     class SecretName
       attr_reader :value
 

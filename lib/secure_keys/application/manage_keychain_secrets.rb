@@ -1,0 +1,116 @@
+require_relative '../domain/secrets/secret_name'
+
+module SecureKeys
+  module Application
+    # identifier: Keychain account of every entry, and service of the name list entry
+    # delimiter: separator of the name list entry
+    # names: fixed names from `keys:` in .secure-keys.yml, or nil when the name list entry is the source of truth
+    KeychainScope = Data.define(:identifier, :delimiter, :names)
+
+    # Adds, lists and removes secrets in the layout that `secure-keys source` reads:
+    # - the name list: service = identifier, account = identifier, value = "apiKey,githubToken"
+    # - each value: service = secret name, account = identifier
+    class ManageKeychainSecrets
+      # name: the secret name; stored: whether its value entry exists
+      Entry = Data.define(:name, :stored)
+
+      # @param store [#fetch, #exist?, #write, #delete] Keychain port (service:, account:)
+      # @param scope [KeychainScope]
+      # @param name_validator [#validate_names!] rejects names that are not valid Swift identifiers
+      def initialize(store:, scope:, name_validator:)
+        @store = store
+        @scope = scope
+        @name_validator = name_validator
+      end
+
+      # @return [Symbol] :added or :updated
+      def add(name:, value:, update: false)
+        secret = parse_name(name)
+        names = current_names
+        validate_new_name!(secret:, names:)
+        raise Domain::SecretRejected, "The value for '#{secret.value}' is empty" if value.to_s.empty?
+
+        exists = @store.exist?(service: secret.value, account: @scope.identifier)
+        raise Domain::SecretConflict, "'#{secret.value}' already exists in the Keychain; pass --update to replace its value" if exists && !update
+
+        @store.write(service: secret.value, account: @scope.identifier, value: value.to_s)
+        write_names(names + [secret.value]) unless names.include?(secret.value)
+        exists ? :updated : :added
+      end
+
+      # @return [Array<Entry>] every listed name, in list order
+      def list
+        current_names.map do |name|
+          Entry.new(name:, stored: @store.exist?(service: name, account: @scope.identifier))
+        end
+      end
+
+      # Deletes the value entry and drops the name from the name list.
+      def remove(name:)
+        secret = parse_name(name)
+        names = current_names
+        deleted = @store.delete(service: secret.value, account: @scope.identifier)
+        # With `keys:` in .secure-keys.yml the name list is not ours to edit
+        listed = !fixed_names? && names.include?(secret.value)
+        raise Domain::SecretUnavailable, "No Keychain secret named '#{secret.value}' under '#{@scope.identifier}'" unless deleted || listed
+
+        write_names(names - [secret.value]) if listed
+        nil
+      end
+
+      # Whether the names come from `keys:` in .secure-keys.yml rather than the name list entry
+      def fixed_names?
+        !@scope.names.nil?
+      end
+
+      # True when generation would include +name+
+      def listed?(name:)
+        current_names.include?(parse_name(name).value)
+      end
+
+      private
+
+      def parse_name(name)
+        secret = Domain::SecretName.new(value: name)
+        raise Domain::InvalidSecretName, 'Missing secret name' if secret.value.empty?
+        raise Domain::InvalidSecretName, "Secret names cannot contain the delimiter '#{@scope.delimiter}'" if secret.value.include?(@scope.delimiter)
+
+        # The value entry would be the name list entry itself (service = account = identifier)
+        if secret.value == @scope.identifier
+          raise Domain::InvalidSecretName,
+                "'#{secret.value}' is the identifier: its Keychain entry holds the name list, which `keys add` maintains for you. " \
+                'Add each secret by its own name, e.g. `secure-keys keys add apiKey`'
+        end
+
+        secret
+      end
+
+      def validate_new_name!(secret:, names:)
+        @name_validator.validate_names!([secret.swift_name])
+
+        clash = names.find { |other| other != secret.value && Domain::SecretName.new(value: other).swift_name == secret.swift_name }
+        return unless clash
+
+        raise Domain::InvalidSecretName, "'#{secret.value}' and '#{clash}' map to the same Swift property"
+      end
+
+      def current_names
+        return Array(@scope.names) if fixed_names?
+
+        @store.fetch(service: @scope.identifier, account: @scope.identifier)
+              .to_s.split(@scope.delimiter).map(&:strip).reject(&:empty?)
+      end
+
+      # The name list belongs to .secure-keys.yml when it has `keys:`; never touch the entry then.
+      def write_names(names)
+        return if fixed_names?
+
+        if names.empty?
+          @store.delete(service: @scope.identifier, account: @scope.identifier)
+        else
+          @store.write(service: @scope.identifier, account: @scope.identifier, value: names.join(@scope.delimiter))
+        end
+      end
+    end
+  end
+end

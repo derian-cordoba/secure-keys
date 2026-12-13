@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- **`secure-keys keys add | list | remove`** manages Keychain secrets in the layout that `secure-keys source` reads, replacing hand-written `security add-generic-password` commands.
+  - Values come from a hidden prompt, or from stdin when piped. They are never taken as an argument, so they stay out of shell history and `ps` output.
+  - `add` keeps the name list up to date. It refuses an existing secret unless `--update` is passed, and refuses names that aren't valid Swift identifiers, that collide with a listed name, or that equal the identifier (whose entry holds the name list).
+  - `list` shows names only and flags names with no stored value.
+  - `--identifier`, `--delimiter` and `--env` work as in `secure-keys source`.
+- **Docs:** the README, the guide and the site use `secure-keys keys` instead of `security add-generic-password`.
+
 ## 2.0.1
 
 ### Fixes

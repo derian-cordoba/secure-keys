@@ -98,12 +98,11 @@ bundle add secure-keys
 
 ## Quick start
 
-**1. Store the secrets in your Keychain.** The first entry holds the list of names. Each following entry holds one value.
+**1. Store the secrets in your Keychain.** Each command asks for the value without echoing it.
 
 ```bash
-security add-generic-password -a "secure-keys" -s "secure-keys" -w "apiKey,githubToken"
-security add-generic-password -a "secure-keys" -s "apiKey"      -w "your-api-key"
-security add-generic-password -a "secure-keys" -s "githubToken" -w "your-github-token"
+secure-keys keys add apiKey
+secure-keys keys add githubToken
 ```
 
 **2. Install the build phase** from the folder that contains your `.xcodeproj`:
@@ -317,19 +316,36 @@ flowchart TD
 
 ### Local: Keychain
 
+`secure-keys keys` stores secrets in the layout that `secure-keys source` reads. Values are read from a hidden prompt, or from stdin when piped, and never from an argument, so they stay out of shell history and `ps` output.
+
 ```bash
-# Default identifier "secure-keys"
+secure-keys keys add apiKey                     # prompts for the value
+pbpaste | secure-keys keys add apiKey --update  # replace an existing value
+secure-keys keys list                           # names only; flags names with no stored value
+secure-keys keys remove apiKey
+
+# Custom identifier and delimiter, or an environment from .secure-keys.yml
+secure-keys keys add apiKey --identifier my-app-secrets --delimiter "|"
+secure-keys keys add apiKey --env development
+```
+
+- **`add`** refuses an existing secret unless you pass `--update`. It also refuses names that aren't valid Swift identifiers, that map to the same Swift property as a listed name, or that equal the identifier: that entry holds the name list, which `keys add` maintains for you.
+- **With `--env`**, the environment's `identifier` and `delimiter` are used. If the environment lists `keys:`, that list stays the source of truth: `add` only stores the value, and warns when the name isn't listed. Environments with `source: environment` are refused.
+
+<details>
+<summary>The Keychain layout, for scripts or <code>security</code></summary>
+
+The name list is a generic password whose account **and** service are the identifier (default `secure-keys`). Each value is a generic password whose account is the identifier and whose service is the secret name.
+
+```bash
 security add-generic-password -a "secure-keys" -s "secure-keys" -w "githubToken,apiKey"
 security add-generic-password -a "secure-keys" -s "githubToken" -w "your-github-token"
 security add-generic-password -a "secure-keys" -s "apiKey"      -w "your-api-key"
-
-# Custom identifier and delimiter
-export SECURE_KEYS_IDENTIFIER="my-app-secrets"
-export SECURE_KEYS_DELIMITER="|"
-security add-generic-password -a "$SECURE_KEYS_IDENTIFIER" -s "$SECURE_KEYS_IDENTIFIER" -w "githubToken|apiKey"
 ```
 
-Add `-U` to update an existing entry.
+Add `-U` to update an existing entry. Note that `-w value` puts the value in your shell history.
+
+</details>
 
 ### CI: environment variables
 
@@ -679,6 +695,7 @@ let fromString = "apiKey".secretKey.decryptedValue
 
 ```text
 secure-keys source [install]        Generate the Swift source, or install the build phase
+secure-keys keys add|list|remove    Manage secrets in the Keychain
 secure-keys validate scan [path]    Scan a folder or staged changes for exposed credentials
 secure-keys validate lint [path]    Find secrets passed to print/logging calls in Swift and Objective-C
 secure-keys env init|list|diff      Manage .secure-keys.yml environments
@@ -712,6 +729,26 @@ Install the build phase (secure-keys source install):
         --disable-script-sandboxing  Set ENABLE_USER_SCRIPT_SANDBOXING=NO on the target
         --strict                     Install with --redacted and fail the build when a secret is printed or logged (Swift 6.1+)
         --verbose                    Enable verbose output
+```
+
+</details>
+
+<details>
+<summary><code>secure-keys keys --help</code></summary>
+
+```text
+Usage: secure-keys keys <add|list|remove> [name] [--options]
+
+    -h, --help                       Show help for the keys command
+    -e, --env NAME                   Environment from .secure-keys.yml (default: $SECURE_KEYS_ENV)
+    -i, --identifier IDENTIFIER      Keychain identifier (default: "secure-keys")
+    -d, --delimiter DELIMITER        Name list delimiter (default: ",")
+        --update                     Replace the value of an existing secret (add)
+
+Subcommands:
+	add <name>        Store a secret; the value is read from a hidden prompt or stdin
+	list              List secret names and whether each has a stored value
+	remove <name>     Delete a secret and drop it from the name list
 ```
 
 </details>
@@ -798,7 +835,7 @@ result.by_severity(severity: :critical).each { |finding| puts finding }
 
 | Symptom | Fix |
 |---|---|
-| `Error fetching the key from Keychain` | Check the identifier: the name list must be stored with account **and** service set to the identifier (default `secure-keys`). Each value is stored under that account, with the secret name as the service |
+| `Error fetching the key from Keychain` | Check the identifier with `secure-keys keys list --identifier NAME`, which flags names with no stored value. Re-add missing ones with `secure-keys keys add` |
 | `Missing secret: apiKey` in CI | Export `apiKey`, `APIKEY` or `SECURE_KEYS_APIKEY`. camelCase names are uppercased, not snake_cased |
 | Build phase: `secure-keys: command not found` | Xcode doesn't load your shell profile. Install with `--command "bundle exec secure-keys"`, or set the `SECURE_KEYS_COMMAND` build setting to an absolute path |
 | Build phase can't read the Keychain | Reinstall with `--disable-script-sandboxing` |
