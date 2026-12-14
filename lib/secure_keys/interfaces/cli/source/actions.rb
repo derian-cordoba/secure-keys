@@ -1,6 +1,7 @@
 require_relative 'handler'
 require_relative '../logger'
 require_relative '../runtime_configuration'
+require_relative '../secret_selection'
 require_relative '../../../application/environment_catalog'
 require_relative '../../../application/generate_source'
 require_relative '../../../application/validate_secret'
@@ -41,16 +42,13 @@ module SecureKeys
           option(:output, default: Swift::SourceFile::DEFAULT_PATH)
         end
 
-        def environment
-          name = option(:env).to_s
-          return if name.empty?
-
-          @environment ||= Environment::EnvironmentCatalog.new(repository: Environment::Config.new).fetch(name:)
+        def selection
+          @selection ||= CLI::SecretSelection.new(environment_name: option(:env))
         end
 
         def use_case
           Application::GenerateSource.new(
-            source: secret_source,
+            source: selection.source,
             cipher_factory: -> { OpenSSL::Cipher.new },
             renderer: Swift::SourceRenderer.new(
               access_level: option(:access_level, default: 'internal'),
@@ -65,22 +63,12 @@ module SecureKeys
           )
         end
 
-        def secret_source
-          return Globals.secret_keys_source unless environment
-
-          if environment.ci_mode?
-            Core::Environment::CI.new(delimiter: environment.delimiter)
-          else
-            Core::Environment::Keychain.new(identifier: environment.identifier)
-          end
-        end
-
         def request
           Application::SourceRequest.new(
-            identifier: environment ? environment.identifier : Globals.key_access_identifier,
-            delimiter: environment ? environment.delimiter : Globals.key_delimiter,
-            names: environment&.keys&.then { |keys| keys.empty? ? nil : keys },
-            server_only: environment ? environment.server_only : [],
+            identifier: selection.identifier,
+            delimiter: selection.delimiter,
+            names: selection.names,
+            server_only: selection.server_only,
             allow_production: option(:allow_production).to_s.to_bool
           )
         end

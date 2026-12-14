@@ -22,8 +22,10 @@ module SecureKeys
       # Xcode does not load the user's shell profile, so make common Ruby version
       # managers and Homebrew visible to the script. Appended, not prepended, so a
       # Ruby already selected by the caller (CI, xcodebuild) keeps precedence.
-      SCRIPT_PATH = 'export PATH="$PATH:$HOME/.rbenv/shims:$HOME/.asdf/shims:$HOME/.local/share/mise/shims:' \
-                    '/opt/homebrew/bin:/usr/local/bin"'.freeze
+      PHASE_PATH_ENTRIES = %w[
+        $HOME/.rbenv/shims $HOME/.asdf/shims $HOME/.local/share/mise/shims /opt/homebrew/bin /usr/local/bin
+      ].freeze
+      SCRIPT_PATH = "export PATH=\"$PATH:#{PHASE_PATH_ENTRIES.join(':')}\"".freeze
 
       # @param project_path [String] path to the .xcodeproj
       # @param target_name [String] app target that compiles the secrets

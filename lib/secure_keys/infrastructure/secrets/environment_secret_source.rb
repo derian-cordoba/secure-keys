@@ -16,15 +16,24 @@ module SecureKeys
         # @param key [String] the key of the environment variable to fetch
         # @return [String] the value of the environment variable
         def fetch(key:)
-          normalized_key = key.to_s.tr('-', '_').upcase
-
-          # Skip empty variables so a blank exact-name entry cannot shadow a populated fallback
-          [key.to_s, normalized_key, "SECURE_KEYS_#{normalized_key}"]
-            .map { |name| @variables[name] }
-            .find { |value| !value.to_s.empty? } ||
-            inline_identifier_value(key)
+          variable = variable_for(key:)
+          variable ? @variables[variable] : inline_identifier_value(key)
         rescue StandardError
           Core::Console::Logger.error(message: "Error fetching the key '#{key}' from ENV variables")
+        end
+
+        # Variable names tried for +key+, in order: apiKey, APIKEY, SECURE_KEYS_APIKEY
+        # @return [Array<String>]
+        def candidates(key:)
+          normalized_key = key.to_s.tr('-', '_').upcase
+          [key.to_s, normalized_key, "SECURE_KEYS_#{normalized_key}"].uniq
+        end
+
+        # The first candidate that is set and not empty, so a blank exact-name entry
+        # cannot shadow a populated fallback
+        # @return [String, nil]
+        def variable_for(key:)
+          candidates(key:).find { |name| !@variables[name].to_s.empty? }
         end
 
         private

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixes
+
+- **Keychain access no longer breaks when two Ruby installs share an ABI version** (for example rbenv 3.3.6 and Homebrew's `ruby@3.3`). `osx_keychain` compiles its extension with RubyInline into `~/.ruby_inline/ruby-3.3.0`, which every Ruby 3.3 shared. A bundle built by one failed to load in the other with `linked to incompatible libruby`. Each Ruby install now gets its own cache under `~/.ruby_inline/secure-keys/` unless `INLINEDIR` is set, and a load failure is reported as an error instead of a stack trace.
+
 ### Features
 
 - **`secure-keys keys add | list | remove`** manages Keychain secrets in the layout that `secure-keys source` reads, replacing hand-written `security add-generic-password` commands.
@@ -9,6 +13,11 @@
   - `add` keeps the name list up to date. It refuses an existing secret unless `--update` is passed, and refuses names that aren't valid Swift identifiers, that collide with a listed name, or that equal the identifier (whose entry holds the name list).
   - `list` shows names only and flags names with no stored value.
   - `--identifier`, `--delimiter` and `--env` work as in `secure-keys source`.
+- **`secure-keys doctor`** checks a setup without building and without printing any value, and exits 1 when a check fails.
+  - Secrets: where each one resolves (the Keychain entry, or the environment variable that matched), names, `server_only` keys and live production credentials.
+  - Project: the build phase runs first, the generated file is compiled and git-ignored, script sandboxing, and `SECURE_KEYS_ENV` values that are missing from `.secure-keys.yml`.
+  - Toolchain: the phase command is on the build phase's `PATH`, and Swift is 6.1 or later.
+  - It selects the environment and source exactly as `secure-keys source` does, and flags a name list that lists its own identifier.
 - **Docs:** the README, the guide and the site use `secure-keys keys` instead of `security add-generic-password`.
 
 ## 2.0.1
