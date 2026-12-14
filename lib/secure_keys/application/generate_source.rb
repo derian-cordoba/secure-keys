@@ -7,6 +7,9 @@ module SecureKeys
     # allow_production: embed values that match a critical (live credential) pattern
     SourceRequest = Data.define(:identifier, :delimiter, :names, :server_only, :allow_production)
 
+    # names: the Swift property names; written: false when the file on disk was already up to date
+    SourceResult = Data.define(:names, :written)
+
     # Encrypts every requested secret with its own key and writes a Swift source file
     # that is compiled directly into the app target (build-phase mode).
     class GenerateSource
@@ -15,37 +18,46 @@ module SecureKeys
       # @param renderer [#render] Swift renderer
       # @param writer [#write] persists the rendered file
       # @param inspector [#detect_type] returns pattern metadata for a value, or nil
+      # @param previous [#read, nil] reads the file at +output+ back (keys, nonces, shares), so an
+      #   unchanged build leaves it untouched; cipher_factory must then accept `key:`
       def initialize(
         source:,
         cipher_factory:,
         renderer:,
         writer:,
-        inspector:
+        inspector:,
+        previous: nil
       )
         @source = source
         @cipher_factory = cipher_factory
         @renderer = renderer
         @writer = writer
         @inspector = inspector
+        @previous = previous
       end
 
-      # @return [Array<String>] the Swift property names written
+      # @return [SourceResult]
       def call(request:, output:)
         names = resolve_names(request:)
         reject_server_only!(names:, request:)
         # Fail on bad names before touching the Keychain (which may prompt the user)
         @renderer.validate_names!(names.map(&:swift_name))
 
-        secrets = names.map do |name|
+        values = names.map do |name|
           value = @source.fetch(key: name.value)
           raise Domain::SecretUnavailable, "Missing secret: #{name.value}" if value.nil?
 
           reject_production!(name:, value:, request:)
-          encrypt(name:, value: value.to_s)
+          [name, value.to_s]
         end
 
+        swift_names = names.map(&:swift_name)
+        return SourceResult.new(names: swift_names, written: false) if unchanged?(values:, output:)
+
+        secrets = values.map { |name, value| encrypt(name:, value:) }
         @writer.write(path: output, content: @renderer.render(secrets:))
-        secrets.map { |secret| secret.fetch(:name) }
+
+        SourceResult.new(names: swift_names, written: true)
       end
 
       private
@@ -71,6 +83,21 @@ module SecureKeys
         raise Domain::SecretRejected,
               "Secret '#{name.value}' looks like a #{detected[:description]}. Keep it on a server " \
               '(see App Attest / App Check), or pass --allow-production to embed it anyway.'
+      end
+
+      # Xcode recompiles the file, and relinks the app, whenever it changes, and a fresh render always
+      # changes (new random keys). So render the current values with the previous file's keys, nonces
+      # and key shares: identical output means the values, names, options and templates are all
+      # unchanged. That render reuses nonces, so it is only compared, never written.
+      def unchanged?(values:, output:)
+        previous = @previous&.read(path: output)
+        return false unless previous && previous.entries.map { |entry| entry[:name] } == values.map { |name, _| name.swift_name }
+
+        replay = values.zip(previous.entries).map do |(name, value), entry|
+          @cipher_factory.call(key: entry[:key]).encrypt(value:, iv: entry[:iv])
+                         .merge(name: name.swift_name, key: entry[:key], shares: entry[:shares])
+        end
+        @renderer.render(secrets: replay) == previous.content
       end
 
       def encrypt(name:, value:)

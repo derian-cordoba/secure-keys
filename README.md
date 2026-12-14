@@ -162,6 +162,7 @@ flowchart LR
 ```
 
 - **The phase runs on every build.** Xcode can't track changes in the Keychain or the environment, so the phase can't be skipped as up to date. It runs `secure-keys source --output "$SCRIPT_OUTPUT_FILE_0"` and adds the usual Ruby version-manager shims (rbenv, asdf, mise, Homebrew) to `PATH`.
+- **An unchanged build leaves the file alone.** Before writing, `source` renders the current values with the existing file's keys and nonces. When the result is byte-for-byte the same, the file isn't touched, so Xcode doesn't recompile it or relink the app. Any change (a value, a name, their order, `--redacted`, the access level, the type name or the secure-keys version) writes a new file with fresh random keys and nonces.
 - **The generated file stays local.** `.secure-keys/Generated/SecureKeys.swift` is git-ignored through `.secure-keys/.gitignore`, written with `0600` permissions, and replaced atomically.
 - **Build settings:**
   - `SECURE_KEYS_ENV` is set per configuration when you pass `--environments`.

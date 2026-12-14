@@ -1,5 +1,7 @@
 require 'tmpdir'
 require 'secure_keys/infrastructure/generation/source_file'
+require 'secure_keys/infrastructure/generation/source_renderer'
+require 'secure_keys/infrastructure/encryption/aes_gcm'
 
 describe(SecureKeys::Swift::SourceFile) do
   let(:writer) { described_class.new }
@@ -48,5 +50,40 @@ describe(SecureKeys::Swift::SourceFile) do
 
     expect(File.exist?('Sources/.gitignore')).to(be(false))
     expect(File.exist?('.secure-keys/.gitignore')).to(be(false))
+  end
+
+  # MARK: read
+
+  describe('#read') do
+    def secret(name, value)
+      cipher = SecureKeys::OpenSSL::Cipher.new
+      cipher.encrypt(value:).merge(name:, key: cipher.secure_key_bytes)
+    end
+
+    it('should read back every key, nonce and key share in file order') do
+      secrets = [secret('apiKey', 'a'), secret('githubToken', '')]
+      writer.write(path: 'S.swift', content: SecureKeys::Swift::SourceRenderer.new(redacted: true).render(secrets:))
+
+      previous = writer.read(path: 'S.swift')
+
+      expect(previous.content).to(eq(File.read('S.swift')))
+      expect(previous.entries.map { |entry| entry.slice(:name, :key, :iv) })
+        .to(eq(secrets.map { |entry| entry.slice(:name, :key, :iv) }))
+      expect(previous.entries.map { |entry| entry[:shares].transpose.map { |a, b| a ^ b } }).to(eq(secrets.map { |entry| entry[:key] }))
+    end
+
+    it('should return nil for a missing, empty or foreign file') do
+      File.write('foreign.swift', "enum SecureKeys {}\n")
+      File.write('empty.swift', '')
+
+      expect(%w[missing.swift foreign.swift empty.swift].map { |path| writer.read(path:) }).to(all(be_nil))
+    end
+
+    it('should return nil when a key share is missing or truncated') do
+      writer.write(path: 'S.swift', content: SecureKeys::Swift::SourceRenderer.new.render(secrets: [secret('apiKey', 'a')]))
+      File.write('S.swift', File.read('S.swift').sub(/(_sk0b: \[UInt8\] = \[\s*)0x\h\h, /, '\\1'))
+
+      expect(writer.read(path: 'S.swift')).to(be_nil)
+    end
   end
 end

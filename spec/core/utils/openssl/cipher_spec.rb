@@ -59,4 +59,11 @@ describe(SecureKeys::OpenSSL::Cipher) do
 
     expect { decrypt(payload) }.to(raise_error(OpenSSL::Cipher::CipherError))
   end
+
+  it('should reproduce an encryption exactly from the same key and nonce') do
+    original = cipher.encrypt(value: 'value')
+    replay = described_class.new(key: cipher.secure_key_bytes).encrypt(value: 'value', iv: original[:iv])
+
+    expect(replay).to(eq(original))
+  end
 end

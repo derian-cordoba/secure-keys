@@ -1,4 +1,6 @@
+require 'tmpdir'
 require 'secure_keys/application/generate_source'
+require 'secure_keys/infrastructure/generation/source_file'
 require 'secure_keys/application/validate_secret'
 require 'secure_keys/infrastructure/configuration/min_length'
 require 'secure_keys/infrastructure/encryption/aes_gcm'
@@ -42,7 +44,7 @@ describe(SecureKeys::Application::GenerateSource) do
   end
 
   it('should return the Swift property names it generated') do
-    expect(use_case.call(request:, output: 'x')).to(eq(%w[apiKey githubToken]))
+    expect(use_case.call(request:, output: 'x').to_h).to(eq(names: %w[apiKey githubToken], written: true))
   end
 
   it('should encrypt every secret with its own key') do
@@ -102,5 +104,89 @@ describe(SecureKeys::Application::GenerateSource) do
     secrets['apiKey'] = ''
 
     expect(rendered { use_case.call(request: request(names: ['apiKey']), output: 'x') }.first[:value]).to(eq([]))
+  end
+
+  # MARK: unchanged builds
+
+  context('with the previous file on disk') do
+    let(:dir) { Dir.mktmpdir('secure_keys_incremental_spec') }
+    let(:output) { File.join(dir, 'SecureKeys.swift') }
+    let(:file) { SecureKeys::Swift::SourceFile.new }
+    after(:each) do
+      FileUtils.rm_rf(dir)
+    end
+
+    def generate(redacted: false, **request_options)
+      described_class.new(
+        source:,
+        cipher_factory: ->(key: nil) { SecureKeys::OpenSSL::Cipher.new(key:) },
+        renderer: SecureKeys::Swift::SourceRenderer.new(redacted:),
+        writer: file,
+        inspector:,
+        previous: file
+      ).call(request: request(**request_options), output:)
+    end
+
+    def nonces
+      file.read(path: output).entries.map { |entry| entry[:iv] }
+    end
+
+    it('should leave the file untouched when nothing changed') do
+      expect(generate.written).to(be(true))
+      content = File.read(output)
+      File.utime(Time.at(0), Time.at(0), output)
+
+      expect(generate.to_h).to(eq(names: %w[apiKey githubToken], written: false))
+      expect(File.read(output)).to(eq(content))
+      expect(File.mtime(output)).to(eq(Time.at(0)))
+    end
+
+    it('should rewrite with fresh keys and nonces when a value changes, never reusing the old ones') do
+      generate
+      before = file.read(path: output)
+      secrets['github-token'] = 'gh-rotated'
+
+      expect(generate.written).to(be(true))
+      after = file.read(path: output)
+      expect(after.entries.map { |entry| entry[:iv] } & before.entries.map { |entry| entry[:iv] }).to(be_empty)
+      expect(after.entries.map { |entry| entry[:key] } & before.entries.map { |entry| entry[:key] }).to(be_empty)
+    end
+
+    it('should rewrite when the names, their order or the server list change') do
+      generate
+
+      expect(generate(names: %w[github-token apiKey]).written).to(be(true))
+      expect(generate(names: %w[github-token]).written).to(be(true))
+      expect(generate(names: %w[github-token]).written).to(be(false))
+    end
+
+    it('should rewrite when a rendering option changes') do
+      generate
+
+      expect(generate(redacted: true).written).to(be(true))
+      expect(generate(redacted: true).written).to(be(false))
+    end
+
+    it('should rewrite a file that was edited or made by another version') do
+      generate
+      File.write(output, File.read(output).sub(/secure-keys v[\d.]+/, 'secure-keys v0.0.1'))
+
+      expect(generate.written).to(be(true))
+      expect(File.read(output)).to(include("secure-keys v#{SecureKeys::VERSION}"))
+    end
+
+    it('should still refuse server-only and production values when the file is up to date') do
+      generate
+
+      expect { generate(server_only: ['apiKey']) }.to(raise_error(SecureKeys::Domain::SecretRejected))
+    end
+
+    it('should keep nonces stable across unchanged runs') do
+      generate
+      first = nonces
+      generate
+
+      expect(nonces).to(eq(first))
+    end
   end
 end

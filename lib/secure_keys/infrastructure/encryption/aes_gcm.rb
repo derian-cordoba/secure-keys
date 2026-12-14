@@ -1,3 +1,5 @@
+# rubocop:disable Naming/MethodParameterName
+
 require 'openssl'
 require 'base64'
 require 'securerandom'
@@ -17,8 +19,9 @@ module SecureKeys
       # Initialize the cipher with a random generated key
       # and the aes-256-gcm algorithm
       # @param bytes [Integer] the number of bytes to generate the key
-      def initialize(bytes: 32)
-        self.secure_key = SecureRandom.random_bytes(bytes)
+      # @param key [Array<Integer>, nil] an existing key, to reproduce a previous encryption
+      def initialize(bytes: 32, key: nil)
+        self.secure_key = key ? key.pack('C*') : SecureRandom.random_bytes(bytes)
         self.cipher = ::OpenSSL::Cipher.new('aes-256-gcm').encrypt
 
         # Configure the cipher key using the random generated key
@@ -27,9 +30,11 @@ module SecureKeys
 
       # Encrypt a value using the cipher
       # @param value [String] the value to encrypt
+      # @param iv [Array<Integer>, nil] a fixed nonce, only to reproduce a previous encryption of the
+      #   same value (reusing a GCM nonce for a different value under the same key breaks the cipher)
       # @return [Hash] the encrypted value, the iv and the tag
-      def encrypt(value:)
-        iv = cipher.random_iv
+      def encrypt(value:, iv: nil)
+        iv = iv ? (cipher.iv = iv.pack('C*')) : cipher.random_iv
         encrypted_value = cipher.update(value) + cipher.final
         tag = cipher.auth_tag
 
@@ -44,3 +49,5 @@ module SecureKeys
     end
   end
 end
+
+# rubocop:enable Naming/MethodParameterName

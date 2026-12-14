@@ -20,8 +20,13 @@ module SecureKeys
       # `secure-keys source`: write the encrypted Swift source compiled by the app target.
       class Generate
         def run
-          names = use_case.call(request:, output:)
-          Core::Console::Logger.success(message: "Generated #{names.length} secret(s) in #{output}")
+          result = use_case.call(request:, output:)
+
+          if result.written
+            Core::Console::Logger.success(message: "Generated #{result.names.length} secret(s) in #{output}")
+          else
+            Core::Console::Logger.success(message: "#{output} is up to date (#{result.names.length} secret(s) unchanged)")
+          end
           exit(0)
         rescue Environment::Error => e
           Core::Console::Logger.error(message: e.message)
@@ -49,13 +54,14 @@ module SecureKeys
         def use_case
           Application::GenerateSource.new(
             source: selection.source,
-            cipher_factory: -> { OpenSSL::Cipher.new },
+            cipher_factory: ->(key: nil) { OpenSSL::Cipher.new(key:) },
             renderer: Swift::SourceRenderer.new(
               access_level: option(:access_level, default: 'internal'),
               type_name: option(:type_name, default: 'SecureKeys'),
               redacted: option(:redacted).to_s.to_bool
             ),
             writer: Swift::SourceFile.new,
+            previous: Swift::SourceFile.new,
             inspector: Validation::ValidateSecret.new(
               minimum_lengths: Validation::MIN_LENGTHS,
               entropy_threshold: Validation::Globals.min_entropy_threshold
