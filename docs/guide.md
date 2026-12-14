@@ -307,6 +307,7 @@ jobs:
           APIKEY: ${{ secrets.APP_API_KEY }}
           MAPSKEY: ${{ secrets.APP_MAPS_KEY }}
         run: |
+          bundle exec secure-keys doctor   # fails fast if a variable is missing
           xcodebuild -project MyApp.xcodeproj -scheme MyApp \
             -destination 'generic/platform=iOS Simulator' build
 
@@ -448,6 +449,13 @@ rm -rf .secure-keys/*.xcframework
 ---
 
 ## 10. FAQ
+
+<details markdown="1">
+<summary>Something's wrong. Where do I start?</summary>
+
+Run `secure-keys doctor` (add `--env development` if you use environments). Without building and without printing any value, it shows where each secret was found or what's missing, whether the build phase is installed correctly, and whether the phase can find `secure-keys`. Each problem comes with the command that fixes it.
+
+</details>
 
 <details markdown="1">
 <summary>The build phase says <code>secure-keys: command not found</code></summary>

@@ -378,6 +378,7 @@ jobs:
           APIKEY: ${{ secrets.APP_API_KEY }}
           GITHUBTOKEN: ${{ secrets.APP_GITHUB_TOKEN }}
         run: |
+          bundle exec secure-keys doctor   # fails fast, before a long build
           xcodebuild -project YourApp.xcodeproj -scheme YourApp \
             -destination 'generic/platform=iOS Simulator' build
 ```
@@ -696,6 +697,7 @@ let fromString = "apiKey".secretKey.decryptedValue
 ```text
 secure-keys source [install]        Generate the Swift source, or install the build phase
 secure-keys keys add|list|remove    Manage secrets in the Keychain
+secure-keys doctor                  Check secrets, the Xcode integration and the toolchain without building
 secure-keys validate scan [path]    Scan a folder or staged changes for exposed credentials
 secure-keys validate lint [path]    Find secrets passed to print/logging calls in Swift and Objective-C
 secure-keys env init|list|diff      Manage .secure-keys.yml environments
@@ -749,6 +751,27 @@ Subcommands:
 	add <name>        Store a secret; the value is read from a hidden prompt or stdin
 	list              List secret names and whether each has a stored value
 	remove <name>     Delete a secret and drop it from the name list
+```
+
+</details>
+
+<details>
+<summary><code>secure-keys doctor --help</code></summary>
+
+```text
+Usage: secure-keys doctor [--options]
+
+Check that every secret resolves and that the Xcode integration and toolchain are
+set up, without printing any value. Exits 1 when a check fails.
+
+    -h, --help                       Show help for the doctor command
+    -e, --env NAME                   Environment from .secure-keys.yml (default: $SECURE_KEYS_ENV)
+    -t, --target NAME                Xcode target to check (default: every target with the secure-keys phase)
+        --xcodeproj PATH             Xcode project (default: first *.xcodeproj in the current directory)
+        --allow-production           Report live production credentials as a warning instead of a failure
+        --ci                         Check environment variables instead of the Keychain (default: auto-detected)
+    -i, --identifier IDENTIFIER      Key list identifier (default: "secure-keys")
+    -d, --delimiter DELIMITER        Key list delimiter (default: ",")
 ```
 
 </details>
@@ -833,6 +856,44 @@ result.by_severity(severity: :critical).each { |finding| puts finding }
 
 ## Troubleshooting
 
+Start with `secure-keys doctor`. It runs the checks below without building and without printing any value, and exits 1 when one fails, so it also works as a CI step before `xcodebuild`.
+
+```text
+$ secure-keys doctor --env development
+secure-keys doctor (environment 'development', Keychain, identifier: my-app-dev)
+
+Secrets
+  ✓ apiKey   Keychain (service apiKey, account my-app-dev)
+  ✗ mapsKey  missing from the Keychain
+      → secure-keys keys add mapsKey --env development
+
+Policy
+  ✓ No live production credentials
+
+Project (MyApp.xcodeproj, target MyApp)
+  ✓ Build phase runs first
+  ✓ .secure-keys/Generated/SecureKeys.swift is in Compile Sources
+  ✓ .secure-keys/Generated/SecureKeys.swift is git-ignored
+  ! User script sandboxing is on (Debug, Release)  it can stop the phase from reading the Keychain
+      → If the build fails to read secrets: secure-keys source install --target MyApp --disable-script-sandboxing
+  ✓ SECURE_KEYS_ENV: Debug=development, Release=production
+
+Toolchain
+  ✓ secure-keys is on the build phase's PATH  /opt/homebrew/bin/secure-keys
+  ✓ Swift 6.1.2: key-path helpers and --strict are available
+
+1 problem, 1 warning
+```
+
+| Group | What it checks |
+|---|---|
+| Secrets | The name list resolves, names are valid Swift identifiers, and each value exists: which Keychain entry, or which environment variable (`apiKey`, `APIKEY`, `SECURE_KEYS_APIKEY`) |
+| Policy | No `server_only` name is listed, and no value looks like a live production credential (a warning with `--allow-production`) |
+| Project | For each target with the phase (or `--target`): the phase runs first, the generated file is compiled and git-ignored, script sandboxing (Keychain only), and every `SECURE_KEYS_ENV` exists in `.secure-keys.yml` |
+| Toolchain | The phase command is on the build phase's `PATH`, which doesn't include your shell profile, and Swift is 6.1+ for the key-path helpers and `--strict` |
+
+The environment and source are chosen exactly as `secure-keys source` chooses them: `--env` or `SECURE_KEYS_ENV`, else `--identifier` and CI auto-detection.
+
 | Symptom | Fix |
 |---|---|
 | `Error fetching the key from Keychain` | Check the identifier with `secure-keys keys list --identifier NAME`, which flags names with no stored value. Re-add missing ones with `secure-keys keys add` |
@@ -842,6 +903,7 @@ result.by_severity(severity: :critical).each { |finding| puts finding }
 | `key(for: \.apiKey)` doesn't compile on an older Xcode | Key paths to static properties need Swift 6.1 (Xcode 16.3+). Use `SecureKeys.apiKey` on older toolchains |
 | `Secret 'x' looks like a … Keep it on a server` / `Server-only secrets cannot be embedded` | Move that key to your server and list it under `server_only`, or pass `--allow-production` if embedding it is intended |
 | Unrelated deprecations fail the build after `--strict` | `-Werror DeprecatedDeclaration` covers the whole target. Fix those deprecations or use `--redacted` |
+| `linked to incompatible … libruby` when reading the Keychain | Another Ruby with the same ABI version built the Keychain extension. Since 2.1 each Ruby install has its own cache under `~/.ruby_inline/secure-keys/`; on older versions, delete `~/.ruby_inline` and run again |
 | `xcodebuild` fails with a Command Line Tools error | `sudo xcode-select -s /Applications/Xcode.app` |
 
 ## Contributing

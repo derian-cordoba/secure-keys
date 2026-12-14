@@ -1,5 +1,6 @@
 require 'open3'
 require_relative '../../domain/secrets/secret_name'
+require_relative 'osx_keychain_loader'
 
 module SecureKeys
   module Infrastructure
@@ -26,6 +27,8 @@ module SecureKeys
 
       def fetch(service:, account:)
         keychain[service, account]
+      rescue Domain::SecretUnavailable
+        raise
       rescue StandardError
         raise Domain::SecretUnavailable, "Couldn't read '#{service}' from the Keychain"
       end
@@ -40,6 +43,8 @@ module SecureKeys
 
       def write(service:, account:, value:)
         keychain[service, account] = value
+      rescue Domain::SecretUnavailable
+        raise
       rescue StandardError
         raise Domain::SecretUnavailable, "Couldn't write '#{service}' to the Keychain"
       end
@@ -56,10 +61,7 @@ module SecureKeys
       private
 
       def keychain
-        @keychain ||= begin
-          require 'osx_keychain'
-          OSXKeychain.new
-        end
+        @keychain ||= OSXKeychainLoader.new.load
       end
     end
   end

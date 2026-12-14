@@ -585,7 +585,7 @@ secure-keys keys remove mapsKey</code></pre>
           </div>
           <div class="panel stack">
             <h3>Onboarding a teammate</h3>
-            <p>They need the values, shared through your password manager, and a <code>secure-keys keys add</code> per secret. <code>keys list</code> flags any name still missing a value. No file to pass around. A missing value stops the build with <code>Missing secret: apiKey</code> instead of shipping an empty key.</p>
+            <p>They need the values, shared through your password manager, and a <code>secure-keys keys add</code> per secret. <code>keys list</code> flags any name still missing a value, and <code>secure-keys doctor</code> checks the whole setup without building. No file to pass around. A missing value stops the build with <code>Missing secret: apiKey</code> instead of shipping an empty key.</p>
           </div>
         </div>
 
@@ -600,6 +600,7 @@ secure-keys keys remove mapsKey</code></pre>
     APIKEY: ${{ secrets.APP_API_KEY }}
     MAPSKEY: ${{ secrets.APP_MAPS_KEY }}
   run: |
+    bundle exec secure-keys doctor
     xcodebuild -project MyApp.xcodeproj -scheme MyApp \
       -destination 'generic/platform=iOS Simulator' build</code></pre>
             </div>
