@@ -2,15 +2,24 @@ module SecureKeys
   module Validation
     # Aggregates all findings from a single scan run
     class ScanResult
-      attr_reader :findings, :files_count
+      attr_reader :findings, :files_count, :accepted
 
       # Initialize a new scan result
       # @param findings [Array<Finding>] The list of detected secrets
       # @param files_count [Integer] The total number of files (or diff lines) scanned
-      def initialize(findings:, files_count:)
+      # @param accepted [Array<Finding>] findings left out because the baseline accepts them
+      def initialize(findings:, files_count:, accepted: [])
         @findings = findings.dup.freeze
         @files_count = files_count
+        @accepted = accepted.dup.freeze
         freeze
+      end
+
+      # A copy without the findings +baseline+ accepts
+      # @param baseline [Baseline]
+      def excluding(baseline:)
+        kept, accepted = baseline.partition(findings)
+        ScanResult.new(findings: kept, files_count:, accepted: self.accepted + accepted)
       end
 
       # Check if the scan produced no findings
@@ -38,6 +47,7 @@ module SecureKeys
             medium: by_severity(severity: :medium).length,
             low: by_severity(severity: :low).length,
           },
+          accepted_by_baseline: accepted.length,
           findings: findings.map(&:to_h),
         }
       end

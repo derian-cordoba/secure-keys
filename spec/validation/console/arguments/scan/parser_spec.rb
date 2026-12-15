@@ -27,9 +27,12 @@ describe(SecureKeys::Validation::Console::Argument::Scan::Parser) do
       '',
       '-h, --help                       Show help for the scan subcommand',
       '--staged                     Scan staged git changes instead of a directory (default: false)',
-      '-o, --output FILE                Save the scan report as JSON to FILE',
+      '-o, --output FILE                Save the scan report to FILE (JSON, or SARIF with --format sarif)',
       '--extensions EXTENSIONS      Comma-separated file extensions to scan (e.g. .rb,.swift)',
       '--excludes EXCLUDES          Comma-separated directory names to exclude from the scan',
+      '--format FORMAT              Report format for --output: json or sarif (default: json, or sarif for a .sarif file)',
+      '--baseline FILE              Accepted findings to leave out (default: .secure-keys-baseline.json when it exists)',
+      '--update-baseline            Accept every current finding into the baseline and exit 0',
       '--verbose                    Enable verbose output (default: false)'
     ]
 

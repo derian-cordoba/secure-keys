@@ -2,6 +2,8 @@ require 'json'
 require_relative '../scan/handler'
 require_relative '../../logger'
 require_relative '../../../ruby_api/scanner'
+require_relative '../../../../infrastructure/scanning/baseline_file'
+require_relative '../../../../infrastructure/scanning/sarif_report'
 
 module SecureKeys
   module Validation
@@ -14,14 +16,38 @@ module SecureKeys
         # @return [void]
         def run
           result = execute_scan
+          return accept_all(result:) if handler.arguments[:update_baseline]
+
+          result = result.excluding(baseline: baseline_file.read)
           print_result(result:)
           save_report(result:) if handler.fetch(key: :output)
           exit(result.clean? ? 0 : 1)
         rescue Errno::ENOENT => e
           Core::Console::Logger.kill!(message: "Scan path not found: #{e.message}")
+        rescue BaselineFile::Error => e
+          Core::Console::Logger.kill!(message: e.message)
         end
 
         private
+
+        # --baseline FILE must exist; the default file is used only when present
+        def baseline_file
+          @baseline_file ||= begin
+            path = handler.arguments[:baseline]
+            file = BaselineFile.new(path: path || BaselineFile::DEFAULT_PATH)
+            raise BaselineFile::Error, "Baseline file not found: #{path}" if path && !file.exist?
+
+            file
+          end
+        end
+
+        # `--update-baseline`: accept every current finding, so only new ones fail later
+        def accept_all(result:)
+          file = BaselineFile.new(path: handler.arguments[:baseline] || BaselineFile::DEFAULT_PATH)
+          file.write(findings: result.findings)
+          Core::Console::Logger.success(message: "Accepted #{result.findings.length} finding(s) in #{file.path}. Review and commit it.")
+          exit(0)
+        end
 
         # Resolved CLI options for this subcommand
         def handler
@@ -68,6 +94,7 @@ module SecureKeys
           Core::Console::Logger.message(message: separator)
           Core::Console::Logger.message(message: "\tFiles scanned:  #{result.files_count}")
           Core::Console::Logger.message(message: "\tFindings:       #{result.findings.length}")
+          Core::Console::Logger.message(message: "\tAccepted:       #{result.accepted.length} (#{baseline_file.path})") unless result.accepted.empty?
           Core::Console::Logger.message(message: separator)
 
           if result.clean?
@@ -122,8 +149,13 @@ module SecureKeys
         # @return [void]
         def save_report(result:)
           output = handler.fetch(key: :output)
-          File.write(output, JSON.pretty_generate(result.to_h))
+          report = report_format(output:) == 'sarif' ? SarifReport.new.render(result:) : result.to_h
+          File.write(output, JSON.pretty_generate(report))
           Core::Console::Logger.success(message: "Report saved to: #{output}")
+        end
+
+        def report_format(output:)
+          handler.arguments[:format] || (File.extname(output.to_s) == '.sarif' ? 'sarif' : 'json')
         end
       end
     end

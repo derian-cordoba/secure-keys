@@ -316,6 +316,8 @@ jobs:
           bundle exec secure-keys validate scan
           bundle exec secure-keys validate lint
 ```
+
+To see findings in the pull request's **Security** tab, write SARIF with `--output secure-keys.sarif` and upload it with `github/codeql-action/upload-sarif`. A false positive is silenced with a `// secure-keys:ignore` comment on its line. Findings you accept as they are go into a baseline (`secure-keys validate scan --update-baseline`), so only new ones fail the job.
 {% endraw %}
 
 ---

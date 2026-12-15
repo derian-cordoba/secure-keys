@@ -651,7 +651,7 @@ secure-keys keys remove mapsKey</code></pre>
       <div class="sec-head">
         <span class="eyebrow">secure-keys validate lint</span>
         <h2>Catch leaks before review</h2>
-        <p class="lede">Lint flags generated secrets passed to <code>print</code>, <code>NSLog</code>, <code>os_log</code>, assertions and <code>Logger</code> calls. Edit the code below; this page runs the same rule.</p>
+        <p class="lede">Lint flags generated secrets passed to <code>print</code>, <code>NSLog</code>, <code>os_log</code>, assertions and <code>Logger</code> calls. Edit the code below; this page runs the same rule. In CI, findings can be written as SARIF for GitHub code scanning, a <code>// secure-keys:ignore</code> comment silences one line, and a baseline file accepts known findings so only new ones fail.</p>
       </div>
       <div class="lint">
         <div class="stack">

@@ -8,10 +8,17 @@
 
 ### Fixes
 
+- **`validate lint` reports no longer expose hard-coded credentials.** A "secret passed to a print or logging call" finding carried its source line unmasked, so a line like `print("sk_live_… \(SecureKeys.apiKey)")` put the plaintext value in the console report and the JSON file. That line is now masked like every other finding.
 - **`secure-keys source` fails when no secret names resolve.** It used to print "Generated 0 secret(s)", write an empty `SecureKeys` namespace and exit 0, for example in CI without `SECURE_KEYS_IDENTIFIER`. The app then failed to compile with "missing property" errors far from the cause. It now exits 1 with `No secret names found under '<identifier>'` and leaves the existing file alone.
 - **Keychain access no longer breaks when two Ruby installs share an ABI version** (for example rbenv 3.3.6 and Homebrew's `ruby@3.3`). `osx_keychain` compiles its extension with RubyInline into `~/.ruby_inline/ruby-3.3.0`, which every Ruby 3.3 shared. A bundle built by one failed to load in the other with `linked to incompatible libruby`. Each Ruby install now gets its own cache under `~/.ruby_inline/secure-keys/` unless `INLINEDIR` is set, and a load failure is reported as an error instead of a stack trace.
 
 ### Features
+
+- **`validate scan` and `validate lint` fit into CI.**
+  - `--output report.sarif` (or `--format sarif`) writes SARIF 2.1.0 for GitHub code scanning.
+  - A `secure-keys:ignore` comment skips a line.
+  - `--update-baseline` accepts the current findings into `.secure-keys-baseline.json`, which later runs read automatically (or pass `--baseline FILE`), so only new findings fail.
+  - Baseline fingerprints cover the file, the type and the masked line, never the raw value.
 
 - **Explicit `.env` loading.** `--env-file PATH` (or `SECURE_KEYS_ENV_FILE`) loads a dotenv file, and fails when it is missing. `--no-env-file` loads none. Both work with every command. Variables already set in the environment still win over the file. `secure-keys doctor` reports which file a run loaded.
 

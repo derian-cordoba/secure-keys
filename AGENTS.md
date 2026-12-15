@@ -67,7 +67,8 @@ These are what `spec/generation/binary_leak_spec.rb` and `redaction_spec.rb` pro
 - **One random AES-256-GCM key per secret, stored as two XOR shares** at opposite ends of the file. Never emit a whole key as contiguous bytes.
 - **No lookup by string name.** It would require keeping names in the binary. The key-path helpers `key(for: \.name)` and `key(_:)` are the only accessors besides `SecureKeys.name`.
 - **Redacted mode:** `SecureKeys.Secret` is deliberately not `Codable`, `Equatable` or `Hashable`. Its `description`, `debugDescription` and `customMirror` stay redacted. The print, interpolation and `OSLogInterpolation` guards must stay `deprecated` (not `unavailable`; the type checker skips unavailable overloads).
-- **The generated file is git-ignored and written atomically with 0600 permissions.** Never print secret values in logs, errors or reports. Scanner reports mask matched credentials.
+- **The generated file is git-ignored and written atomically with 0600 permissions.** Never print secret values in logs, errors or reports. Scanner reports mask matched credentials, including the whole reported line (`LineRule#redacted_line`, which `SinkRule` reuses).
+- **Baseline fingerprints never include a raw value.** `Validation::Baseline.fingerprint` hashes the file, the type and the masked line. Hashing the value would commit a crackable hash of weak secrets.
 - **Unchanged builds reuse the previous file, never its nonces for new content.** `GenerateSource` re-renders the current values with the existing file's keys, nonces and shares, and skips the write only when the result is byte-for-byte identical. That render reuses GCM nonces, so it must only ever be compared; any difference writes a fresh file with new random keys and nonces.
 
 Templates use `<#placeholder#>` markers filled by `infrastructure/generation/source_renderer.rb`. When you add a template or another non-Ruby file under `lib/`, check that the `spec.files` glob in `secure-keys.gemspec` packages it (`gem build` and inspect).
@@ -82,6 +83,7 @@ Templates use `<#placeholder#>` markers filled by `infrastructure/generation/sou
 - **The identifier can't be a secret name.** Its Keychain entry (service = account = identifier) holds the name list; `keys` refuses it and `doctor` flags it.
 - **`osx_keychain` compiles C at runtime with RubyInline.** Each Ruby install gets its own `INLINEDIR` under `~/.ruby_inline/secure-keys/`, because bundles built by one Ruby (for example Homebrew's `ruby@3.3`) fail to load in another with the same ABI (rbenv 3.3.x).
 - **Xcodeproj's `PBXFileReference#build_files` forgets the remaining build files after one is removed.** Check every target's build phases before deleting a file reference (see `BuildPhaseUninstaller`).
+- **`validate scan` / `lint` read `.secure-keys-baseline.json` automatically when it exists**, and skip lines containing `secure-keys:ignore` (in `ScanSource`, so both rules honour it).
 - **`uninstall` leaves `ENABLE_USER_SCRIPT_SANDBOXING` alone**, because `install` doesn't record whether it or the user set it to `NO`.
 
 ## Code style
