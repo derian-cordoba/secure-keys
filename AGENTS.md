@@ -1,0 +1,106 @@
+# AGENTS.md
+
+Instructions for coding agents working in this repository. For user-facing documentation see `README.md` (full reference), `docs/guide.md` (step by step) and `docs/index.html` (the GitHub Pages site).
+
+## What this project is
+
+`secure-keys` is a Ruby CLI (gem `secure-keys`, Homebrew tap `derian-cordoba/secure-keys`) that embeds secrets in Apple apps without keeping them in git.
+
+- **Build-phase mode (default since 2.0).** `secure-keys source install --target App` adds an Xcode Run Script phase. On every build, `secure-keys source` reads secret names and values from macOS Keychain (local) or environment variables (CI), encrypts each value with its own AES-256-GCM key, and writes a git-ignored `.secure-keys/Generated/SecureKeys.swift` that is compiled into the app. When nothing changed, the file is left untouched so Xcode doesn't recompile it. `source uninstall --target App [--clean]` reverses `install`.
+- **Setup helpers.** `secure-keys keys add|list|remove` manages Keychain secrets in the layout `source` reads (values only from a hidden prompt or stdin). `secure-keys doctor` checks secrets, the Xcode integration and the toolchain without building, and exits 1 on a failed check.
+- **XCFramework mode (deprecated, removed in 3.0).** Bare `secure-keys`, `--xcframework` and `env generate`. Fix bugs there, but add no new features.
+- **Validation.** `secure-keys validate scan` (credential patterns) and `validate lint` (secrets passed to print/logging calls in Swift and Objective-C), plus a Ruby API.
+- **`swift/SecureKeysMacros`.** An optional, separate SwiftPM package (`@Redacted`, `@Sensitive`, `#obfuscated`). It is not shipped in the gem.
+
+## Repository layout
+
+```text
+bin/secure-keys                 CLI entry point (sets up Bundler only in a source checkout)
+lib/secure_keys/                The implementation, in layers; dependencies point inward:
+  domain/                       secrets, environments, scanning rules (LineRule, SinkRule), findings
+  application/                  use cases: generate_source, generate_framework, scan_source, validate_secret,
+                                manage_keychain_secrets (keys), diagnose (doctor)
+  infrastructure/               Keychain/ENV, YAML, OpenSSL, Xcode project editing (install/uninstall),
+                                Swift generation, diagnostics inspectors (project, toolchain)
+    generation/templates/build_phase/*.swift   Swift templates for build-phase mode
+  interfaces/cli/               option parsers, handlers, actions, logger; secret_selection.rb picks the
+                                environment and source for both `source` and `doctor`
+  interfaces/ruby_api/          public Ruby scanner and validator
+  bootstrap/                    default wiring
+lib/core, lib/environment, lib/validation, lib/services, lib/keys.rb
+                                Compatibility shims that forward old require paths. Do not add logic here.
+lib/version.rb                  SecureKeys::VERSION, the single version source
+spec/                           RSpec; mirrors lib/
+swift/SecureKeysMacros/         optional Swift macro package with its own tests
+script/test-xcode               builds fixtures/SwiftUIApp with real xcodebuild (needs full Xcode)
+script/test-docker              RuboCop + RSpec on Linux in an offline container
+docs/                           index.html (Pages site), guide.md, design notes
+```
+
+## Commands
+
+```bash
+bundle install
+bundle exec rspec                                   # all specs (~590)
+bundle exec rspec spec/generation/source_renderer_spec.rb
+bundle exec rubocop                                 # must report no offenses
+bundle exec ./bin/secure-keys --help                # run the local CLI
+swift test --package-path swift/SecureKeysMacros    # macro expansion tests
+script/test-xcode                                   # full Xcode only; also runs in CI
+gem build secure-keys.gemspec                       # check packaging
+```
+
+CI (`.github/workflows/tests.yml`) runs RSpec, `script/test-xcode` and the macro package tests on macOS. The `tests` check is required on `main`.
+
+## Testing notes
+
+- Specs tagged `:swift` (`spec/generation/binary_leak_spec.rb`, `redaction_spec.rb`) compile generated code with `swiftc` and skip themselves when it is missing. On a machine with only the Command Line Tools they run; `script/test-xcode` does not, because it needs full Xcode with the iOS SDKs.
+- The macro package uses Swift Testing with `SwiftSyntaxMacrosGenericTestSupport`, so it also runs without XCTest. If an incremental build fails with "TestingMacros plugin not found", delete `swift/SecureKeysMacros/.build`.
+- CLI help output is asserted in `spec/**/parser_spec.rb`. Update those expectations when you change an option or its description.
+- Add or update a spec with every behavior change. For a regression, check that the spec fails without the fix.
+
+## Invariants of the generated Swift (do not break)
+
+These are what `spec/generation/binary_leak_spec.rb` and `redaction_spec.rb` protect:
+
+- **Secrets are static properties of a caseless enum, never enum cases.** Case names survive in a stripped binary's reflection metadata.
+- **One random AES-256-GCM key per secret, stored as two XOR shares** at opposite ends of the file. Never emit a whole key as contiguous bytes.
+- **No lookup by string name.** It would require keeping names in the binary. The key-path helpers `key(for: \.name)` and `key(_:)` are the only accessors besides `SecureKeys.name`.
+- **Redacted mode:** `SecureKeys.Secret` is deliberately not `Codable`, `Equatable` or `Hashable`. Its `description`, `debugDescription` and `customMirror` stay redacted. The print, interpolation and `OSLogInterpolation` guards must stay `deprecated` (not `unavailable`; the type checker skips unavailable overloads).
+- **The generated file is git-ignored and written atomically with 0600 permissions.** Never print secret values in logs, errors or reports. Scanner reports mask matched credentials.
+- **Unchanged builds reuse the previous file, never its nonces for new content.** `GenerateSource` re-renders the current values with the existing file's keys, nonces and shares, and skips the write only when the result is byte-for-byte identical. That render reuses GCM nonces, so it must only ever be compared; any difference writes a fresh file with new random keys and nonces.
+
+Templates use `<#placeholder#>` markers filled by `infrastructure/generation/source_renderer.rb`. When you add a template or another non-Ruby file under `lib/`, check that the `spec.files` glob in `secure-keys.gemspec` packages it (`gem build` and inspect).
+
+## Behaviors that surprise people
+
+- **`SECURE_KEYS_IDENTIFIER` with one name** (no delimiter) is read as the name of an environment variable that holds the list, not as the list itself. With two or more names it is the list.
+- **CI value lookup order** for a secret name: the exact name, then the name with `-` replaced by `_` and uppercased, then the same with a `SECURE_KEYS_` prefix. `apiKey` → `apiKey`, `APIKEY`, `SECURE_KEYS_APIKEY`.
+- **`bin/secure-keys` sets up Bundler only when a `Gemfile` sits next to it** (a source checkout). An installed gem must not load the Gemfile of the folder it runs from (2.0.1 fix).
+- **Generation refuses** keys listed under `server_only` in `.secure-keys.yml`, and values matching a critical live-credential pattern, unless `--allow-production` is passed.
+- **The identifier can't be a secret name.** Its Keychain entry (service = account = identifier) holds the name list; `keys` refuses it and `doctor` flags it.
+- **`osx_keychain` compiles C at runtime with RubyInline.** Each Ruby install gets its own `INLINEDIR` under `~/.ruby_inline/secure-keys/`, because bundles built by one Ruby (for example Homebrew's `ruby@3.3`) fail to load in another with the same ABI (rbenv 3.3.x).
+- **Xcodeproj's `PBXFileReference#build_files` forgets the remaining build files after one is removed.** Check every target's build phases before deleting a file reference (see `BuildPhaseUninstaller`).
+- **`uninstall` leaves `ENABLE_USER_SCRIPT_SANDBOXING` alone**, because `install` doesn't record whether it or the user set it to `NO`.
+
+## Code style
+
+- Ruby 3.3+. Follow `.rubocop.yml` (line length is not enforced; use keyword-argument shorthand like `name:`).
+- Keep domain and application code free of I/O. Keychain, ENV, filesystem, Xcode and the terminal belong in `infrastructure/` or `interfaces/`.
+- Commit messages use conventional prefixes: `feat:`, `fix:`, `docs:`, `chore(release):`, `fix(ci):`.
+
+## Documentation
+
+- `README.md` is the reference: update it with every CLI or behavior change.
+- `docs/index.html` is a standalone page served as-is by GitHub Pages. It has no Jekyll front matter, so `${{ }}` and Liquid-like text stay literal. Keep it dependency-free apart from Google Fonts. Its lint playground mirrors the `SinkRule` patterns, so update it when that rule changes.
+- `docs/guide.md` is the Markdown guide (published as `guide.html`).
+- `CHANGELOG.md` gets a section for every release.
+
+## Releases
+
+1. Bump `lib/version.rb`, the `secure-keys (x.y.z)` line in `Gemfile.lock`, and the README version badge, and add a `CHANGELOG.md` section.
+2. Push a `release/vX.Y.Z` branch and open a PR to `main`. `bump-version.yml` bumps the version itself if you did not.
+3. `main` requires a passing `tests` check, one code-owner approval and squash merges.
+4. Merging runs `publish-gem.yml`: RubyGems, GitHub Packages, the `vX.Y.Z` tag, the GitHub Release, and the Homebrew formula bump in the tap repository (`GH_PAT` must be a classic token with `write:packages` and push access to the tap).
+
+Publishing to RubyGems cannot be undone, and a version number can never be reused.

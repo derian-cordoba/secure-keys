@@ -189,6 +189,50 @@ describe('secure-keys source') do
     end
   end
 
+  # MARK: uninstall
+
+  context('uninstall') do
+    let(:project_path) { File.join(dir, 'App.xcodeproj') }
+
+    before(:each) do
+      project = Xcodeproj::Project.new(project_path)
+      project.new_target(:application, 'App', :ios, '16.0')
+      project.save
+      Xcodeproj::Project.open(project_path).save
+    end
+
+    it('should restore the project exactly and delete the generated file with --clean') do
+      before = File.read(File.join(project_path, 'project.pbxproj'))
+      run('install', '--target', 'App', '--strict', '--environments', 'Debug=development')
+      run('--redacted')
+      expect(File.exist?(output)).to(be(true))
+
+      log, code = run('uninstall', '--target', 'App', '--clean')
+
+      expect(code).to(eq(0), log)
+      expect(log).to(include("Removed the secure-keys build phase from target 'App'", 'Deleted .secure-keys/Generated/SecureKeys.swift'))
+      expect(File.read(File.join(project_path, 'project.pbxproj'))).to(eq(before))
+      expect(File.exist?(File.join(dir, '.secure-keys'))).to(be(false))
+    end
+
+    it('should keep the generated file without --clean, and report nothing to remove the second time') do
+      run('install', '--target', 'App')
+      run
+
+      run('uninstall', '--target', 'App')
+      log, code = run('uninstall', '--target', 'App')
+
+      expect(code).to(eq(0), log)
+      expect(log).to(include("Nothing to remove: target 'App' has no secure-keys build phase"))
+      expect(File.exist?(output)).to(be(true))
+    end
+
+    it('should exit 1 without --target or for an unknown target') do
+      expect(run('uninstall')).to(match([include('Missing --target'), 1]))
+      expect(run('uninstall', '--target', 'Nope')).to(match([include("Target 'Nope' was not found"), 1]))
+    end
+  end
+
   # MARK: legacy deprecation
 
   it('should print a deprecation warning when generating an XCFramework') do

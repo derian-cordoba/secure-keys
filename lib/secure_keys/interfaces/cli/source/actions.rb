@@ -9,6 +9,7 @@ require_relative '../../../infrastructure/configuration/min_length'
 require_relative '../../../infrastructure/encryption/aes_gcm'
 require_relative '../../../infrastructure/environments/yaml_repository'
 require_relative '../../../infrastructure/generation/build_phase_installer'
+require_relative '../../../infrastructure/generation/build_phase_uninstaller'
 require_relative '../../../infrastructure/generation/source_file'
 require_relative '../../../infrastructure/generation/source_renderer'
 require_relative '../../../infrastructure/secrets/environment_secret_source'
@@ -77,6 +78,65 @@ module SecureKeys
             server_only: selection.server_only,
             allow_production: option(:allow_production).to_s.to_bool
           )
+        end
+      end
+
+      # `secure-keys source uninstall`: remove what `install` added to an Xcode target.
+      class Uninstall
+        def run
+          target_name = option(:target).to_s
+          if target_name.empty?
+            Core::Console::Logger.error(message: 'Missing --target: the Xcode target to remove the build phase from')
+            exit(1)
+          end
+
+          project_path = option(:xcodeproj, default: Dir.glob('*.xcodeproj').first)
+          unless project_path && File.directory?(project_path)
+            Core::Console::Logger.error(message: 'No .xcodeproj found; pass --xcodeproj PATH')
+            exit(1)
+          end
+
+          result = Swift::BuildPhaseUninstaller.new(
+            project_path:,
+            target_name:,
+            output: option(:output, default: Swift::SourceFile::DEFAULT_PATH),
+            clean: option(:clean).to_s.to_bool
+          ).uninstall
+
+          report(result:, target_name:, project_path:)
+          exit(0)
+        rescue ArgumentError => e
+          Core::Console::Logger.error(message: e.message)
+          exit(1)
+        end
+
+        private
+
+        # CLI value, else SECURE_KEYS_<NAME>
+        def option(key, default: nil)
+          value = Console::Argument::Handler.arguments[key]
+          value = ENV.fetch("SECURE_KEYS_#{key.to_s.upcase}", nil) if value.nil? || value == ''
+          value.nil? || value == '' ? default : value
+        end
+
+        def report(result:, target_name:, project_path:)
+          logger = Core::Console::Logger
+          unless result.changed?
+            logger.message(message: "Nothing to remove: target '#{target_name}' has no secure-keys build phase (#{project_path})")
+            return
+          end
+
+          logger.success(message: "Removed the secure-keys build phase from target '#{target_name}' (#{project_path})") if result.phase
+          logger.message(message: "Removed #{result.output} from Compile Sources") if result.source_removed
+          logger.message(message: "Removed build settings: #{result.settings.join(', ')}") unless result.settings.empty?
+          logger.message(message: "Deleted #{result.output}") if result.cleaned
+          unless result.sandboxing_disabled.empty?
+            logger.warning(
+              message: "ENABLE_USER_SCRIPT_SANDBOXING is still NO (#{result.sandboxing_disabled.join(', ')}). " \
+                       'If secure-keys set it, set it back to YES in Build Settings'
+            )
+          end
+          logger.message(message: 'Your Keychain entries and .secure-keys.yml are unchanged. Remove the code that reads SecureKeys before building.')
         end
       end
 
