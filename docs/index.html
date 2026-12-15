@@ -502,10 +502,10 @@ table th, table td { border-bottom-color: var(--glass-border); }
 
       <div class="split">
         <div class="stack">
-          <h3>Watch a key split, build after build</h3>
-          <p class="lede" style="font-size:.95rem">The first 8 of 32 bytes. Every build draws new random values, so two builds never share a key or a share.</p>
+          <h3>Watch a key split, change after change</h3>
+          <p class="lede" style="font-size:.95rem">The first 8 of 32 bytes. Whenever a secret or an option changes, the file is regenerated with new random values, so no two versions share a key or a share. A build with nothing changed keeps the file as it is, so Xcode has nothing to recompile.</p>
           <div class="bytes" id="bytes" aria-live="polite"></div>
-          <div class="row"><button class="btn ghost" id="rebuild" type="button">Run another build</button><span class="pill" id="build-no">Build #1</span></div>
+          <div class="row"><button class="btn ghost" id="rebuild" type="button">Rotate a secret</button><span class="pill" id="build-no">Version #1</span></div>
         </div>
         <div class="panel stack">
           <h3>Checked on every change</h3>
@@ -705,6 +705,7 @@ secure-keys keys remove mapsKey</code></pre>
           <div class="cmd"><code>secure-keys source install --target MyApp</code><button class="copy" type="button">Copy</button></div>
           <p style="color:var(--muted)">The installer also unlinks the old <code>SecureKeys.xcframework</code>. Then delete <code>.secure-keys/*.xcframework</code>. Looking secrets up by string (<code>"apiKey".secretKey</code>) has no replacement, because it would keep every name in the binary.</p>
           <p style="color:var(--muted)">Not ready yet? <code>brew install derian-cordoba/secure-keys/secure-keys@1</code> or <code>gem 'secure-keys', '~> 1.2'</code>.</p>
+          <p style="color:var(--muted)">Something not working? <code>secure-keys doctor</code> checks every secret, the build phase and the toolchain without building. To take secure-keys out of a target again, run <code>secure-keys source uninstall --target MyApp --clean</code>: it removes exactly what the installer added.</p>
         </div>
       </div>
     </div>
@@ -872,7 +873,7 @@ secure-keys keys remove mapsKey</code></pre>
       row('', 'Share B', '_sk0b = K ⊕ A, bottom', b) +
       `<div class="xor">at runtime: A ⊕ B</div>` +
       row('r', 'Recovered K', back.every((x, i) => x === key[i]) ? 'matches K ✓' : 'mismatch', back);
-    $('#build-no').textContent = `Build #${build}`;
+    $('#build-no').textContent = `Version #${build}`;
   }
   $('#rebuild').addEventListener('click', () => { build += 1; renderSplit(); });
   renderSplit();

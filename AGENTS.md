@@ -6,7 +6,8 @@ Instructions for coding agents working in this repository. For user-facing docum
 
 `secure-keys` is a Ruby CLI (gem `secure-keys`, Homebrew tap `derian-cordoba/secure-keys`) that embeds secrets in Apple apps without keeping them in git.
 
-- **Build-phase mode (default since 2.0).** `secure-keys source install --target App` adds an Xcode Run Script phase. On every build, `secure-keys source` reads secret names and values from macOS Keychain (local) or environment variables (CI), encrypts each value with its own AES-256-GCM key, and writes a git-ignored `.secure-keys/Generated/SecureKeys.swift` that is compiled into the app.
+- **Build-phase mode (default since 2.0).** `secure-keys source install --target App` adds an Xcode Run Script phase. On every build, `secure-keys source` reads secret names and values from macOS Keychain (local) or environment variables (CI), encrypts each value with its own AES-256-GCM key, and writes a git-ignored `.secure-keys/Generated/SecureKeys.swift` that is compiled into the app. When nothing changed, the file is left untouched so Xcode doesn't recompile it. `source uninstall --target App [--clean]` reverses `install`.
+- **Setup helpers.** `secure-keys keys add|list|remove` manages Keychain secrets in the layout `source` reads (values only from a hidden prompt or stdin). `secure-keys doctor` checks secrets, the Xcode integration and the toolchain without building, and exits 1 on a failed check.
 - **XCFramework mode (deprecated, removed in 3.0).** Bare `secure-keys`, `--xcframework` and `env generate`. Fix bugs there, but add no new features.
 - **Validation.** `secure-keys validate scan` (credential patterns) and `validate lint` (secrets passed to print/logging calls in Swift and Objective-C), plus a Ruby API.
 - **`swift/SecureKeysMacros`.** An optional, separate SwiftPM package (`@Redacted`, `@Sensitive`, `#obfuscated`). It is not shipped in the gem.
@@ -17,10 +18,13 @@ Instructions for coding agents working in this repository. For user-facing docum
 bin/secure-keys                 CLI entry point (sets up Bundler only in a source checkout)
 lib/secure_keys/                The implementation, in layers; dependencies point inward:
   domain/                       secrets, environments, scanning rules (LineRule, SinkRule), findings
-  application/                  use cases: generate_source, generate_framework, scan_source, validate_secret
-  infrastructure/               Keychain/ENV, YAML, OpenSSL, Xcode project editing, Swift generation
+  application/                  use cases: generate_source, generate_framework, scan_source, validate_secret,
+                                manage_keychain_secrets (keys), diagnose (doctor)
+  infrastructure/               Keychain/ENV, YAML, OpenSSL, Xcode project editing (install/uninstall),
+                                Swift generation, diagnostics inspectors (project, toolchain)
     generation/templates/build_phase/*.swift   Swift templates for build-phase mode
-  interfaces/cli/               option parsers, handlers, actions, logger
+  interfaces/cli/               option parsers, handlers, actions, logger; secret_selection.rb picks the
+                                environment and source for both `source` and `doctor`
   interfaces/ruby_api/          public Ruby scanner and validator
   bootstrap/                    default wiring
 lib/core, lib/environment, lib/validation, lib/services, lib/keys.rb
@@ -64,6 +68,7 @@ These are what `spec/generation/binary_leak_spec.rb` and `redaction_spec.rb` pro
 - **No lookup by string name.** It would require keeping names in the binary. The key-path helpers `key(for: \.name)` and `key(_:)` are the only accessors besides `SecureKeys.name`.
 - **Redacted mode:** `SecureKeys.Secret` is deliberately not `Codable`, `Equatable` or `Hashable`. Its `description`, `debugDescription` and `customMirror` stay redacted. The print, interpolation and `OSLogInterpolation` guards must stay `deprecated` (not `unavailable`; the type checker skips unavailable overloads).
 - **The generated file is git-ignored and written atomically with 0600 permissions.** Never print secret values in logs, errors or reports. Scanner reports mask matched credentials.
+- **Unchanged builds reuse the previous file, never its nonces for new content.** `GenerateSource` re-renders the current values with the existing file's keys, nonces and shares, and skips the write only when the result is byte-for-byte identical. That render reuses GCM nonces, so it must only ever be compared; any difference writes a fresh file with new random keys and nonces.
 
 Templates use `<#placeholder#>` markers filled by `infrastructure/generation/source_renderer.rb`. When you add a template or another non-Ruby file under `lib/`, check that the `spec.files` glob in `secure-keys.gemspec` packages it (`gem build` and inspect).
 
@@ -73,6 +78,10 @@ Templates use `<#placeholder#>` markers filled by `infrastructure/generation/sou
 - **CI value lookup order** for a secret name: the exact name, then the name with `-` replaced by `_` and uppercased, then the same with a `SECURE_KEYS_` prefix. `apiKey` → `apiKey`, `APIKEY`, `SECURE_KEYS_APIKEY`.
 - **`bin/secure-keys` sets up Bundler only when a `Gemfile` sits next to it** (a source checkout). An installed gem must not load the Gemfile of the folder it runs from (2.0.1 fix).
 - **Generation refuses** keys listed under `server_only` in `.secure-keys.yml`, and values matching a critical live-credential pattern, unless `--allow-production` is passed.
+- **The identifier can't be a secret name.** Its Keychain entry (service = account = identifier) holds the name list; `keys` refuses it and `doctor` flags it.
+- **`osx_keychain` compiles C at runtime with RubyInline.** Each Ruby install gets its own `INLINEDIR` under `~/.ruby_inline/secure-keys/`, because bundles built by one Ruby (for example Homebrew's `ruby@3.3`) fail to load in another with the same ABI (rbenv 3.3.x).
+- **Xcodeproj's `PBXFileReference#build_files` forgets the remaining build files after one is removed.** Check every target's build phases before deleting a file reference (see `BuildPhaseUninstaller`).
+- **`uninstall` leaves `ENABLE_USER_SCRIPT_SANDBOXING` alone**, because `install` doesn't record whether it or the user set it to `NO`.
 
 ## Code style
 
