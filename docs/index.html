@@ -662,7 +662,7 @@ secure-keys keys remove mapsKey</code></pre>
           <div class="row" style="justify-content:space-between"><span class="label" style="font-weight:600">Report</span><span class="pill" id="lint-count"></span></div>
           <ul class="findings" id="lint-out" aria-live="polite"></ul>
           <div class="cmd"><code>secure-keys validate lint --staged</code><button class="copy" type="button">Copy</button></div>
-          <p style="color:var(--muted);font-size:.9rem">Run it in a pre-commit hook or in CI; it exits with 1 when it finds something. Lint reads one line at a time, so redacted mode covers calls split across lines.</p>
+          <p style="color:var(--muted);font-size:.9rem">Run it in CI, or on every commit with <code>secure-keys hooks install</code>; it exits with 1 when it finds something. Lint reads one line at a time, so redacted mode covers calls split across lines.</p>
         </div>
       </div>
     </div>

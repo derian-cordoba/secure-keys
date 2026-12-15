@@ -563,9 +563,22 @@ Each entry records the file, line and type, and a fingerprint of the file, the t
 
 ### Run both before every commit
 
+```bash
+secure-keys hooks install                                     # writes the pre-commit hook
+secure-keys hooks install --command "bundle exec secure-keys" # with Bundler
+secure-keys hooks uninstall
+```
+
+The hook runs `validate scan --staged` and `validate lint --staged`, so a commit that adds a credential, or prints a secret, is stopped before it exists. Skip it once with `git commit --no-verify`.
+
+- **Where it goes:** the folder `git rev-parse --git-path hooks` reports, so `core.hooksPath` and worktrees work.
+- **Choosing the command:** set `SECURE_KEYS_COMMAND` to run another secure-keys without reinstalling.
+- **An existing hook:** `install` refuses to overwrite a `pre-commit` hook it didn't write. `--force` replaces it after saving a backup (`pre-commit.secure-keys-backup`).
+- **Removing it:** `uninstall` removes the hook only if secure-keys wrote it.
+
+If you already have a hook, add this line to it instead:
+
 ```sh
-#!/bin/sh
-# .git/hooks/pre-commit  (chmod +x)
 secure-keys validate scan --staged && secure-keys validate lint --staged
 ```
 
@@ -762,6 +775,7 @@ secure-keys keys add|list|remove        Manage secrets in the Keychain
 secure-keys doctor                      Check secrets, the Xcode integration and the toolchain without building
 secure-keys validate scan [path]        Scan a folder or staged changes for exposed credentials
 secure-keys validate lint [path]        Find secrets passed to print/logging calls in Swift and Objective-C
+secure-keys hooks install|uninstall     Add or remove a pre-commit hook that runs scan and lint
 secure-keys env init|list|diff          Manage .secure-keys.yml environments
 secure-keys --version
 secure-keys                             Deprecated: build the XCFramework
@@ -873,6 +887,28 @@ Usage: secure-keys validate lint [path] [--options]
         --baseline FILE              Accepted findings to leave out (default: .secure-keys-baseline.json when it exists)
         --update-baseline            Accept every current finding into the baseline and exit 0
         --verbose                    Enable verbose output (default: false)
+```
+
+</details>
+
+<details>
+<summary><code>secure-keys hooks --help</code></summary>
+
+```text
+Usage: secure-keys hooks <install|uninstall> [--options]
+
+    -h, --help                       Show help for the hooks command
+        --command COMMAND            Command the hook runs (default: secure-keys; e.g. "bundle exec secure-keys")
+        --force                      Replace a pre-commit hook secure-keys did not write (it is backed up first)
+
+Subcommands:
+	install           Add a pre-commit hook that runs validate scan and validate lint on staged changes
+	uninstall         Remove that hook (only if secure-keys wrote it)
+
+Examples:
+	secure-keys hooks install
+	secure-keys hooks install --command "bundle exec secure-keys"
+	secure-keys hooks uninstall
 ```
 
 </details>
