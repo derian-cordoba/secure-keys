@@ -395,13 +395,13 @@ HIGH (2):
 	└ logger.info("token \(SecureKeys.githubToken)")
 ```
 
-To run it on every commit:
+To run both on every commit, install the pre-commit hook:
 
-```sh
-#!/bin/sh
-# .git/hooks/pre-commit
-secure-keys validate scan --staged && secure-keys validate lint --staged
+```bash
+secure-keys hooks install    # add --command "bundle exec secure-keys" with Bundler
 ```
+
+It refuses to replace a hook it didn't write (`--force` replaces it after a backup). `secure-keys hooks uninstall` removes it, and `git commit --no-verify` skips it once.
 
 ### Macros for your own types
 

@@ -21,7 +21,8 @@ lib/secure_keys/                The implementation, in layers; dependencies poin
   application/                  use cases: generate_source, generate_framework, scan_source, validate_secret,
                                 manage_keychain_secrets (keys), diagnose (doctor)
   infrastructure/               Keychain/ENV, YAML, OpenSSL, Xcode project editing (install/uninstall),
-                                Swift generation, diagnostics inspectors (project, toolchain)
+                                Swift generation, diagnostics inspectors (project, toolchain),
+                                git/hook_installer.rb (`hooks install|uninstall`)
     generation/templates/build_phase/*.swift   Swift templates for build-phase mode
   interfaces/cli/               option parsers, handlers, actions, logger; secret_selection.rb picks the
                                 environment and source for both `source` and `doctor`

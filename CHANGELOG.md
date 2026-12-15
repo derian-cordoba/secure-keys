@@ -14,6 +14,12 @@
 
 ### Features
 
+- **`secure-keys hooks install | uninstall`** writes the pre-commit hook that runs `validate scan --staged` and `validate lint --staged`, replacing the script the README used to tell you to copy.
+  - It respects `core.hooksPath` and worktrees.
+  - `--command "bundle exec secure-keys"` or `SECURE_KEYS_COMMAND` chooses the command.
+  - It refuses to overwrite a hook it didn't write unless `--force` is passed, and then backs it up first.
+  - `uninstall` removes only its own hook.
+
 - **`validate scan` and `validate lint` fit into CI.**
   - `--output report.sarif` (or `--format sarif`) writes SARIF 2.1.0 for GitHub code scanning.
   - A `secure-keys:ignore` comment skips a line.

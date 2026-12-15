@@ -39,6 +39,10 @@ module SecureKeys
               require_relative '../doctor/parser'
               Doctor::Console::Argument::Parser.new.execute
             },
+            'hooks' => lambda {
+              require_relative '../hooks/parser'
+              Hooks::Console::Argument::Parser.new.execute
+            },
             'keys' => lambda {
               require_relative '../keys/parser'
               Keys::Console::Argument::Parser.new.execute
