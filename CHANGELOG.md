@@ -2,11 +2,18 @@
 
 ## Unreleased
 
+### Deprecations
+
+- **Implicit `.env` loading.** A `.env` in the current folder is still loaded when neither `--env-file` nor `--no-env-file` is given, but it now prints a deprecation warning, and it will be removed in 3.0. The build phase runs from `$SRCROOT`, so a stray `.env` there could supply secret values without anyone noticing. Pass `--env-file .env` to keep the 2.0 behavior.
+
 ### Fixes
 
+- **`secure-keys source` fails when no secret names resolve.** It used to print "Generated 0 secret(s)", write an empty `SecureKeys` namespace and exit 0, for example in CI without `SECURE_KEYS_IDENTIFIER`. The app then failed to compile with "missing property" errors far from the cause. It now exits 1 with `No secret names found under '<identifier>'` and leaves the existing file alone.
 - **Keychain access no longer breaks when two Ruby installs share an ABI version** (for example rbenv 3.3.6 and Homebrew's `ruby@3.3`). `osx_keychain` compiles its extension with RubyInline into `~/.ruby_inline/ruby-3.3.0`, which every Ruby 3.3 shared. A bundle built by one failed to load in the other with `linked to incompatible libruby`. Each Ruby install now gets its own cache under `~/.ruby_inline/secure-keys/` unless `INLINEDIR` is set, and a load failure is reported as an error instead of a stack trace.
 
 ### Features
+
+- **Explicit `.env` loading.** `--env-file PATH` (or `SECURE_KEYS_ENV_FILE`) loads a dotenv file, and fails when it is missing. `--no-env-file` loads none. Both work with every command. Variables already set in the environment still win over the file. `secure-keys doctor` reports which file a run loaded.
 
 - **`secure-keys source uninstall --target App`** reverses `install`. It removes the build phase, the generated file from Compile Sources (keeping the file reference while another target compiles it), `SECURE_KEYS_ENV` and the `--strict` flags, leaving your other Swift flags in place. A project that was installed and then uninstalled is byte-for-byte what it was before. `--clean` also deletes the generated file, and `.secure-keys/` once only its own `.gitignore` is left. `ENABLE_USER_SCRIPT_SANDBOXING` is reported rather than changed, and the Keychain and `.secure-keys.yml` are never touched.
 

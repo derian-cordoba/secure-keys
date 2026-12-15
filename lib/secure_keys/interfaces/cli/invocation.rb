@@ -1,5 +1,6 @@
 require_relative '../../infrastructure/process/runner'
 require_relative '../../domain/secrets/secret_name'
+require_relative 'env_file'
 
 module SecureKeys
   module CLI
@@ -29,7 +30,7 @@ module SecureKeys
         Thread.current[:secure_keys_invocation] = self
         yield
         0
-      rescue Infrastructure::ProcessFailure, Domain::SecretUnavailable, Domain::SecretRejected, Domain::InvalidSecretName => e
+      rescue Infrastructure::ProcessFailure, Domain::SecretUnavailable, Domain::SecretRejected, Domain::InvalidSecretName, EnvFile::Error => e
         warn e.message
         1
       rescue SystemExit => e

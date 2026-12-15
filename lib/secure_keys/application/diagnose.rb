@@ -87,6 +87,25 @@ module SecureKeys
         [Check.new(group: 'Project', status:, label: reason, hint:)]
       end
 
+      # @param loaded [#path, #mode] the env file this run loaded (CLI::EnvFile::Loaded), or nil
+      # @return [Array<Check>] empty when no file was loaded
+      def env_file(loaded:)
+        case loaded&.mode
+        when :explicit
+          [Check.new(group: 'Configuration', status: :pass, label: "Loaded #{loaded.path} (--env-file or SECURE_KEYS_ENV_FILE)")]
+        when :implicit
+          [Check.new(
+            group: 'Configuration',
+            status: :warn,
+            label: "Loaded #{loaded.path} implicitly (deprecated, removed in 3.0)",
+            detail: 'values in it are used unless the environment already sets them',
+            hint: "Pass --env-file #{loaded.path} (or set SECURE_KEYS_ENV_FILE) to keep it, or --no-env-file to skip it"
+          )]
+        else
+          []
+        end
+      end
+
       # @param resolution [#program, #phase_path, #shell_path]
       # @param swift_version [String, nil]
       def toolchain(resolution:, swift_version:)

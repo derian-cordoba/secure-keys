@@ -3,6 +3,7 @@ require_relative 'handler'
 require_relative '../logger'
 require_relative '../runtime_configuration'
 require_relative '../secret_selection'
+require_relative '../env_file'
 require_relative '../../../application/diagnose'
 require_relative '../../../application/validate_secret'
 require_relative '../../../infrastructure/configuration/min_length'
@@ -29,7 +30,8 @@ module SecureKeys
       end
 
       def run
-        report = Domain::Diagnostics::Report.new(checks: secret_checks + project_checks + toolchain_checks)
+        checks = diagnose.env_file(loaded: CLI::EnvFile.loaded) + secret_checks + project_checks + toolchain_checks
+        report = Domain::Diagnostics::Report.new(checks:)
         print_report(report)
         exit(report.ok? ? 0 : 1)
       rescue Environment::Error => e

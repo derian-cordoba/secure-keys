@@ -1,6 +1,8 @@
 require 'open3'
 require 'tmpdir'
 require 'xcodeproj'
+require 'openssl'
+require 'secure_keys/infrastructure/generation/source_file'
 
 describe('secure-keys source') do
   let(:bin) { File.expand_path('../../bin/secure-keys', __dir__) }
@@ -52,6 +54,14 @@ describe('secure-keys source') do
 
     expect(code).to(eq(0))
     expect(File.read(File.join(dir, 'Gen/Keys.swift'))).to(include('public enum AppSecrets {'))
+  end
+
+  it('should exit 1 and write nothing when no secret names resolve') do
+    log, code = run('--no-env-file', env: ci_env.except('SECURE_KEYS_IDENTIFIER'))
+
+    expect(code).to(eq(1))
+    expect(log).to(include('No secret names found'))
+    expect(File.exist?(output)).to(be(false))
   end
 
   it('should exit 1 and write nothing when a secret is missing') do
@@ -186,6 +196,66 @@ describe('secure-keys source') do
 
       expect(code).to(eq(1))
       expect(log).to(include('expected Configuration=environment'))
+    end
+  end
+
+  # MARK: env files
+
+  context('with a dotenv file') do
+    let(:env) { ci_env.except('apiKey', 'github-token').merge('SECURE_KEYS_ENV_FILE' => nil) }
+
+    before(:each) do
+      File.write(File.join(dir, '.env'), "apiKey=from-dotenv\nGITHUB_TOKEN=gh\n")
+      File.write(File.join(dir, 'ci.env'), "apiKey=from-ci-file\nGITHUB_TOKEN=gh\n")
+    end
+
+    def value(name)
+      previous = SecureKeys::Swift::SourceFile.new.read(path: output)
+      entry = previous.entries.find { |item| item[:name] == name }
+      first = previous.content[/static var `#{name}`.*?_secureKeysOpen\(\s*(\[[^\]]*\]),\s*\[[^\]]*\],\s*(\[[^\]]*\])/m, 1]
+      tag = previous.content[/static var `#{name}`.*?_secureKeysOpen\(\s*\[[^\]]*\],\s*\[[^\]]*\],\s*(\[[^\]]*\])/m, 1]
+      bytes = ->(literal) { literal.scan(/0x(\h{2})/).flatten.map { |hex| hex.to_i(16) }.pack('C*') }
+      cipher = OpenSSL::Cipher.new('aes-256-gcm').decrypt
+      cipher.key = entry[:key].pack('C*')
+      cipher.iv = entry[:iv].pack('C*')
+      cipher.auth_tag = bytes.call(tag)
+      cipher.update(bytes.call(first)) + cipher.final
+    end
+
+    it('should still load ./.env implicitly, with a deprecation warning') do
+      log, code = run(env:)
+
+      expect(code).to(eq(0), log)
+      expect(log).to(include('[DEPRECATED] Loaded .env'))
+      expect(value('apiKey')).to(eq('from-dotenv'))
+    end
+
+    it('should load only the file passed with --env-file, silently') do
+      log, code = run('--env-file', 'ci.env', env:)
+
+      expect(code).to(eq(0), log)
+      expect(log).not_to(include('DEPRECATED'))
+      expect(value('apiKey')).to(eq('from-ci-file'))
+    end
+
+    it('should keep variables that are already set over the file') do
+      run('--env-file', 'ci.env', env: env.merge('apiKey' => 'from-environment'))
+
+      expect(value('apiKey')).to(eq('from-environment'))
+    end
+
+    it('should load nothing with --no-env-file') do
+      log, = run('--no-env-file', env:)
+
+      expect(log).not_to(include('DEPRECATED'))
+      expect(log).to(include('Missing secret: apiKey'))
+    end
+
+    it('should exit 1 when the explicit file is missing') do
+      log, code = run('--env-file', 'nope.env', env:)
+
+      expect(code).to(eq(1))
+      expect(log).to(include("Couldn't read the env file nope.env"))
     end
   end
 

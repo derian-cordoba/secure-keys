@@ -4,11 +4,6 @@
 # Homebrew) must not, because Bundler would load the Gemfile of the current directory,
 # such as an iOS project's fastlane/CocoaPods Gemfile, and fail to find secure-keys there.
 require 'bundler/setup' if File.exist?(File.expand_path('../Gemfile', __dir__)) && !defined?(Bundler)
-begin
-  require 'dotenv/load'
-rescue SystemCallError
-  # .env can be unreadable inside Xcode's sandboxed script phases; secrets come from the Keychain or ENV there
-end
 require_relative '../lib/secure_keys'
 
 # Generate the keys

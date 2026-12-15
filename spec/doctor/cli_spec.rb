@@ -40,6 +40,8 @@ describe('secure-keys doctor') do
       '--ci                         Check environment variables instead of the Keychain (default: auto-detected)',
       '-i, --identifier IDENTIFIER      Key list identifier (default: "secure-keys")',
       '-d, --delimiter DELIMITER        Key list delimiter (default: ",")',
+      '--env-file PATH              Load variables from a dotenv file (default: $SECURE_KEYS_ENV_FILE)',
+      '--no-env-file                Load no dotenv file, not even ./.env',
       '',
       'Examples:',
       'secure-keys doctor',

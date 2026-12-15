@@ -53,6 +53,9 @@ module SecureKeys
             on('-d', '--delimiter DELIMITER', String, 'Key list delimiter (default: ",")') do |value|
               Core::Console::Argument::Handler.set(key: :delimiter, value:)
             end
+            # Handled by CLI::EnvFile before this parser runs; listed here for --help
+            on('--env-file PATH', String, 'Load variables from a dotenv file (default: $SECURE_KEYS_ENV_FILE)')
+            on('--no-env-file', 'Load no dotenv file, not even ./.env')
 
             separator('')
             separator('Examples:')

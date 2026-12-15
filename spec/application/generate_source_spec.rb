@@ -68,6 +68,14 @@ describe(SecureKeys::Application::GenerateSource) do
     expect(writer).not_to(have_received(:write))
   end
 
+  it('should raise without writing when no secret names resolve') do
+    secrets.delete('keys')
+
+    expect { use_case.call(request:, output: 'x') }
+      .to(raise_error(SecureKeys::Domain::SecretUnavailable, /No secret names found under 'keys'/))
+    expect(writer).not_to(have_received(:write))
+  end
+
   it('should refuse server-only secrets') do
     expect { use_case.call(request: request(server_only: ['github-token']), output: 'x') }.to(
       raise_error(SecureKeys::Domain::SecretRejected, /github-token/)
