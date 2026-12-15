@@ -8,6 +8,8 @@
 
 ### Features
 
+- **Unchanged builds leave `SecureKeys.swift` untouched.** `secure-keys source` used to write new random keys on every build, so Xcode recompiled the file and relinked the app even when no secret changed. It now renders the current values with the existing file's keys, nonces and key shares, and skips the write when the result is identical. It reports `… is up to date (N secret(s) unchanged)`. Any change to a value, a name, their order, an option or the secure-keys version still writes a fresh file with new random keys and nonces.
+
 - **`secure-keys keys add | list | remove`** manages Keychain secrets in the layout that `secure-keys source` reads, replacing hand-written `security add-generic-password` commands.
   - Values come from a hidden prompt, or from stdin when piped. They are never taken as an argument, so they stay out of shell history and `ps` output.
   - `add` keeps the name list up to date. It refuses an existing secret unless `--update` is passed, and refuses names that aren't valid Swift identifiers, that collide with a listed name, or that equal the identifier (whose entry holds the name list).

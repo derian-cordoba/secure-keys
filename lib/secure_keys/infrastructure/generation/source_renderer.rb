@@ -43,12 +43,13 @@ module SecureKeys
         @random = random
       end
 
-      # @param secrets [Array<Hash>] entries with :name (Swift name), :value, :iv, :tag and :key byte arrays
+      # @param secrets [Array<Hash>] entries with :name (Swift name), :value, :iv, :tag and :key byte arrays,
+      #   and optionally :shares ([first, second]) to reproduce a previous file instead of splitting :key anew
       # @return [String] the Swift source
       def render(secrets:)
         validate_names!(secrets.map { |secret| secret.fetch(:name) })
 
-        shares = secrets.map { |secret| split(secret.fetch(:key)) }
+        shares = secrets.map { |secret| secret[:shares] || split(secret.fetch(:key)) }
 
         fill(
           template('SecureKeys.swift'),

@@ -33,6 +33,20 @@ describe('secure-keys source') do
     expect(File.read(output)).to(include('internal static var `apiKey`: String', 'internal static var `githubToken`: String'))
   end
 
+  it('should leave an up-to-date file untouched, and rewrite it when a value changes') do
+    run
+    File.utime(Time.at(0), Time.at(0), output)
+
+    log, code = run
+    expect(code).to(eq(0), log)
+    expect(log).to(include('is up to date (2 secret(s) unchanged)'))
+    expect(File.mtime(output)).to(eq(Time.at(0)))
+
+    log, = run(env: ci_env.merge('apiKey' => 'rotated'))
+    expect(log).to(include('Generated 2 secret(s)'))
+    expect(File.mtime(output)).not_to(eq(Time.at(0)))
+  end
+
   it('should write to a custom output with a public access level and custom type name') do
     _, code = run('--output', 'Gen/Keys.swift', '--access-level', 'public', '--type-name', 'AppSecrets')
 

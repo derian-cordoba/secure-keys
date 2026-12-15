@@ -50,7 +50,7 @@ flowchart LR
 There are three ideas behind it:
 
 1. **Values never reach the repository.** They live in the Keychain or in CI secrets. The repository only knows the names.
-2. **The Swift file is generated, not committed.** It is rebuilt on every build with **new random keys**, so two builds never contain the same bytes.
+2. **The Swift file is generated, not committed.** The phase checks it on every build. When a secret, a name or an option changes, the file is rewritten with **new random keys**. When nothing changed, it's left untouched, so incremental builds stay fast.
 3. **Nothing has to be imported.** The generated `SecureKeys` enum is part of your app target, like any other source file.
 
 ---
@@ -474,7 +474,7 @@ User script sandboxing can block it. Reinstall with `--disable-script-sandboxing
 <details markdown="1">
 <summary>Why does the phase run on every build?</summary>
 
-Xcode can't see changes in the Keychain or the environment. Generation is quick (around half a second in a small project), and running every time means a rotated key is never left stale.
+Xcode can't see changes in the Keychain or the environment. Generation is quick (around half a second in a small project), and running every time means a rotated key is never left stale. When nothing changed, the generated file isn't touched, so Xcode doesn't recompile it or relink the app.
 
 </details>
 
