@@ -211,6 +211,26 @@ secure-keys source --env production --output Generated/SecureKeys.swift
 secure-keys source --access-level public --type-name AppSecrets   # for a framework target
 ```
 
+### Removing the build phase
+
+`secure-keys source uninstall --target YourApp` reverses `install` for that target. It's safe to run again.
+
+```bash
+secure-keys source uninstall --target YourApp           # keep the generated file
+secure-keys source uninstall --target YourApp --clean   # also delete it (and .secure-keys/ once empty)
+```
+
+- **Removed:**
+  - the `[secure-keys] Generate secrets` phase;
+  - the generated file from Compile Sources (its file reference stays while another target still compiles it);
+  - `SECURE_KEYS_ENV`;
+  - the `-Werror DeprecatedDeclaration` flags that `--strict` added (your other Swift flags stay).
+- **Left as is:**
+  - `ENABLE_USER_SCRIPT_SANDBOXING`, because `install` doesn't record whether it or you set it to `NO`. The command tells you where it's still `NO`.
+  - Your Keychain entries and `.secure-keys.yml`.
+
+Remove the code that reads `SecureKeys` before the next build.
+
 ### The Swift API
 
 ```swift
@@ -696,21 +716,21 @@ let fromString = "apiKey".secretKey.decryptedValue
 ## CLI reference
 
 ```text
-secure-keys source [install]        Generate the Swift source, or install the build phase
-secure-keys keys add|list|remove    Manage secrets in the Keychain
-secure-keys doctor                  Check secrets, the Xcode integration and the toolchain without building
-secure-keys validate scan [path]    Scan a folder or staged changes for exposed credentials
-secure-keys validate lint [path]    Find secrets passed to print/logging calls in Swift and Objective-C
-secure-keys env init|list|diff      Manage .secure-keys.yml environments
+secure-keys source [install|uninstall]  Generate the Swift source, or install / remove the build phase
+secure-keys keys add|list|remove        Manage secrets in the Keychain
+secure-keys doctor                      Check secrets, the Xcode integration and the toolchain without building
+secure-keys validate scan [path]        Scan a folder or staged changes for exposed credentials
+secure-keys validate lint [path]        Find secrets passed to print/logging calls in Swift and Objective-C
+secure-keys env init|list|diff          Manage .secure-keys.yml environments
 secure-keys --version
-secure-keys                         Deprecated: build the XCFramework
+secure-keys                             Deprecated: build the XCFramework
 ```
 
 <details>
 <summary><code>secure-keys source --help</code></summary>
 
 ```text
-Usage: secure-keys source [install] [--options]
+Usage: secure-keys source [install|uninstall] [--options]
 
     -h, --help                       Show help for the source command
 Generate the encrypted Swift source (run by the Xcode build phase):
@@ -732,6 +752,9 @@ Install the build phase (secure-keys source install):
         --disable-script-sandboxing  Set ENABLE_USER_SCRIPT_SANDBOXING=NO on the target
         --strict                     Install with --redacted and fail the build when a secret is printed or logged (Swift 6.1+)
         --verbose                    Enable verbose output
+
+Remove the build phase (secure-keys source uninstall --target NAME):
+        --clean                      Also delete the generated file
 ```
 
 </details>

@@ -479,6 +479,13 @@ Xcode can't see changes in the Keychain or the environment. Generation is quick 
 </details>
 
 <details markdown="1">
+<summary>How do I remove secure-keys from a target?</summary>
+
+Run `secure-keys source uninstall --target MyApp`, adding `--clean` to also delete the generated file. It removes the build phase, the file from Compile Sources, `SECURE_KEYS_ENV` and the `--strict` flags, and leaves your Keychain and `.secure-keys.yml` alone. Then remove the code that reads `SecureKeys`.
+
+</details>
+
+<details markdown="1">
 <summary>Can I use it from a framework or a Swift package?</summary>
 
 Generate a `public` type in a framework target with `secure-keys source --access-level public --type-name AppSecrets`. For a Swift package, run `secure-keys source --output …` in a script before the build, because SwiftPM packages have no Run Script phase.

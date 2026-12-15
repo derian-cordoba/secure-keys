@@ -9,18 +9,24 @@ module SecureKeys
   module Source
     module Console
       module Argument
-        # `secure-keys source [install] [--options]`
+        # `secure-keys source [install|uninstall] [--options]`
         class Parser < OptionParser
           def initialize
-            super('Usage: secure-keys source [install] [--options]')
+            super('Usage: secure-keys source [install|uninstall] [--options]')
             separator('')
-            @subcommand = SecureKeys::CLI::Invocation.argv.first == 'install' ? SecureKeys::CLI::Invocation.argv.shift : nil
+            @subcommand = SUBCOMMANDS.include?(SecureKeys::CLI::Invocation.argv.first) ? SecureKeys::CLI::Invocation.argv.shift : nil
             configure!
             parse!(SecureKeys::CLI::Invocation.argv, into: Handler.arguments)
           end
 
+          SUBCOMMANDS = %w[install uninstall].freeze
+
           def execute
-            @subcommand == 'install' ? Actions::Install.new.run : Actions::Generate.new.run
+            case @subcommand
+            when 'install' then Actions::Install.new.run
+            when 'uninstall' then Actions::Uninstall.new.run
+            else Actions::Generate.new.run
+            end
           end
 
           private
@@ -73,10 +79,17 @@ module SecureKeys
             end
 
             separator('')
+            separator('Remove the build phase (secure-keys source uninstall --target NAME):')
+            on('--clean', 'Also delete the generated file') do
+              Handler.set(key: :clean, value: true)
+            end
+
+            separator('')
             separator('Examples:')
             separator("\tsecure-keys source install --target MyApp")
             separator("\tsecure-keys source install --target MyApp --strict")
             separator("\tsecure-keys source install --target MyApp --environments Debug=development,Release=production")
+            separator("\tsecure-keys source uninstall --target MyApp --clean")
             separator("\tsecure-keys source --env production --output Generated/SecureKeys.swift")
           end
         end

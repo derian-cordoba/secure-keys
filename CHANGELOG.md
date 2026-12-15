@@ -8,6 +8,8 @@
 
 ### Features
 
+- **`secure-keys source uninstall --target App`** reverses `install`. It removes the build phase, the generated file from Compile Sources (keeping the file reference while another target compiles it), `SECURE_KEYS_ENV` and the `--strict` flags, leaving your other Swift flags in place. A project that was installed and then uninstalled is byte-for-byte what it was before. `--clean` also deletes the generated file, and `.secure-keys/` once only its own `.gitignore` is left. `ENABLE_USER_SCRIPT_SANDBOXING` is reported rather than changed, and the Keychain and `.secure-keys.yml` are never touched.
+
 - **Unchanged builds leave `SecureKeys.swift` untouched.** `secure-keys source` used to write new random keys on every build, so Xcode recompiled the file and relinked the app even when no secret changed. It now renders the current values with the existing file's keys, nonces and key shares, and skips the write when the result is identical. It reports `… is up to date (N secret(s) unchanged)`. Any change to a value, a name, their order, an option or the secure-keys version still writes a fresh file with new random keys and nonces.
 
 - **`secure-keys keys add | list | remove`** manages Keychain secrets in the layout that `secure-keys source` reads, replacing hand-written `security add-generic-password` commands.

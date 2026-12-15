@@ -31,6 +31,8 @@ module SecureKeys
             environments: nil,
             disable_script_sandboxing: nil,
             strict: nil,
+            # uninstall
+            clean: nil,
           }.freeze
 
           @arguments = DEFAULTS.dup
