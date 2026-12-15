@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    secure-keys (2.0.1)
+    secure-keys (2.1.0)
       base64 (~> 0.2.0)
       colorize (~> 1.1.0)
       digest (~> 3.2.0)
