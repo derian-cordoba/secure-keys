@@ -206,4 +206,20 @@ describe(SecureKeys::Application::Diagnose) do
       expect(diagnose.toolchain(resolution: resolution, swift_version: nil).last.status).to(eq(:skip))
     end
   end
+
+  # MARK: env file
+
+  describe('#env_file') do
+    def loaded(path, mode)
+      Struct.new(:path, :mode).new(path, mode)
+    end
+
+    it('should pass an explicit file, warn about an implicit one and say nothing otherwise') do
+      expect(diagnose.env_file(loaded: loaded('ci.env', :explicit)).map(&:status)).to(eq([:pass]))
+      implicit = diagnose.env_file(loaded: loaded('.env', :implicit)).first
+      expect([implicit.status, implicit.hint]).to(eq([:warn, 'Pass --env-file .env (or set SECURE_KEYS_ENV_FILE) to keep it, or --no-env-file to skip it']))
+      expect(diagnose.env_file(loaded: loaded(nil, :none))).to(be_empty)
+      expect(diagnose.env_file(loaded: nil)).to(be_empty)
+    end
+  end
 end

@@ -203,7 +203,7 @@ secure-keys keys add apiKey
 secure-keys keys add mapsKey
 ```
 
-If a value is missing, the build stops with `Missing secret: <name>` instead of producing an app with an empty key.
+If a value is missing, the build stops with `Missing secret: <name>` instead of producing an app with an empty key. If no names are found at all, it stops with `No secret names found under '<identifier>'`.
 
 ### Rotate a key
 
@@ -317,6 +317,18 @@ jobs:
           bundle exec secure-keys validate lint
 ```
 {% endraw %}
+
+---
+
+### Values from a .env file
+
+To keep values in a dotenv file instead, pass `--env-file` or set `SECURE_KEYS_ENV_FILE`. Real environment variables still win over the file.
+
+```bash
+secure-keys source --env-file .env.development
+```
+
+A `.env` in the project folder is still picked up without being asked, but that is deprecated and ends in 3.0. Use `--env-file .env` to keep it, or `--no-env-file` in CI to make sure no file is loaded.
 
 ---
 

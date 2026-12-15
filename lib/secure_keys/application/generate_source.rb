@@ -62,9 +62,16 @@ module SecureKeys
 
       private
 
+      # An empty list would write an empty namespace, and the app would only fail later
+      # with "missing property" errors far from the cause
       def resolve_names(request:)
         raw = request.names || @source.fetch(key: request.identifier).to_s.split(request.delimiter)
-        raw.map { |name| Domain::SecretName.new(value: name) }.reject { |name| name.value.empty? }
+        names = raw.map { |name| Domain::SecretName.new(value: name) }.reject { |name| name.value.empty? }
+        return names unless names.empty?
+
+        raise Domain::SecretUnavailable,
+              "No secret names found under '#{request.identifier}'. Add them with `secure-keys keys add <name>`, " \
+              'set SECURE_KEYS_IDENTIFIER in CI, or list keys: in .secure-keys.yml (`secure-keys doctor` shows where it looked)'
       end
 
       def reject_server_only!(names:, request:)

@@ -404,6 +404,18 @@ jobs:
             -destination 'generic/platform=iOS Simulator' build
 ```
 
+### Loading a .env file
+
+`--env-file PATH` (or the `SECURE_KEYS_ENV_FILE` variable, which you can set as an Xcode build setting) loads variables from a dotenv file before anything reads the environment. Variables that are already set win over the file, so CI secrets are never replaced by it. A missing file is an error.
+
+```bash
+secure-keys source --env-file .env.development
+SECURE_KEYS_ENV_FILE=ci.env secure-keys doctor
+secure-keys source --no-env-file      # load no file at all
+```
+
+Without either option, a `.env` in the current folder is still loaded, as in 2.0, but with a deprecation warning. The build phase runs from `$SRCROOT`, so a stray `.env` there could supply secret values without you noticing. Implicit loading will be removed in 3.0. Pass `--env-file .env` to keep using it, or `--no-env-file` to make sure nothing is loaded. `secure-keys doctor` reports which file a run loaded.
+
 ## Multiple environments
 
 Use one `.secure-keys.yml` for every environment. Each build configuration picks its environment through the `SECURE_KEYS_ENV` build setting.
@@ -743,6 +755,8 @@ Generate the encrypted Swift source (run by the Xcode build phase):
         --ci                         Read secrets from environment variables (default: auto-detected)
     -i, --identifier IDENTIFIER      Key list identifier (default: "secure-keys")
     -d, --delimiter DELIMITER        Key list delimiter (default: ",")
+        --env-file PATH              Load variables from a dotenv file (default: $SECURE_KEYS_ENV_FILE)
+        --no-env-file                Load no dotenv file, not even ./.env
 
 Install the build phase (secure-keys source install):
     -t, --target NAME                Xcode target that compiles the secrets
@@ -796,6 +810,8 @@ set up, without printing any value. Exits 1 when a check fails.
         --ci                         Check environment variables instead of the Keychain (default: auto-detected)
     -i, --identifier IDENTIFIER      Key list identifier (default: "secure-keys")
     -d, --delimiter DELIMITER        Key list delimiter (default: ",")
+        --env-file PATH              Load variables from a dotenv file (default: $SECURE_KEYS_ENV_FILE)
+        --no-env-file                Load no dotenv file, not even ./.env
 ```
 
 </details>
@@ -921,6 +937,7 @@ The environment and source are chosen exactly as `secure-keys source` chooses th
 | Symptom | Fix |
 |---|---|
 | `Error fetching the key from Keychain` | Check the identifier with `secure-keys keys list --identifier NAME`, which flags names with no stored value. Re-add missing ones with `secure-keys keys add` |
+| `No secret names found under '…'` | Nothing lists the names: add them with `secure-keys keys add`, set `SECURE_KEYS_IDENTIFIER` in CI, or list `keys:` in `.secure-keys.yml`. `secure-keys doctor` shows where it looked |
 | `Missing secret: apiKey` in CI | Export `apiKey`, `APIKEY` or `SECURE_KEYS_APIKEY`. camelCase names are uppercased, not snake_cased |
 | Build phase: `secure-keys: command not found` | Xcode doesn't load your shell profile. Install with `--command "bundle exec secure-keys"`, or set the `SECURE_KEYS_COMMAND` build setting to an absolute path |
 | Build phase can't read the Keychain | Reinstall with `--disable-script-sandboxing` |
