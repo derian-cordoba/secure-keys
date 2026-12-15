@@ -1,4 +1,5 @@
 require_relative 'finding'
+require_relative 'line_rule'
 
 module SecureKeys
   module Validation
@@ -15,6 +16,8 @@ module SecureKeys
 
       # @param type_name [String] name of the generated namespace (`--type-name`)
       def initialize(type_name: 'SecureKeys')
+        # Reports carry the whole line, so mask any hard-coded credential in it the way LineRule does
+        @redactor = LineRule.new
         @access = /
           \bkey\(\s*(?:for:\s*)?\\?\.\w+\)?  # key(for: \.name), key(\.name), legacy key(for: .name)
           | \b#{Regexp.escape(type_name)}\.\w+ # SecureKeys.name
@@ -46,7 +49,7 @@ module SecureKeys
           description: 'Secret passed to a print or logging call',
           severity: :high,
           matched_text: "#{sink[0].delete_suffix('(').strip}(… #{access[0].strip} …)",
-          full_line: line.strip,
+          full_line: @redactor.redacted_line(line:),
           is_addition:
         )
       end

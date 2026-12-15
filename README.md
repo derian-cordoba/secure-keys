@@ -532,6 +532,35 @@ Linting: Sources
 
 Lint checks one line at a time, so a call split across several lines is missed. Redacted mode catches those at compile time. Pass `--type-name` if you generate with a custom `--type-name`.
 
+### False positives and CI reports
+
+**Ignore one line** with a `secure-keys:ignore` comment. It works in any language and for both `scan` and `lint`:
+
+```swift
+let sample = "sk_test_51Hxxxxxxxxxxxxxxxxxxxx" // secure-keys:ignore
+```
+
+**Accept existing findings with a baseline,** so only new ones fail:
+
+```bash
+secure-keys validate scan --update-baseline    # writes .secure-keys-baseline.json; review and commit it
+secure-keys validate scan                      # uses it automatically, and reports "Accepted: N"
+secure-keys validate lint --baseline config/lint-baseline.json
+```
+
+Each entry records the file, line and type, and a fingerprint of the file, the type and the *masked* line. The fingerprint leaves out the line number, so moving code keeps a finding accepted, while editing the flagged line makes it new again. The raw value never goes into the file, which also means a different value of the same length in the same spot stays accepted. Review baseline changes like code.
+
+**Upload findings to GitHub code scanning** as SARIF. Locations use 1-based columns, and messages carry only masked text:
+
+```yaml
+- name: Scan for secrets
+  run: bundle exec secure-keys validate scan --output secure-keys.sarif   # .sarif implies --format sarif
+  continue-on-error: true
+- uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: secure-keys.sarif
+```
+
 ### Run both before every commit
 
 ```sh
@@ -822,21 +851,27 @@ set up, without printing any value. Exits 1 when a check fails.
 ```text
 Usage: secure-keys validate scan [path] [--options]
 
-    -h, --help          Show help for the scan subcommand
-        --staged        Scan staged git changes instead of a directory (default: false)
-    -o, --output FILE   Save the scan report as JSON to FILE
-        --extensions    Comma-separated file extensions to scan (e.g. .rb,.swift)
-        --excludes      Comma-separated directory names to exclude from the scan
-        --verbose       Enable verbose output (default: false)
+    -h, --help                       Show help for the scan subcommand
+        --staged                     Scan staged git changes instead of a directory (default: false)
+    -o, --output FILE                Save the scan report to FILE (JSON, or SARIF with --format sarif)
+        --extensions EXTENSIONS      Comma-separated file extensions to scan (e.g. .rb,.swift)
+        --excludes EXCLUDES          Comma-separated directory names to exclude from the scan
+        --format FORMAT              Report format for --output: json or sarif (default: json, or sarif for a .sarif file)
+        --baseline FILE              Accepted findings to leave out (default: .secure-keys-baseline.json when it exists)
+        --update-baseline            Accept every current finding into the baseline and exit 0
+        --verbose                    Enable verbose output (default: false)
 
 Usage: secure-keys validate lint [path] [--options]
 
     -h, --help                       Show help for the lint subcommand
         --staged                     Lint staged git changes instead of a directory (default: false)
-    -o, --output FILE                Save the lint report as JSON to FILE
+    -o, --output FILE                Save the lint report to FILE (JSON, or SARIF with --format sarif)
         --extensions EXTENSIONS      Comma-separated file extensions to lint (default: .swift,.m,.mm)
         --excludes EXCLUDES          Comma-separated directory names to exclude
         --type-name NAME             Name of the generated Swift namespace (default: SecureKeys)
+        --format FORMAT              Report format for --output: json or sarif (default: json, or sarif for a .sarif file)
+        --baseline FILE              Accepted findings to leave out (default: .secure-keys-baseline.json when it exists)
+        --update-baseline            Accept every current finding into the baseline and exit 0
         --verbose                    Enable verbose output (default: false)
 ```
 

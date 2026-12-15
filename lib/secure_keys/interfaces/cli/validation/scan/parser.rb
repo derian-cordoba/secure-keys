@@ -2,6 +2,7 @@ require_relative '../../invocation'
 
 require 'optparse'
 require_relative 'handler'
+require_relative '../../../../infrastructure/scanning/baseline_file'
 require_relative '../../generation/handler'
 
 module SecureKeys
@@ -38,7 +39,7 @@ module SecureKeys
                 '-o',
                 '--output FILE',
                 String,
-                'Save the scan report as JSON to FILE'
+                'Save the scan report to FILE (JSON, or SARIF with --format sarif)'
               )
               on(
                 '--extensions EXTENSIONS',
@@ -50,6 +51,11 @@ module SecureKeys
                 String,
                 'Comma-separated directory names to exclude from the scan'
               )
+              on('--format FORMAT', %w[json sarif], 'Report format for --output: json or sarif (default: json, or sarif for a .sarif file)')
+              on('--baseline FILE', String, "Accepted findings to leave out (default: #{BaselineFile::DEFAULT_PATH} when it exists)")
+              on('--update-baseline', 'Accept every current finding into the baseline and exit 0') do
+                Handler.set(key: :update_baseline, value: true)
+              end
               on('--verbose', 'Enable verbose output (default: false)') do
                 Core::Console::Argument::Handler.set(key: :verbose, value: true)
               end

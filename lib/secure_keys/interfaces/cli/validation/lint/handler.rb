@@ -25,6 +25,9 @@ module SecureKeys
               output: nil,
               extensions: nil,
               excludes: nil,
+              format: nil,
+              baseline: nil,
+              update_baseline: nil,
               type_name: nil,
             }.freeze
 

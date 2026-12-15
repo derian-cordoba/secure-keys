@@ -61,4 +61,14 @@ describe(SecureKeys::Validation::SinkRule) do
 
     expect(findings_for(line, rule: composite).map(&:type)).to(contain_exactly(:secret_logged, :github_token))
   end
+
+  it('should mask hard-coded credentials in the line it reports') do
+    line = %(print("sk_live_#{'a' * 24} \\(SecureKeys.apiKey)"))
+
+    finding = findings_for(line).first
+
+    expect(finding.type).to(eq(:secret_logged))
+    expect(finding.full_line).not_to(include('sk_live_'))
+    expect(finding.full_line).to(include('SecureKeys.apiKey'))
+  end
 end
