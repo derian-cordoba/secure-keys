@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased
+## 3.0.0
 
-These changes are intended for **3.0.0**. They include the 2.1.1 fixes below.
+This release also includes the fixes planned for 2.1.1, which was not released on its own.
 
 ### Breaking changes
 
+- **A `.env` in the current folder is no longer loaded implicitly** (deprecated in 2.1.0). Pass `--env-file .env` or set `SECURE_KEYS_ENV_FILE` to load it. `secure-keys doctor` warns when it finds a `.env` it didn't load.
 - **XCFramework mode is removed.** Bare `secure-keys`, `--xcframework`, `env generate` and their options are gone. Running `secure-keys` without a command now prints the list of commands. `source install` still unlinks an old `SecureKeys.xcframework` when you migrate. To keep the old mode, pin `gem 'secure-keys', '~> 2.1'`.
 - **The `output` field in `.secure-keys.yml` is ignored.** It only applied to XCFramework mode. Old files with it still load.
 - **The compatibility `require` paths are removed:** `lib/core`, `lib/environment`, `lib/validation`, `lib/services` and `lib/keys.rb`. Use `require 'secure_keys'`, which also loads the public Ruby API (`SecureKeys::Validation::Scanner`, `SecureKeys::Validation::Validator`).

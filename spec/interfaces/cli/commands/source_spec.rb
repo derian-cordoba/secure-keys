@@ -222,12 +222,12 @@ describe('secure-keys source') do
       cipher.update(bytes.call(first)) + cipher.final
     end
 
-    it('should still load ./.env implicitly, with a deprecation warning') do
+    it('should not load ./.env unless asked (removed in 3.0)') do
       log, code = run(env:)
 
-      expect(code).to(eq(0), log)
-      expect(log).to(include('[DEPRECATED] Loaded .env'))
-      expect(value('apiKey')).to(eq('from-dotenv'))
+      expect(code).to(eq(1))
+      expect(log).to(include('Missing secret: apiKey'))
+      expect(log).not_to(include('DEPRECATED'))
     end
 
     it('should load only the file passed with --env-file, silently') do

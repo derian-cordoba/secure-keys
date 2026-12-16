@@ -1,7 +1,7 @@
 # Secure Key Generator for iOS Projects
 
 <div style="display: flex; gap: 10px; padding-bottom: 20px;">
-  <img src="https://img.shields.io/badge/version-2.1.0-cyan" alt="SecureKeys version">
+  <img src="https://img.shields.io/badge/version-3.0.0-cyan" alt="SecureKeys version">
   <img src="https://img.shields.io/badge/iOS-^13.0-blue" alt="iOS version 13.0">
   <img src="https://img.shields.io/badge/Ruby-^3.3.6-red" alt="Ruby version 3.3.6">
   <img src="https://img.shields.io/badge/Swift-6.1%2B%20for%20key%20paths-orange" alt="Swift 6.1+ for key paths">
@@ -414,7 +414,7 @@ SECURE_KEYS_ENV_FILE=ci.env secure-keys doctor
 secure-keys source --no-env-file      # load no file at all
 ```
 
-Without either option, a `.env` in the current folder is still loaded, as in 2.0, but with a deprecation warning. The build phase runs from `$SRCROOT`, so a stray `.env` there could supply secret values without you noticing. Implicit loading will be removed in 3.0. Pass `--env-file .env` to keep using it, or `--no-env-file` to make sure nothing is loaded. `secure-keys doctor` reports which file a run loaded.
+Nothing else is loaded: since 3.0, a `.env` in the current folder is no longer picked up implicitly. The build phase runs from `$SRCROOT`, so a stray `.env` there could supply secret values without you noticing. Pass `--env-file .env` if its values are meant for secure-keys; `secure-keys doctor` warns when it finds a `.env` it didn't load, and reports which file a run loaded.
 
 ## Multiple environments
 
@@ -768,7 +768,7 @@ Generate the encrypted Swift source (run by the Xcode build phase):
     -i, --identifier IDENTIFIER      Key list identifier (default: "secure-keys")
     -d, --delimiter DELIMITER        Key list delimiter (default: ",")
         --env-file PATH              Load variables from a dotenv file (default: $SECURE_KEYS_ENV_FILE)
-        --no-env-file                Load no dotenv file, not even ./.env
+        --no-env-file                Load no dotenv file, even if SECURE_KEYS_ENV_FILE is set
 
 Install the build phase (secure-keys source install):
     -t, --target NAME                Xcode target that compiles the secrets
@@ -823,7 +823,7 @@ set up, without printing any value. Exits 1 when a check fails.
     -i, --identifier IDENTIFIER      Key list identifier (default: "secure-keys")
     -d, --delimiter DELIMITER        Key list delimiter (default: ",")
         --env-file PATH              Load variables from a dotenv file (default: $SECURE_KEYS_ENV_FILE)
-        --no-env-file                Load no dotenv file, not even ./.env
+        --no-env-file                Load no dotenv file, even if SECURE_KEYS_ENV_FILE is set
 ```
 
 </details>
@@ -990,9 +990,9 @@ The environment and source are chosen exactly as `secure-keys source` chooses th
 | `key(for: \.apiKey)` doesn't compile on an older Xcode | Key paths to static properties need Swift 6.1 (Xcode 16.3+). Use `SecureKeys.apiKey` on older toolchains |
 | `Secret 'x' looks like a … Keep it on a server` / `Server-only secrets cannot be embedded` | Move that key to your server and list it under `server_only`, or pass `--allow-production` if embedding it is intended |
 | Unrelated deprecations fail the build after `--strict` | `-Werror DeprecatedDeclaration` covers the whole target. Fix those deprecations or use `--redacted` |
-| `linked to incompatible … libruby` when reading the Keychain | Versions up to 2.1.0 compiled a Keychain extension with RubyInline, and another Ruby with the same ABI had built it. Since 2.1.1 secure-keys calls Security.framework directly and compiles nothing; upgrade, then delete `~/.ruby_inline` |
-| Errors are missing from a log that captures stdout | Since 2.1.1, errors, warnings and deprecations go to stderr. Capture both, for example `2>&1` |
-| Options change when an unrelated variable such as `OUTPUT` or `VERBOSE` is set | Fixed in 2.1.1: options read only `SECURE_KEYS_<NAME>` variables |
+| `linked to incompatible … libruby` when reading the Keychain | Versions up to 2.1.0 compiled a Keychain extension with RubyInline, and another Ruby with the same ABI had built it. Since 3.0 secure-keys calls Security.framework directly and compiles nothing; upgrade, then delete `~/.ruby_inline` |
+| Errors are missing from a log that captures stdout | Since 3.0, errors, warnings and deprecations go to stderr. Capture both, for example `2>&1` |
+| Options change when an unrelated variable such as `OUTPUT` or `VERBOSE` is set | Fixed in 3.0: options read only `SECURE_KEYS_<NAME>` variables |
 | `xcodebuild` fails with a Command Line Tools error | `sudo xcode-select -s /Applications/Xcode.app` |
 
 ## Contributing

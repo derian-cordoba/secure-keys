@@ -20,13 +20,13 @@ module SecureKeys
               status: :pass,
               label: "Loaded #{loaded.path} (--env-file or SECURE_KEYS_ENV_FILE)"
             )]
-          when :implicit
+          when :skipped
             [Check.new(
               group: GROUP,
               status: :warn,
-              label: "Loaded #{loaded.path} implicitly (deprecated, removed in 3.0)",
-              detail: 'values in it are used unless the environment already sets them',
-              fix: Fix.new(kind: :pin_env_file, details: { path: loaded.path })
+              label: "Found #{loaded.path} but didn't load it",
+              detail: 'since 3.0 a dotenv file is loaded only when asked for',
+              fix: Fix.new(kind: :load_env_file, details: { path: loaded.path })
             )]
           else
             []

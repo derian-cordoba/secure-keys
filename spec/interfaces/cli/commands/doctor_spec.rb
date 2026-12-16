@@ -41,7 +41,7 @@ describe('secure-keys doctor') do
       '-i, --identifier IDENTIFIER      Key list identifier (default: "secure-keys")',
       '-d, --delimiter DELIMITER        Key list delimiter (default: ",")',
       '--env-file PATH              Load variables from a dotenv file (default: $SECURE_KEYS_ENV_FILE)',
-      '--no-env-file                Load no dotenv file, not even ./.env',
+      '--no-env-file                Load no dotenv file, even if SECURE_KEYS_ENV_FILE is set',
       '',
       'Examples:',
       'secure-keys doctor',

@@ -1,25 +1,25 @@
 require_relative '../../errors'
-require_relative '../../support/logger'
 
 module SecureKeys
   module CLI
     # Loads a dotenv file before any command reads ENV.
     #
     # - `--env-file PATH` (or SECURE_KEYS_ENV_FILE) loads that file; a missing file is an error.
-    # - `--no-env-file` loads nothing.
-    # - Otherwise a `.env` in the current folder is still loaded, with a deprecation warning:
-    #   the build phase runs from $SRCROOT, so a stray .env there could supply secret values.
-    #   Implicit loading goes away in 3.0.
+    # - `--no-env-file` loads nothing, even with SECURE_KEYS_ENV_FILE set.
+    # - Nothing else is loaded. Since 3.0 a `.env` in the current folder is no longer picked up
+    #   implicitly: the build phase runs from $SRCROOT, so a stray .env there could supply secret
+    #   values. It is reported as :skipped, so `doctor` can point it out.
     #
     # Variables already set in the environment always win over the file.
     class EnvFile
       OPTION = '--env-file'.freeze
       DISABLE = '--no-env-file'.freeze
-      IMPLICIT = '.env'.freeze
+      DOTENV = '.env'.freeze
 
       class Error < SecureKeys::Error; end
 
-      # path: the file loaded, or nil; mode: :explicit, :implicit or :none
+      # mode: :explicit (path was loaded), :skipped (a ./.env at path exists but nothing asked for it;
+      # 3.0 no longer loads it implicitly) or :none
       Loaded = Data.define(:path, :mode)
 
       class << self
@@ -72,10 +72,10 @@ module SecureKeys
       end
 
       def load(path:, disabled:)
-        return Loaded.new(path: nil, mode: :none) if disabled
         return explicit(path) if path
+        return Loaded.new(path: DOTENV, mode: :skipped) if !disabled && File.file?(DOTENV)
 
-        implicit
+        Loaded.new(path: nil, mode: :none)
       end
 
       def explicit(path)
@@ -83,20 +83,6 @@ module SecureKeys
         Loaded.new(path:, mode: :explicit)
       rescue SystemCallError => e
         raise Error, "Couldn't read the env file #{path} (#{e.class.name.split('::').last})"
-      end
-
-      def implicit
-        return Loaded.new(path: nil, mode: :none) unless File.file?(IMPLICIT)
-
-        @loader.call(IMPLICIT, ignore: true)
-        Support::Logger.deprecated(
-          message: "Loaded #{IMPLICIT} from #{Dir.pwd} implicitly. Pass #{OPTION} #{IMPLICIT} or set SECURE_KEYS_ENV_FILE " \
-                   "to keep loading it, or #{DISABLE} to skip it. Implicit loading will be removed in 3.0."
-        )
-        Loaded.new(path: IMPLICIT, mode: :implicit)
-      rescue SystemCallError
-        # .env can be unreadable inside Xcode's sandboxed script phases; secrets come from the Keychain or ENV there
-        Loaded.new(path: nil, mode: :none)
       end
     end
   end
