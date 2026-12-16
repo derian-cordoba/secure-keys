@@ -18,8 +18,20 @@ require_relative '../../../infrastructure/secrets/keychain_secret_source'
 module SecureKeys
   module Source
     module Actions
+      # CLI value, else SECURE_KEYS_<NAME> (see CLI::OptionHandler; there is no bare-name fallback:
+      # inside Xcode's /bin/sh, names such as ENV or TARGET are already set to unrelated values)
+      module Options
+        private
+
+        def option(key, default: nil)
+          Console::Argument::Handler.fetch(key:, default:)
+        end
+      end
+
       # `secure-keys source`: write the encrypted Swift source compiled by the app target.
       class Generate
+        include Options
+
         def run
           result = use_case.call(request:, output:)
 
@@ -35,14 +47,6 @@ module SecureKeys
         end
 
         private
-
-        # CLI value, else SECURE_KEYS_<NAME> (no bare-name fallback: inside Xcode's /bin/sh,
-        # names such as ENV or TARGET can already be set to unrelated values)
-        def option(key, default: nil)
-          value = Console::Argument::Handler.arguments[key]
-          value = ENV.fetch("SECURE_KEYS_#{key.to_s.upcase}", nil) if value.nil? || value == ''
-          value.nil? || value == '' ? default : value
-        end
 
         def output
           option(:output, default: Swift::SourceFile::DEFAULT_PATH)
@@ -83,6 +87,8 @@ module SecureKeys
 
       # `secure-keys source uninstall`: remove what `install` added to an Xcode target.
       class Uninstall
+        include Options
+
         def run
           target_name = option(:target).to_s
           if target_name.empty?
@@ -112,13 +118,6 @@ module SecureKeys
 
         private
 
-        # CLI value, else SECURE_KEYS_<NAME>
-        def option(key, default: nil)
-          value = Console::Argument::Handler.arguments[key]
-          value = ENV.fetch("SECURE_KEYS_#{key.to_s.upcase}", nil) if value.nil? || value == ''
-          value.nil? || value == '' ? default : value
-        end
-
         def report(result:, target_name:, project_path:)
           logger = Core::Console::Logger
           unless result.changed?
@@ -142,6 +141,8 @@ module SecureKeys
 
       # `secure-keys source install`: add the generation phase to an Xcode target.
       class Install
+        include Options
+
         def run
           target_name = option(:target).to_s
           if target_name.empty?
@@ -176,14 +177,6 @@ module SecureKeys
         end
 
         private
-
-        # CLI value, else SECURE_KEYS_<NAME> (no bare-name fallback: inside Xcode's /bin/sh,
-        # names such as ENV or TARGET can already be set to unrelated values)
-        def option(key, default: nil)
-          value = Console::Argument::Handler.arguments[key]
-          value = ENV.fetch("SECURE_KEYS_#{key.to_s.upcase}", nil) if value.nil? || value == ''
-          value.nil? || value == '' ? default : value
-        end
 
         def strict
           option(:strict).to_s.to_bool

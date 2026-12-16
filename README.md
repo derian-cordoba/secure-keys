@@ -1015,7 +1015,9 @@ The environment and source are chosen exactly as `secure-keys source` chooses th
 | `key(for: \.apiKey)` doesn't compile on an older Xcode | Key paths to static properties need Swift 6.1 (Xcode 16.3+). Use `SecureKeys.apiKey` on older toolchains |
 | `Secret 'x' looks like a … Keep it on a server` / `Server-only secrets cannot be embedded` | Move that key to your server and list it under `server_only`, or pass `--allow-production` if embedding it is intended |
 | Unrelated deprecations fail the build after `--strict` | `-Werror DeprecatedDeclaration` covers the whole target. Fix those deprecations or use `--redacted` |
-| `linked to incompatible … libruby` when reading the Keychain | Another Ruby with the same ABI version built the Keychain extension. Since 2.1 each Ruby install has its own cache under `~/.ruby_inline/secure-keys/`; on older versions, delete `~/.ruby_inline` and run again |
+| `linked to incompatible … libruby` when reading the Keychain | Versions up to 2.1.0 compiled a Keychain extension with RubyInline, and another Ruby with the same ABI had built it. Since 2.1.1 secure-keys calls Security.framework directly and compiles nothing; upgrade, then delete `~/.ruby_inline` |
+| Errors are missing from a log that captures stdout | Since 2.1.1, errors, warnings and deprecations go to stderr. Capture both, for example `2>&1` |
+| Options change when an unrelated variable such as `OUTPUT` or `VERBOSE` is set | Fixed in 2.1.1: options read only `SECURE_KEYS_<NAME>` variables. The deprecated XCFramework options still accept the documented `XCFRAMEWORK_*` names |
 | `xcodebuild` fails with a Command Line Tools error | `sudo xcode-select -s /Applications/Xcode.app` |
 
 ## Contributing

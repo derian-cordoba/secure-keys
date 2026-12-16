@@ -1,5 +1,4 @@
-require_relative '../invocation'
-require_relative '../generation/fetchable'
+require_relative '../option_handler'
 
 module SecureKeys
   module Source
@@ -7,16 +6,7 @@ module SecureKeys
       module Argument
         # Resolved options for `secure-keys source`. Each option falls back to
         # SECURE_KEYS_<NAME> (e.g. SECURE_KEYS_ENV set as an Xcode build setting).
-        class Handler
-          class << self
-            include Core::Console::Argument::Fetchable
-
-            def arguments
-              invocation = SecureKeys::CLI::Invocation.current
-              invocation ? invocation.options(handler: self, defaults: DEFAULTS) : @arguments
-            end
-          end
-
+        class Handler < SecureKeys::CLI::OptionHandler
           DEFAULTS = {
             output: nil,
             env: nil,
@@ -34,8 +24,6 @@ module SecureKeys
             # uninstall
             clean: nil,
           }.freeze
-
-          @arguments = DEFAULTS.dup
         end
       end
     end

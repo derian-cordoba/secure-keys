@@ -1,6 +1,6 @@
 require_relative '../../domain/secrets/secret_name'
 require_relative '../../domain/secrets/secret_source'
-require_relative 'osx_keychain_loader'
+require_relative 'security_framework'
 
 module SecureKeys
   module Core
@@ -19,12 +19,12 @@ module SecureKeys
           @identifier = identifier
         end
 
-        # Fetches the value of the keychain access item with the given key.
-        # @param key [String] the key of the keychain access item to fetch
-        # @return [String] the value of the keychain access item
+        # Fetches the value of the Keychain item whose service is +key+ and whose account is the identifier.
+        # @param key [String] the secret name
+        # @return [String, nil] the value, or nil when there is no such item
         def fetch(key:)
-          self.keychain ||= Infrastructure::OSXKeychainLoader.new.load
-          keychain[key, @identifier || SecureKeys::Globals.key_access_identifier]
+          self.keychain ||= Infrastructure::SecurityFramework.new
+          keychain.read(service: key, account: @identifier || SecureKeys::Globals.key_access_identifier)
         rescue Domain::SecretUnavailable
           raise
         rescue StandardError

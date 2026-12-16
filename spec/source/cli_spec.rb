@@ -305,9 +305,10 @@ describe('secure-keys source') do
 
   # MARK: legacy deprecation
 
-  it('should print a deprecation warning when generating an XCFramework') do
-    log, = Open3.capture3(ci_env, bin, '--ci', chdir: dir)
+  it('should print the XCFramework deprecation warning on stderr, keeping stdout clean') do
+    stdout, stderr, = Open3.capture3(ci_env, bin, '--ci', chdir: dir)
 
-    expect(log).to(include('[DEPRECATED] XCFramework generation is deprecated'))
+    expect(stderr).to(include('[DEPRECATED] XCFramework generation is deprecated'))
+    expect(stdout).not_to(include('[DEPRECATED]'))
   end
 end

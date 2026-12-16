@@ -11,10 +11,21 @@ module SecureKeys
     def ci?
       return true if circle_ci?
 
-      # Check for Jenkins, Travis CI, ... environment variables
-      %w[JENKINS_HOME JENKINS_URL TRAVIS CI APPCENTER_BUILD_ID TEAMCITY_VERSION GO_PIPELINE_NAME bamboo_buildKey GITLAB_CI XCS TF_BUILD GITHUB_ACTION GITHUB_ACTIONS BITRISE_IO BUDDY CODEBUILD_BUILD_ARN].any? do |current|
-        ENV[current].to_s.to_boolean
+      CI_VARIABLES.any? do |name|
+        ci_variable_set?(ENV.fetch(name, nil))
       end || Core::Console::Argument::Handler.fetch(key: :ci).to_s.to_boolean
+    end
+
+    # Jenkins, Travis CI, GitLab, GitHub Actions, … (the list fastlane uses)
+    CI_VARIABLES = %w[
+      JENKINS_HOME JENKINS_URL TRAVIS CI APPCENTER_BUILD_ID TEAMCITY_VERSION GO_PIPELINE_NAME bamboo_buildKey
+      GITLAB_CI XCS TF_BUILD GITHUB_ACTION GITHUB_ACTIONS BITRISE_IO BUDDY CODEBUILD_BUILD_ARN
+    ].freeze
+
+    # Many CI systems put a URL, path, version or ID in their variable rather than "true",
+    # so any value counts unless it is empty or explicitly false (CI=false, CI=0)
+    def ci_variable_set?(value)
+      !value.to_s.strip.empty? && !value.to_s.strip.match?(/\A(false|f|no|n|0)\z/i)
     end
 
     # Check if the current build is running on CircleCI

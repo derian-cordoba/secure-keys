@@ -38,19 +38,19 @@ describe(SecureKeys::Core::Environment::Keychain) do
   let(:keychain) { double('keychain') }
 
   it('should look up the item using the configured identifier') do
-    allow(keychain).to(receive(:[]).with('apiKey', 'my-service').and_return('value'))
+    allow(keychain).to(receive(:read).with(service: 'apiKey', account: 'my-service').and_return('value'))
 
     expect(described_class.new(keychain:, identifier: 'my-service').fetch(key: 'apiKey')).to(eq('value'))
   end
 
   it('should return nil for a missing item so callers can report it') do
-    allow(keychain).to(receive(:[]).and_return(nil))
+    allow(keychain).to(receive(:read).and_return(nil))
 
     expect(described_class.new(keychain:, identifier: 'svc').fetch(key: 'missing')).to(be_nil)
   end
 
   it('should wrap keychain failures in SecretUnavailable') do
-    allow(keychain).to(receive(:[]).and_raise(RuntimeError, 'locked'))
+    allow(keychain).to(receive(:read).and_raise(RuntimeError, 'locked'))
 
     expect { described_class.new(keychain:, identifier: 'svc').fetch(key: 'apiKey') }.to(
       raise_error(SecureKeys::Domain::SecretUnavailable, /apiKey/)
