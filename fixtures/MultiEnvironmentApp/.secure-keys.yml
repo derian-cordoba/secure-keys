@@ -8,7 +8,6 @@ environments:
       - debugToken
       - analyticsKey
       - featureFlagKey
-    output: .secure-keys/development
 
   staging:
     identifier: multi-env-app-staging
@@ -18,7 +17,6 @@ environments:
       - apiKey
       - analyticsKey
       - featureFlagKey
-    output: .secure-keys/staging
 
   production:
     identifier: multi-env-app-prod
@@ -27,4 +25,3 @@ environments:
     keys:
       - apiKey
       - analyticsKey
-    output: .secure-keys/production

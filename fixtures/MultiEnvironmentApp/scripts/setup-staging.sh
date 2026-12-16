@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Setup script for the staging environment.
-# Exports environment variables consumed by `secure-keys env generate staging`.
+# Exports environment variables consumed by `secure-keys source --env staging`.
 # The staging environment uses source: environment (CI mode), so secrets are
 # read from shell variables — not the Keychain.
 #
@@ -22,5 +22,5 @@ export featureFlagKey="${STAGING_FEATURE_FLAG_KEY:-staging-feature-flag-replace-
 
 echo "✓ Staging environment variables exported."
 echo ""
-echo "Now generate the xcframework:"
-echo "  secure-keys env generate staging"
+echo "Now generate the Swift source (or build, with the build phase installed):"
+echo "  secure-keys source --env staging"

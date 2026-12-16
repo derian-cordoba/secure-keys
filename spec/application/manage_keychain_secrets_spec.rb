@@ -6,7 +6,7 @@ describe(SecureKeys::Application::ManageKeychainSecrets) do
   let(:store) { FakeKeychainStore.new }
   let(:names) { nil }
   let(:scope) { SecureKeys::Application::KeychainScope.new(identifier: 'secure-keys', delimiter: ',', names:) }
-  let(:use_case) { described_class.new(store:, scope:, name_validator: SecureKeys::Swift::SourceRenderer.new) }
+  let(:use_case) { described_class.new(store:, scope:, name_validator: SecureKeys::Infrastructure::Generation::SourceRenderer.new) }
 
   def name_list
     store.items[%w[secure-keys secure-keys]]

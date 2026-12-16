@@ -14,7 +14,7 @@ module SecureKeys
       # name: the secret name; stored: whether its value entry exists
       Entry = Data.define(:name, :stored)
 
-      # @param store [#fetch, #exist?, #write, #delete] Keychain port (service:, account:)
+      # @param store [#read, #exist?, #write, #delete] Keychain port (service:, account:), e.g. Infrastructure::Secrets::SecurityFramework
       # @param scope [KeychainScope]
       # @param name_validator [#validate_names!] rejects names that are not valid Swift identifiers
       def initialize(store:, scope:, name_validator:)
@@ -58,6 +58,11 @@ module SecureKeys
         nil
       end
 
+      # The Keychain account (and name-list service) this use case works under
+      def identifier
+        @scope.identifier
+      end
+
       # Whether the names come from `keys:` in .secure-keys.yml rather than the name list entry
       def fixed_names?
         !@scope.names.nil?
@@ -97,7 +102,7 @@ module SecureKeys
       def current_names
         return Array(@scope.names) if fixed_names?
 
-        @store.fetch(service: @scope.identifier, account: @scope.identifier)
+        @store.read(service: @scope.identifier, account: @scope.identifier)
               .to_s.split(@scope.delimiter).map(&:strip).reject(&:empty?)
       end
 

@@ -1,4 +1,5 @@
-require_relative 'logger'
+require_relative '../../errors'
+require_relative '../../support/logger'
 
 module SecureKeys
   module CLI
@@ -16,7 +17,7 @@ module SecureKeys
       DISABLE = '--no-env-file'.freeze
       IMPLICIT = '.env'.freeze
 
-      class Error < StandardError; end
+      class Error < SecureKeys::Error; end
 
       # path: the file loaded, or nil; mode: :explicit, :implicit or :none
       Loaded = Data.define(:path, :mode)
@@ -88,7 +89,7 @@ module SecureKeys
         return Loaded.new(path: nil, mode: :none) unless File.file?(IMPLICIT)
 
         @loader.call(IMPLICIT, ignore: true)
-        Core::Console::Logger.deprecated(
+        Support::Logger.deprecated(
           message: "Loaded #{IMPLICIT} from #{Dir.pwd} implicitly. Pass #{OPTION} #{IMPLICIT} or set SECURE_KEYS_ENV_FILE " \
                    "to keep loading it, or #{DISABLE} to skip it. Implicit loading will be removed in 3.0."
         )

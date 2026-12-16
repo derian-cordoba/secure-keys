@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+These changes are intended for **3.0.0**. They include the 2.1.1 fixes below.
+
+### Breaking changes
+
+- **XCFramework mode is removed.** Bare `secure-keys`, `--xcframework`, `env generate` and their options are gone. Running `secure-keys` without a command now prints the list of commands. `source install` still unlinks an old `SecureKeys.xcframework` when you migrate. To keep the old mode, pin `gem 'secure-keys', '~> 2.1'`.
+- **The `output` field in `.secure-keys.yml` is ignored.** It only applied to XCFramework mode. Old files with it still load.
+- **The compatibility `require` paths are removed:** `lib/core`, `lib/environment`, `lib/validation`, `lib/services` and `lib/keys.rb`. Use `require 'secure_keys'`, which also loads the public Ruby API (`SecureKeys::Validation::Scanner`, `SecureKeys::Validation::Validator`).
+- **Internal Ruby constants have new names,** following their layer: `Domain::…`, `Application::…`, `Infrastructure::…`, `CLI::…`. The public API keeps `SecureKeys::Validation::Scanner`, `Validator`, `ScanResult`, `Finding` and `ValidationResult`.
+- **Errors are one-line messages with an exit status.** Unknown options and missing arguments no longer print a Ruby stack trace. An unknown subcommand prints the error without repeating the help.
+- **Report output stays on stdout.** `env diff` and the `validate scan` severity summary no longer send part of the report to stderr.
+
+### Internal
+
+- **CLI:** `CLI::App` dispatches to one `Command` class per command. Commands parse into an `Options` value, return their exit status, and never call `exit`. A single place turns `SecureKeys::Error` (and option-parsing errors) into a message and status. The per-command parser, handler and action classes, `Globals` and `CLI::Invocation` are gone.
+- **Dependencies:** `Bootstrap::Container` builds every use case and adapter. The secret backends are one store each (`fetch` and `locate`), and infrastructure no longer depends on the CLI.
+- **Doctor:** `Diagnose` is split into `SecretChecks`, `ProjectChecks`, `ToolchainChecks` and `ConfigurationChecks`. A failed check carries a `Fix` (`kind`, `details`), and `CLI::Presenters::Fixes` turns it into the suggested command.
+- **Value objects:** `Domain::EncryptedSecret` and `SourceFile::Entry` replace hashes in generation.
+- **Specs** mirror `lib/secure_keys/`.
+
 ### Fixes
 
 - **CI detection works on Jenkins, TeamCity, GoCD, Bamboo, App Center and CodeBuild.** Their variables hold URLs, paths, versions or IDs rather than `true`, and were read as booleans, so secure-keys read the Keychain on those agents unless `CI=true` was also set. Any non-empty value now counts, unless it is explicitly false (`CI=false`, `0`).

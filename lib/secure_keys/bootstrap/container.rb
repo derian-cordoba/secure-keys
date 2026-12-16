@@ -1,0 +1,125 @@
+require_relative '../application/diagnose'
+require_relative '../application/environment_catalog'
+require_relative '../application/generate_source'
+require_relative '../application/manage_keychain_secrets'
+require_relative '../domain/secret_policy/validate_secret'
+require_relative '../infrastructure/configuration/min_length'
+require_relative '../infrastructure/diagnostics/project_inspector'
+require_relative '../infrastructure/diagnostics/toolchain_inspector'
+require_relative '../infrastructure/encryption/aes_gcm'
+require_relative '../infrastructure/environments/yaml_repository'
+require_relative '../infrastructure/generation/build_phase_installer'
+require_relative '../infrastructure/generation/build_phase_uninstaller'
+require_relative '../infrastructure/generation/source_file'
+require_relative '../infrastructure/generation/source_renderer'
+require_relative '../infrastructure/git/hook_installer'
+require_relative '../infrastructure/scanning/baseline_file'
+require_relative '../infrastructure/scanning/sarif_report'
+require_relative '../infrastructure/secrets/security_framework'
+require_relative '../interfaces/ruby_api/scanner'
+
+module SecureKeys
+  module Bootstrap
+    # The composition root: the one place that knows which concrete classes the commands use.
+    # Commands ask it for use cases and adapters; specs pass a container whose methods return fakes.
+    class Container
+      # MARK: configuration
+
+      def environment_repository
+        Infrastructure::Environments::YamlRepository.new
+      end
+
+      def environment_catalog
+        Application::EnvironmentCatalog.new(repository: environment_repository)
+      end
+
+      # MARK: secrets
+
+      def keychain
+        Infrastructure::Secrets::SecurityFramework.new
+      end
+
+      # Live-credential and value checks shared by generation and doctor
+      def secret_inspector
+        Domain::SecretPolicy::ValidateSecret.new(
+          minimum_lengths: Infrastructure::Configuration::MIN_LENGTHS,
+          entropy_threshold: Infrastructure::Configuration::ScannerSettings.min_entropy_threshold
+        )
+      end
+
+      def name_validator
+        Infrastructure::Generation::SourceRenderer.new
+      end
+
+      def manage_keychain(scope:)
+        Application::ManageKeychainSecrets.new(
+          store: keychain,
+          scope:,
+          name_validator:
+        )
+      end
+
+      # MARK: generation
+
+      def generate_source(source:, access_level:, type_name:, redacted:)
+        file = Infrastructure::Generation::SourceFile.new
+        Application::GenerateSource.new(
+          source:,
+          cipher_factory: ->(key: nil) { Infrastructure::Encryption::AesGcm.new(key:) },
+          renderer: Infrastructure::Generation::SourceRenderer.new(access_level:, type_name:, redacted:),
+          writer: file,
+          previous: file,
+          inspector: secret_inspector
+        )
+      end
+
+      def build_phase_installer(**)
+        Infrastructure::Generation::BuildPhaseInstaller.new(**)
+      end
+
+      def build_phase_uninstaller(**)
+        Infrastructure::Generation::BuildPhaseUninstaller.new(**)
+      end
+
+      # MARK: doctor
+
+      def diagnose(source:)
+        Application::Diagnose.new(
+          source:,
+          inspector: secret_inspector,
+          name_validator:
+        )
+      end
+
+      def project_inspector(project_path:)
+        Infrastructure::Diagnostics::ProjectInspector.new(project_path:)
+      end
+
+      def toolchain
+        Infrastructure::Diagnostics::ToolchainInspector.new
+      end
+
+      # MARK: validation
+
+      def scanner(options:, rule: nil)
+        return Validation::Scanner.new(options:, rule:) if rule
+
+        Validation::Scanner.new(options:)
+      end
+
+      def baseline_file(path:)
+        Infrastructure::Scanning::BaselineFile.new(path:)
+      end
+
+      def sarif_report
+        Infrastructure::Scanning::SarifReport.new
+      end
+
+      # MARK: hooks
+
+      def hook_installer
+        Infrastructure::HookInstaller.new
+      end
+    end
+  end
+end

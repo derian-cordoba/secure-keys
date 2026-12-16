@@ -97,7 +97,7 @@ You can visit the `AppDelegate.swift` file to see the Firebase initialization.
 
 ![AppDelegate.swift file](/fixtures/UIKitFirebaseApp/docs/assets/app-delegate-swift-file.png)
 
-Later you can follow the steps described in the [SecureKeys documentation](/README.md#how-to-install-the-securekeysxcframework-in-the-ios-project) to run the app.
+Later you can follow the steps described in the [SecureKeys quick start](/README.md#quick-start) to run the app.
 
 To ensure that the app is working properly, you can compile or run the app from the Xcode.
 

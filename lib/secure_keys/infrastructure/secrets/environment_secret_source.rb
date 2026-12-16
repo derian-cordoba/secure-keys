@@ -1,15 +1,16 @@
-require_relative '../../interfaces/cli/logger'
+require_relative '../../domain/secrets/secret_location'
 require_relative '../../domain/secrets/secret_source'
 
 module SecureKeys
-  module Core
-    module Environment
-      class CI
-        include Contracts::SecretSource
+  module Infrastructure
+    module Secrets
+      class EnvironmentSource
+        include Domain::SecretSource
 
-        def initialize(variables: ENV, delimiter: nil)
+        # @param delimiter [String] separator of an inline name list (SECURE_KEYS_IDENTIFIER=apiKey,mapsKey)
+        def initialize(delimiter:, variables: ENV)
           @variables = variables
-          @delimiter = delimiter || SecureKeys::Globals.key_delimiter
+          @delimiter = delimiter
         end
 
         # Fetches the value of the environment variable with the given key.
@@ -18,8 +19,6 @@ module SecureKeys
         def fetch(key:)
           variable = variable_for(key:)
           variable ? @variables[variable] : inline_identifier_value(key)
-        rescue StandardError
-          Core::Console::Logger.error(message: "Error fetching the key '#{key}' from ENV variables")
         end
 
         # Variable names tried for +key+, in order: apiKey, APIKEY, SECURE_KEYS_APIKEY
@@ -34,6 +33,17 @@ module SecureKeys
         # @return [String, nil]
         def variable_for(key:)
           candidates(key:).find { |name| !@variables[name].to_s.empty? }
+        end
+
+        # The variable +name+'s value would come from, without reading it
+        # @return [Domain::SecretLocation]
+        def locate(name:)
+          variable = variable_for(key: name)
+          Domain::SecretLocation.new(
+            found: !variable.nil?,
+            where: variable ? "environment variable #{variable}" : nil,
+            tried: variable ? [] : candidates(key: name)
+          )
         end
 
         private

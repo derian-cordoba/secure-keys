@@ -1,4 +1,5 @@
 require_relative '../domain/secrets/secret_name'
+require_relative '../domain/secrets/encrypted_secret'
 
 module SecureKeys
   module Application
@@ -98,18 +99,18 @@ module SecureKeys
       # unchanged. That render reuses nonces, so it is only compared, never written.
       def unchanged?(values:, output:)
         previous = @previous&.read(path: output)
-        return false unless previous && previous.entries.map { |entry| entry[:name] } == values.map { |name, _| name.swift_name }
+        return false unless previous && previous.entries.map(&:name) == values.map { |name, _| name.swift_name }
 
         replay = values.zip(previous.entries).map do |(name, value), entry|
-          @cipher_factory.call(key: entry[:key]).encrypt(value:, iv: entry[:iv])
-                         .merge(name: name.swift_name, key: entry[:key], shares: entry[:shares])
+          encryption = @cipher_factory.call(key: entry.key).encrypt(value:, iv: entry.nonce)
+          Domain::EncryptedSecret.from_encryption(name: name.swift_name, encryption:, key: entry.key, shares: entry.shares)
         end
         @renderer.render(secrets: replay) == previous.content
       end
 
       def encrypt(name:, value:)
         cipher = @cipher_factory.call
-        cipher.encrypt(value:).merge(name: name.swift_name, key: cipher.secure_key_bytes)
+        Domain::EncryptedSecret.from_encryption(name: name.swift_name, encryption: cipher.encrypt(value:), key: cipher.secure_key_bytes)
       end
     end
   end

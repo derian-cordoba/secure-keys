@@ -50,7 +50,7 @@ module SecureKeys
 
         def phase_directories(ci_mode:)
           base = ci_mode ? @variables['PATH'].to_s.split(File::PATH_SEPARATOR) : XCODE_PATH
-          base + Swift::BuildPhaseInstaller::PHASE_PATH_ENTRIES.map { |entry| entry.sub('$HOME', @variables['HOME'].to_s) }
+          base + Infrastructure::Generation::BuildPhaseInstaller::PHASE_PATH_ENTRIES.map { |entry| entry.sub('$HOME', @variables['HOME'].to_s) }
         end
 
         def find(program, directories)

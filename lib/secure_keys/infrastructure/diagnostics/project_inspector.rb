@@ -1,3 +1,4 @@
+require_relative '../../errors'
 require 'open3'
 require 'pathname'
 require 'xcodeproj'
@@ -29,7 +30,7 @@ module SecureKeys
 
       # Reads (never edits) an Xcode project to describe its secure-keys integration.
       class ProjectInspector
-        PHASE_NAME = Swift::BuildPhaseInstaller::PHASE_NAME
+        PHASE_NAME = Infrastructure::Generation::BuildPhaseInstaller::PHASE_NAME
         COMMAND_DEFAULT = /\$\{SECURE_KEYS_COMMAND:-(?<command>[^}]+)\}/
 
         # @param git [#call] runs `git check-ignore` for a path, returns the exit status
@@ -44,12 +45,12 @@ module SecureKeys
 
         # @param target_name [String, nil] one target, or nil for every target that has the phase
         # @return [Array<TargetFacts>]
-        # @raise [ArgumentError] when +target_name+ is not in the project
+        # @raise [SecureKeys::UsageError] when +target_name+ is not in the project
         def targets(target_name: nil)
           project = ::Xcodeproj::Project.open(@project_path)
           candidates = if target_name
                          [project.targets.find { |target| target.name == target_name } ||
-                           raise(ArgumentError, "Target '#{target_name}' was not found in #{@project_path}")]
+                           raise(SecureKeys::UsageError, "Target '#{target_name}' was not found in #{@project_path}")]
                        else
                          project.targets.select { |target| phase(target) }
                        end
@@ -94,7 +95,7 @@ module SecureKeys
 
         # Files under .secure-keys/ are ignored by the .gitignore that generation writes there
         def ignored?(output)
-          return true if output.start_with?("#{Swift::KEYS_DIRECTORY}/")
+          return true if output.start_with?("#{Infrastructure::Generation::KEYS_DIRECTORY}/")
 
           case @git.call(output, project_directory)
           when 0 then true
@@ -105,7 +106,7 @@ module SecureKeys
         def command(target, generation)
           configured = setting(target, 'SECURE_KEYS_COMMAND').values.compact.reject(&:empty?).first
           configured || @variables['SECURE_KEYS_COMMAND'].then { |value| value.to_s.empty? ? nil : value } ||
-            generation&.shell_script.to_s[COMMAND_DEFAULT, :command] || Swift::BuildPhaseInstaller::DEFAULT_COMMAND
+            generation&.shell_script.to_s[COMMAND_DEFAULT, :command] || Infrastructure::Generation::BuildPhaseInstaller::DEFAULT_COMMAND
         end
 
         # @return [Hash{String => String}] configuration name => value, project settings included

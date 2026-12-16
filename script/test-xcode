@@ -71,25 +71,3 @@ fi
 grep -q 'Secrets must not be interpolated' "$workspace/strict.log"
 
 unset SECURE_KEYS_COMMAND SECURE_KEYS_CI
-
-# MARK: XCFramework mode (deprecated)
-
-workspace="$root/xcframework"
-fresh_fixture "$workspace"
-cd "$workspace"
-
-bundle exec "$cli" --ci
-bundle exec "$cli" --no-generate --xcframework --target SwiftUIApp --replace
-
-for sdk in iphoneos iphonesimulator; do
-  xcodebuild -project SwiftUIApp.xcodeproj -scheme SwiftUIApp -configuration Release -sdk "$sdk" \
-    -derivedDataPath "$workspace/build-single-$sdk" CODE_SIGNING_ALLOWED=NO build
-done
-
-# Rebuild the framework in Debug and replace the linked one
-bundle exec "$cli" --ci --xcframework --target SwiftUIApp --configuration Debug --replace
-
-for sdk in iphoneos iphonesimulator; do
-  xcodebuild -project SwiftUIApp.xcodeproj -scheme SwiftUIApp -configuration Debug -sdk "$sdk" \
-    -derivedDataPath "$workspace/build-debug-$sdk" CODE_SIGNING_ALLOWED=NO build
-done

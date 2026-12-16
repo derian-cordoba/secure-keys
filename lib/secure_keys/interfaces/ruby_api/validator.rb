@@ -1,14 +1,14 @@
 require_relative 'printable_result'
 require_relative '../../infrastructure/configuration/min_length'
-require_relative '../../application/validate_secret'
+require_relative '../../domain/secret_policy/validate_secret'
 
 module SecureKeys
   module Validation
     class Validator
       def initialize(policy: nil)
-        @policy = policy || ValidateSecret.new(
-          minimum_lengths: MIN_LENGTHS,
-          entropy_threshold: Globals.min_entropy_threshold
+        @policy = policy || Domain::SecretPolicy::ValidateSecret.new(
+          minimum_lengths: Infrastructure::Configuration::MIN_LENGTHS,
+          entropy_threshold: Infrastructure::Configuration::ScannerSettings.min_entropy_threshold
         )
       end
 
@@ -60,5 +60,8 @@ module SecureKeys
         result
       end
     end
+
+    # Result type returned by the public API, under the name 2.x documented
+    ValidationResult = Domain::SecretPolicy::ValidationResult
   end
 end

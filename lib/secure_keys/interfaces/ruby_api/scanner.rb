@@ -7,18 +7,18 @@ require_relative '../../application/scan_source'
 module SecureKeys
   module Validation
     class Scanner
-      def initialize(options: {}, rule: LineRule.new)
+      def initialize(options: {}, rule: Domain::Scanning::LineRule.new)
         @options = default_options.merge(options)
         @rule = rule
-        @handler = ScanSource.new(rule:)
+        @handler = Application::ScanSource.new(rule:)
       end
 
       def scan_directory(path: '.', options: {})
-        @handler.call(source: DirectorySource.new(options: @options.merge(options)), path:)
+        @handler.call(source: Infrastructure::Scanning::DirectorySource.new(options: @options.merge(options)), path:)
       end
 
       def scan_git_diff(staged_only: true)
-        @handler.call(source: GitSource.new, staged_only:)
+        @handler.call(source: Infrastructure::Scanning::GitSource.new, staged_only:)
       end
 
       private
@@ -37,12 +37,16 @@ module SecureKeys
 
       def default_options
         {
-          extensions: Globals.default_scan_extensions,
-          excludes: Globals.default_scan_excludes,
-          max_depth: Globals.max_scan_depth,
+          extensions: Infrastructure::Configuration::ScannerSettings.default_scan_extensions,
+          excludes: Infrastructure::Configuration::ScannerSettings.default_scan_excludes,
+          max_depth: Infrastructure::Configuration::ScannerSettings.max_scan_depth,
           follow_symlinks: false,
         }
       end
     end
+
+    # Result types returned by the public API, under the names 2.x documented
+    ScanResult = Domain::Scanning::ScanResult
+    Finding = Domain::Scanning::Finding
   end
 end

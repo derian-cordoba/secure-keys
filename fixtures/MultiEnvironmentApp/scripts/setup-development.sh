@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Setup script for the development environment.
 # Installs placeholder secret values into the macOS Keychain under the
-# "multi-env-app-dev" service name so that `secure-keys env generate development`
+# "multi-env-app-dev" service name so that `secure-keys source --env development`
 # can read them locally.
 #
 # Usage:
@@ -30,5 +30,5 @@ security add-generic-password -a "$IDENTIFIER" -s "featureFlagKey" -w "dev-featu
 
 echo "✓ Development secrets installed."
 echo ""
-echo "Now generate the xcframework:"
-echo "  secure-keys env generate development"
+echo "Now generate the Swift source (or build, with the build phase installed):"
+echo "  secure-keys source --env development"

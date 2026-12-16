@@ -1,0 +1,114 @@
+require_relative '../command'
+require_relative '../presenters/diagnostics_report'
+require_relative '../../../application/diagnose'
+require_relative '../../../infrastructure/generation/build_phase_installer'
+
+module SecureKeys
+  module CLI
+    module Commands
+      # `secure-keys doctor`: checks secrets, the Xcode integration and the toolchain without
+      # building and without printing any value. Exits 1 when a check fails.
+      class Doctor < Command
+        def call(argv)
+          option_parser, options = parser('Usage: secure-keys doctor [--options]') { |parser, values| define(parser, values) }
+          parse!(option_parser, options, argv)
+          return help(option_parser) if options.given?(:help)
+          raise UsageError, "Unexpected argument: '#{argv.first}'" unless argv.empty?
+
+          selection = selection(options)
+          diagnose = container.diagnose(source: selection.source)
+          targets = []
+          checks = diagnose.env_file(loaded: @context.env_file) +
+                   diagnose.secrets(request: request(selection:, options:)) +
+                   project_checks(diagnose:, selection:, options:, targets:) +
+                   toolchain_checks(diagnose:, options:, targets:)
+
+          report = Domain::Diagnostics::Report.new(checks:)
+          Presenters::DiagnosticsReport.new(out:).render(heading: heading(selection), report:)
+          report.ok? ? 0 : 1
+        end
+
+        private
+
+        def request(selection:, options:)
+          Application::DiagnoseRequest.new(
+            environment: selection.environment_name,
+            ci: selection.ci?,
+            identifier: selection.identifier,
+            delimiter: selection.delimiter,
+            names: selection.names,
+            server_only: selection.server_only,
+            allow_production: options.flag?(:allow_production)
+          )
+        end
+
+        # Fills +targets+ with the inspected targets, for the toolchain checks
+        def project_checks(diagnose:, selection:, options:, targets:)
+          project = project_path(options)
+          unless project && File.directory?(project)
+            return diagnose.project_skipped(
+              reason: 'No .xcodeproj in this folder; skipped the project checks',
+              fix: Domain::Diagnostics::Fix.new(kind: :open_project_folder)
+            )
+          end
+
+          targets.concat(container.project_inspector(project_path: project).targets(target_name: options[:target]))
+          diagnose.project(targets:, project: File.basename(project), defined_environments:, keychain: !selection.ci?)
+        rescue UsageError => e
+          diagnose.project_skipped(reason: e.message, status: :fail)
+        end
+
+        def defined_environments
+          repository = container.environment_repository
+          repository.exists? ? repository.environment_names : nil
+        end
+
+        def toolchain_checks(diagnose:, options:, targets:)
+          toolchain = container.toolchain
+          command = targets.map(&:command).compact.first || Infrastructure::Generation::BuildPhaseInstaller::DEFAULT_COMMAND
+          diagnose.toolchain(
+            resolution: toolchain.resolve(command:, ci_mode: settings(options).ci?),
+            swift_version: toolchain.swift_version
+          )
+        end
+
+        def heading(selection)
+          source = selection.ci? ? 'environment variables' : 'Keychain'
+          scope = selection.environment_name ? "environment '#{selection.environment_name}', " : ''
+          "secure-keys doctor (#{scope}#{source}, identifier: #{selection.identifier})"
+        end
+
+        def define(parser, values)
+          parser.separator('Check that every secret resolves and that the Xcode integration and toolchain are')
+          parser.separator('set up, without printing any value. Exits 1 when a check fails.')
+          parser.separator('')
+          parser.on('-h', '--help', 'Show help for the doctor command') { values[:help] = true }
+          parser.on('-e', '--env NAME', String, 'Environment from .secure-keys.yml (default: $SECURE_KEYS_ENV)') { |value| values[:env] = value }
+          parser.on('-t', '--target NAME', String, 'Xcode target to check (default: every target with the secure-keys phase)') { |value| values[:target] = value }
+          parser.on('--xcodeproj PATH', String, 'Xcode project (default: first *.xcodeproj in the current directory)') { |value| values[:xcodeproj] = value }
+          parser.on('--allow-production', 'Report live production credentials as a warning instead of a failure') do
+            values[:allow_production] = true
+          end
+          parser.on('--ci', 'Check environment variables instead of the Keychain (default: auto-detected)') do
+            values[:ci] = true
+          end
+          parser.on('-i', '--identifier IDENTIFIER', String, 'Key list identifier (default: "secure-keys")') do |value|
+            values[:identifier] = value
+          end
+          parser.on('-d', '--delimiter DELIMITER', String, 'Key list delimiter (default: ",")') do |value|
+            values[:delimiter] = value
+          end
+          # Handled by CLI::EnvFile before this parser runs; listed here for --help
+          parser.on('--env-file PATH', String, 'Load variables from a dotenv file (default: $SECURE_KEYS_ENV_FILE)')
+          parser.on('--no-env-file', 'Load no dotenv file, not even ./.env')
+
+          parser.separator('')
+          parser.separator('Examples:')
+          parser.separator("\tsecure-keys doctor")
+          parser.separator("\tsecure-keys doctor --env development --target MyApp")
+          parser.separator("\tsecure-keys doctor --ci   # in a CI job, before xcodebuild")
+        end
+      end
+    end
+  end
+end

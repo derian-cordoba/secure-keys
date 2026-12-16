@@ -1,7 +1,7 @@
 require_relative '../domain/scanning/scan_result'
 
 module SecureKeys
-  module Validation
+  module Application
     class ScanSource
       # A line containing this marker, usually in a trailing comment, is not checked:
       # `let sample = "sk_test_…" // secure-keys:ignore`
@@ -16,7 +16,7 @@ module SecureKeys
         count = source.each_line(**selection) do |**line|
           @rule.call(findings:, **line) unless line[:line].to_s.match?(IGNORE)
         end
-        ScanResult.new(findings:, files_count: count)
+        Domain::Scanning::ScanResult.new(findings:, files_count: count)
       end
     end
   end

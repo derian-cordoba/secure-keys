@@ -1,4 +1,4 @@
-require_relative 'runtime_configuration'
+require_relative 'settings'
 require_relative '../../application/environment_catalog'
 require_relative '../../infrastructure/environments/yaml_repository'
 require_relative '../../infrastructure/secrets/environment_secret_source'
@@ -6,21 +6,25 @@ require_relative '../../infrastructure/secrets/keychain_secret_source'
 
 module SecureKeys
   module CLI
-    # Where `secure-keys source` reads secrets from, shared with `secure-keys doctor` so
-    # the two cannot disagree: an environment from .secure-keys.yml when one is selected,
-    # else the global --identifier / --delimiter and CI auto-detection.
+    # Where secrets are read from, shared by `source`, `doctor` and `keys` so they cannot
+    # disagree: an environment from .secure-keys.yml when one is selected, else the
+    # --identifier / --delimiter settings and CI auto-detection.
     class SecretSelection
       # @param environment_name [String, nil] from --env or SECURE_KEYS_ENV
-      def initialize(environment_name:)
+      # @param settings [Settings]
+      # @param catalog [Application::EnvironmentCatalog]
+      def initialize(environment_name:, settings:, catalog:)
         @environment_name = environment_name.to_s
+        @settings = settings
+        @catalog = catalog
       end
 
-      # @return [Environment::EnvironmentConfig, nil]
-      # @raise [Environment::Error] when .secure-keys.yml or the environment is missing
+      # @return [Domain::Environments::EnvironmentConfig, nil]
+      # @raise [Domain::Environments::ConfigurationError] when .secure-keys.yml or the environment is missing
       def environment
         return if @environment_name.empty?
 
-        @environment ||= Environment::EnvironmentCatalog.new(repository: Environment::Config.new).fetch(name: @environment_name)
+        @environment ||= @catalog.fetch(name: @environment_name)
       end
 
       def environment_name
@@ -29,23 +33,24 @@ module SecureKeys
 
       # True when values come from environment variables rather than the Keychain
       def ci?
-        environment ? environment.ci_mode? : Globals.ci?
+        environment ? environment.ci_mode? : @settings.ci?
       end
 
+      # The one store for the selected backend: #fetch reads a value, #locate finds it without reading
       def source
-        if ci?
-          Core::Environment::CI.new(delimiter:)
-        else
-          Core::Environment::Keychain.new(identifier:)
-        end
+        @source ||= if ci?
+                      Infrastructure::Secrets::EnvironmentSource.new(delimiter:)
+                    else
+                      Infrastructure::Secrets::KeychainSource.new(identifier:)
+                    end
       end
 
       def identifier
-        environment ? environment.identifier : Globals.key_access_identifier
+        environment ? environment.identifier : @settings.identifier
       end
 
       def delimiter
-        environment ? environment.delimiter : Globals.key_delimiter
+        environment ? environment.delimiter : @settings.delimiter
       end
 
       # Names fixed by `keys:` in .secure-keys.yml, or nil to read the name list from +identifier+

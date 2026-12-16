@@ -10,7 +10,6 @@
 //
 
 import Foundation
-import SecureKeys
 
 enum AppConstants {
 
@@ -24,14 +23,14 @@ enum AppConstants {
 
     /// Raw API key — use only in secure network requests, never log it.
     static var apiKey: String {
-        key(for: .apiKey)
+        key(for: \.apiKey)
     }
 
     // MARK: - Analytics
 
     /// Analytics write key — passed to your analytics SDK initializer.
     static var analyticsKey: String {
-        key(for: .analyticsKey)
+        key(for: \.analyticsKey)
     }
 
     // MARK: - Development only
@@ -40,12 +39,12 @@ enum AppConstants {
     /// Debug token available in the development environment only.
     /// Not present in staging or production `.secure-keys.yml`.
     static var debugToken: String {
-        key(for: .debugToken)
+        key(for: \.debugToken)
     }
 
     /// Feature-flag service key — available in development and staging.
     static var featureFlagKey: String {
-        key(for: .featureFlagKey)
+        key(for: \.featureFlagKey)
     }
     #endif
 }
