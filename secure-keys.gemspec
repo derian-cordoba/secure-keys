@@ -33,15 +33,11 @@ Gem::Specification.new do |spec|
   spec.files = Dir['lib/**/*.rb', 'lib/secure_keys/infrastructure/generation/templates/**/*.swift', 'bin/*'] + %w[README.md CHANGELOG.md LICENSE]
   spec.executables = spec.files.grep(%r{^bin/}) { |file| File.basename(file) }
 
-  spec.add_dependency 'base64', '~> 0.2.0'
   spec.add_dependency 'colorize', '~> 1.1.0'
-  spec.add_dependency 'digest', '~> 3.2.0'
   spec.add_dependency 'dotenv', '~> 3.1.7'
+  spec.add_dependency 'fiddle', '~> 1.1'
   spec.add_dependency 'json', '~> 2.10'
   spec.add_dependency 'logger', '~> 1.6.6'
-  spec.add_dependency 'open3', '~> 0.2.1'
-  spec.add_dependency 'optparse', '~> 0.6.0'
-  spec.add_dependency 'osx_keychain', '~> 1.0.2'
   spec.add_dependency 'rexml', '~> 3.4.2'
   spec.add_dependency 'tty-screen', '~> 0.8.2'
   spec.add_dependency 'xcodeproj', '~> 1.27.0'

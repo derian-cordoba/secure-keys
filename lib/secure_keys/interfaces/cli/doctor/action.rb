@@ -1,4 +1,3 @@
-require 'colorize'
 require_relative 'handler'
 require_relative '../logger'
 require_relative '../runtime_configuration'
@@ -165,11 +164,9 @@ module SecureKeys
         paint(text, report.ok? ? :yellow : :red)
       end
 
-      # Colors only on a terminal, so a redirected report stays plain text
+      # Colors only on a terminal and without NO_COLOR, like every other command
       def paint(text, style)
-        return text.to_s unless @output.respond_to?(:tty?) && @output.tty?
-
-        style == :bold ? text.to_s.bold : text.to_s.colorize(style)
+        Core::Console::Logger.paint(text, style, @output)
       end
 
       def pluralize(count, word)

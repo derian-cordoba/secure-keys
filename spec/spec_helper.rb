@@ -15,6 +15,7 @@ RSpec.configure do |rspec|
 
   rspec.before(:suite) do
     null_logger = Logger.new(File::NULL)
-    SecureKeys::Core::Console::Logger.instance_variable_set(:@log, null_logger)
+    SecureKeys::Core::Console::Logger.instance_variable_set(:@logger, null_logger)
+    SecureKeys::Core::Console::Logger.instance_variable_set(:@error_logger, null_logger)
   end
 end

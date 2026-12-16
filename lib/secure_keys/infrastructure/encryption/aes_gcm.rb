@@ -1,7 +1,6 @@
 # rubocop:disable Naming/MethodParameterName
 
 require 'openssl'
-require 'base64'
 require 'securerandom'
 require_relative '../../domain/secrets/encryptor'
 

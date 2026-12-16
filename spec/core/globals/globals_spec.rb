@@ -2,6 +2,17 @@ require 'core/globals/globals'
 require 'core/console/arguments/handler'
 
 describe(SecureKeys::Globals) do
+  ci_variables = %w[JENKINS_HOME JENKINS_URL TRAVIS CI APPCENTER_BUILD_ID TEAMCITY_VERSION GO_PIPELINE_NAME bamboo_buildKey GITLAB_CI XCS TF_BUILD GITHUB_ACTION GITHUB_ACTIONS BITRISE_IO BUDDY CODEBUILD_BUILD_ARN CIRCLECI]
+
+  # The host CI (GitHub Actions sets CI, GITHUB_ACTIONS and GITHUB_ACTION) must not leak into these examples
+  around(:each) do |example|
+    saved = ci_variables.to_h { |name| [name, ENV.fetch(name, nil)] }
+    ci_variables.each { |name| ENV.delete(name) }
+    example.run
+  ensure
+    saved.each { |name, value| value.nil? ? ENV.delete(name) : ENV[name] = value }
+  end
+
   before(:each) do
     # Reset the argument handler
     SecureKeys::Core::Console::Argument::Handler.reset
@@ -213,15 +224,16 @@ describe(SecureKeys::Globals) do
     expect(SecureKeys::Globals.verbose?).to(eq(expected_verbose))
   end
 
-  it('should be enabled the verbose mode from environment (VERBOSE)') do
-    # given
-    expected_verbose = true
+  it('should ignore a bare VERBOSE variable, which CI systems set for unrelated tools') do
+    ENV['VERBOSE'] = 'true'
 
-    # when
-    ENV['VERBOSE'] = expected_verbose.to_s
+    expect(SecureKeys::Globals.verbose?).to(be(false))
 
-    # then
-    expect(SecureKeys::Globals.verbose?).to(eq(expected_verbose))
+    ENV['SECURE_KEYS_VERBOSE'] = 'true'
+    expect(SecureKeys::Globals.verbose?).to(be(true))
+  ensure
+    ENV.delete('VERBOSE')
+    ENV.delete('SECURE_KEYS_VERBOSE')
   end
 
   it('should be disabled the verbose mode from argument handler') do
@@ -421,15 +433,16 @@ describe(SecureKeys::Globals) do
     expect(SecureKeys::Globals.generate_xcframework?).to(eq(expected_generate))
   end
 
-  it('should be enabled the generate xcframework from env variable (GENERATE)') do
-    # given
-    expected_generate = true
+  it('should ignore a bare GENERATE variable and read SECURE_KEYS_GENERATE') do
+    ENV['GENERATE'] = 'true'
 
-    # when
-    ENV['GENERATE'] = expected_generate.to_s
+    expect(SecureKeys::Globals.generate_xcframework?).to(be(false))
 
-    # then
-    expect(SecureKeys::Globals.generate_xcframework?).to(eq(expected_generate))
+    ENV['SECURE_KEYS_GENERATE'] = 'true'
+    expect(SecureKeys::Globals.generate_xcframework?).to(be(true))
+  ensure
+    ENV.delete('GENERATE')
+    ENV.delete('SECURE_KEYS_GENERATE')
   end
 
   it('should be disabled the generate xcframework from argument handler') do
@@ -510,5 +523,30 @@ describe(SecureKeys::Globals) do
 
     # then
     expect(SecureKeys::Globals.xcframework_configuration).to(eq(expected_configuration))
+  end
+
+  it('should detect CI systems whose variables hold names, paths, versions or IDs rather than true') do
+    {
+      'JENKINS_URL' => 'https://jenkins.example.com/',
+      'JENKINS_HOME' => '/var/lib/jenkins',
+      'TEAMCITY_VERSION' => '2024.03.1',
+      'GO_PIPELINE_NAME' => 'ios-app',
+      'bamboo_buildKey' => 'IOS-APP-JOB1',
+      'APPCENTER_BUILD_ID' => '1234',
+      'CODEBUILD_BUILD_ARN' => 'arn:aws:codebuild:eu-west-1:123456789012:build/app:1',
+      'GITHUB_ACTION' => '__run_2',
+    }.each do |name, value|
+      ENV[name] = value
+      expect(SecureKeys::Globals.ci?).to(be(true), name)
+      ENV.delete(name)
+    end
+  end
+
+  it('should not treat empty or explicitly false CI variables as CI') do
+    ENV['CI'] = 'false'
+    ENV['JENKINS_URL'] = ''
+    ENV['TRAVIS'] = '0'
+
+    expect(SecureKeys::Globals.ci?).to(be(false))
   end
 end

@@ -1,6 +1,4 @@
-require_relative '../../invocation'
-
-require_relative '../../generation/fetchable'
+require_relative '../../option_handler'
 
 module SecureKeys
   module Validation
@@ -8,16 +6,7 @@ module SecureKeys
       module Argument
         module Scan
           # Stores and provides access to the resolved CLI arguments for the scan subcommand
-          class Handler
-            class << self
-              include Core::Console::Argument::Fetchable
-
-              def arguments
-                invocation = SecureKeys::CLI::Invocation.current
-                invocation ? invocation.options(handler: self, defaults: DEFAULTS) : @arguments
-              end
-            end
-
+          class Handler < SecureKeys::CLI::OptionHandler
             # Default argument values for the scan subcommand
             DEFAULTS = {
               path: '.',
@@ -29,8 +18,6 @@ module SecureKeys
               baseline: nil,
               update_baseline: nil,
             }.freeze
-
-            @arguments = DEFAULTS.dup
           end
         end
       end

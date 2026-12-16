@@ -1,6 +1,4 @@
-require_relative '../../invocation'
-
-require_relative '../../generation/fetchable'
+require_relative '../../option_handler'
 
 module SecureKeys
   module Environment
@@ -8,23 +6,12 @@ module SecureKeys
       module Argument
         module Generate
           # Stores and provides access to the resolved CLI arguments for the env generate subcommand
-          class Handler
-            class << self
-              include Core::Console::Argument::Fetchable
-
-              def arguments
-                invocation = SecureKeys::CLI::Invocation.current
-                invocation ? invocation.options(handler: self, defaults: DEFAULTS) : @arguments
-              end
-            end
-
+          class Handler < SecureKeys::CLI::OptionHandler
             # Default argument values for the env generate subcommand
             DEFAULTS = {
               name: nil,
               all: false,
             }.freeze
-
-            @arguments = DEFAULTS.dup
           end
         end
       end

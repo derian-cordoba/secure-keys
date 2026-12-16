@@ -1,17 +1,10 @@
-require_relative '../../invocation'
+require_relative '../../option_handler'
 module SecureKeys
   module Core
     module Console
       module Argument
         module XCFramework
-          class Handler
-            class << self
-              def arguments
-                invocation = SecureKeys::CLI::Invocation.current
-                invocation ? invocation.options(handler: self, defaults: DEFAULTS) : @arguments
-              end
-            end
-
+          class Handler < SecureKeys::CLI::OptionHandler
             # Configure the default arguments
             DEFAULTS = {
               add: true,
@@ -20,8 +13,6 @@ module SecureKeys
               target: nil,
               xcodeproj: nil,
             }.freeze
-
-            @arguments = DEFAULTS.dup
           end
         end
       end

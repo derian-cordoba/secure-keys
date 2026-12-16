@@ -6,31 +6,34 @@ require_relative 'runtime_configuration'
 module SecureKeys
   module Core
     module Console
+      # Informational output goes to stdout; errors, warnings and deprecations go to stderr,
+      # so output meant for scripts (`keys list`, reports) stays clean. Colors are only used
+      # when the receiving stream is a terminal and NO_COLOR is not set.
       module Logger
         module_function
 
         # Log a success message
         # @param message [String] the message to log
         def success(message:)
-          logger.info(message.to_s.green)
+          logger.info(paint(message, :green, $stdout))
         end
 
         # Log an error message
         # @param message [String] the message to log
         def error(message:)
-          logger.warn(message.to_s.red)
+          error_logger.error(paint(message, :red, $stderr))
         end
 
         # Log an important message
         # @param message [String] the message to log
         def important(message:)
-          logger.info(message.to_s.blue)
+          logger.info(paint(message, :blue, $stdout))
         end
 
         # Log a warning message
         # @param message [String] the message to log
         def warning(message:)
-          logger.info(message.to_s.yellow)
+          error_logger.warn(paint(message, :yellow, $stderr))
         end
 
         # Log a message without any formatting
@@ -42,13 +45,13 @@ module SecureKeys
         # Log a deprecated message
         # @param message [String] the message to log
         def deprecated(message:)
-          logger.warn("[DEPRECATED] #{message}".yellow)
+          error_logger.warn(paint("[DEPRECATED] #{message}", :yellow, $stderr))
         end
 
         # Log a command message
         # @param command [String] the command to log
         def command(command:)
-          logger.info("$ #{command}".cyan)
+          logger.info(paint("$ #{command}", :cyan, $stdout))
         end
 
         # Log a verbose message
@@ -77,22 +80,41 @@ module SecureKeys
                                                                 .last || ''
           actual.split("\n").each do |cmd|
             prefix = cmd.include?('▸') ? '' : '▸ '
-            logger.info("#{prefix} #{cmd.magenta}")
+            logger.info("#{prefix} #{paint(cmd, :magenta, $stdout)}")
           end
         end
 
-        # Create a logger instance if needed
+        # The stdout logger, created on first use
         # @return [Logger] the logger instance
         def logger
-          return @log unless @log.nil?
+          @logger ||= build_logger($stdout)
+        end
 
-          $stdout.sync = true
-          @log ||= ::Logger.new($stdout)
-          @log.formatter = proc do |severity, datetime, _, message|
-            "#{format_string(datetime:, severity:)} #{message}\n"
+        # The stderr logger for errors, warnings and deprecations, created on first use
+        # @return [Logger] the logger instance
+        def error_logger
+          @error_logger ||= build_logger($stderr)
+        end
+
+        def build_logger(stream)
+          stream.sync = true
+          ::Logger.new(stream).tap do |log|
+            log.formatter = proc do |severity, datetime, _, message|
+              "#{format_string(datetime:, severity:)} #{message}\n"
+            end
           end
+        end
 
-          @log
+        # @param color [Symbol] a colorize color, or :bold
+        def paint(text, color, stream)
+          return text.to_s unless color?(stream)
+
+          color == :bold ? text.to_s.bold : text.to_s.colorize(color)
+        end
+
+        # https://no-color.org: any non-empty NO_COLOR disables colors
+        def color?(stream)
+          stream.respond_to?(:tty?) && stream.tty? && ENV.fetch('NO_COLOR', '').empty?
         end
 
         # Format the log string

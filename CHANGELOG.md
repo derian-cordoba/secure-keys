@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Fixes
+
+- **CI detection works on Jenkins, TeamCity, GoCD, Bamboo, App Center and CodeBuild.** Their variables hold URLs, paths, versions or IDs rather than `true`, and were read as booleans, so secure-keys read the Keychain on those agents unless `CI=true` was also set. Any non-empty value now counts, unless it is explicitly false (`CI=false`, `0`).
+- **Unrelated environment variables no longer change commands.**
+  - Options fell back to bare variable names. For example, `OUTPUT=…` made `validate scan` write a report, `STAGED=true` switched it to staged changes, and `VERBOSE=1` turned on verbose output.
+  - Options now read only `SECURE_KEYS_<NAME>`.
+  - The deprecated XCFramework options still accept the documented `XCFRAMEWORK_*` names until 3.0.
+- **Errors, warnings and deprecations go to stderr,** so they no longer mix with output meant for scripts. Colors are only used on a terminal, and `NO_COLOR` turns them off.
+
+### Changes
+
+- **The Keychain is reached through Security.framework directly (with Fiddle),** replacing the `osx_keychain` gem.
+  - Nothing is compiled at runtime anymore, so no compiler is needed and no deprecation warnings are printed on first use.
+  - The `libruby` clash between Ruby installs can no longer happen, and the `RubyInline` and `ZenTest` dependencies are gone.
+  - The old cache in `~/.ruby_inline` can be deleted.
+- **Dependencies:** the unused `base64` dependency is gone, and `digest`, `open3` and `optparse` are no longer pinned (they ship with Ruby). `fiddle` is declared because it stops shipping with Ruby in 3.5.
+
+## 2.1.0
+
 ### Deprecations
 
 - **Implicit `.env` loading.** A `.env` in the current folder is still loaded when neither `--env-file` nor `--no-env-file` is given, but it now prints a deprecation warning, and it will be removed in 3.0. The build phase runs from `$SRCROOT`, so a stray `.env` there could supply secret values without anyone noticing. Pass `--env-file .env` to keep the 2.0 behavior.
