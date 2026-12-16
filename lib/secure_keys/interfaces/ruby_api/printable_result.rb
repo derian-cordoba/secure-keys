@@ -1,28 +1,32 @@
-require_relative '../cli/logger'
-require_relative '../../domain/validation/validation_result'
+require_relative '../../support/logger'
+require_relative '../../domain/secret_policy/validation_result'
 
 module SecureKeys
   module Validation
-    class ValidationResult
+    # Console output for the Ruby API's validation results. Kept out of the domain class and
+    # mixed into it here, so `result.print` works for API users.
+    module PrintableResult
       # Prints the full validation result to the console via Logger
       def print
-        Core::Console::Logger.message(message: "\nValidation Result for '#{key}':")
-        Core::Console::Logger.message(message: '-' * 70)
+        Support::Logger.message(message: "\nValidation Result for '#{key}':")
+        Support::Logger.message(message: '-' * 70)
 
         if detected_type
-          Core::Console::Logger.message(message: "Detected Type: #{detected_type[:description]}")
-          Core::Console::Logger.message(message: "Severity:      #{detected_type[:severity]}")
+          Support::Logger.message(message: "Detected Type: #{detected_type[:description]}")
+          Support::Logger.message(message: "Severity:      #{detected_type[:severity]}")
         end
 
         if issues.empty?
-          Core::Console::Logger.success(message: '✅ No issues found')
+          Support::Logger.success(message: '✅ No issues found')
         else
-          Core::Console::Logger.message(message: '')
-          issues.each { |issue| Core::Console::Logger.message(message: "  #{issue}") }
+          Support::Logger.message(message: '')
+          issues.each { |issue| Support::Logger.message(message: "  #{issue}") }
         end
 
-        Core::Console::Logger.message(message: '-' * 70)
+        Support::Logger.message(message: '-' * 70)
       end
     end
   end
 end
+
+SecureKeys::Domain::SecretPolicy::ValidationResult.include(SecureKeys::Validation::PrintableResult)

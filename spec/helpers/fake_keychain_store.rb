@@ -1,4 +1,4 @@
-# In-memory stand-in for SecureKeys::Infrastructure::KeychainStore, keyed by [service, account].
+# In-memory stand-in for SecureKeys::Infrastructure::Secrets::SecurityFramework, keyed by [service, account].
 class FakeKeychainStore
   attr_reader :items
 
@@ -6,7 +6,7 @@ class FakeKeychainStore
     @items = items
   end
 
-  def fetch(service:, account:)
+  def read(service:, account:)
     items[[service, account]]
   end
 

@@ -1,21 +1,24 @@
 require_relative '../../domain/secrets/secret_name'
 require_relative '../../domain/secrets/secret_source'
 require_relative 'security_framework'
+require_relative '../../domain/secrets/secret_location'
 
 module SecureKeys
-  module Core
-    module Environment
-      class Keychain
-        include Contracts::SecretSource
+  module Infrastructure
+    module Secrets
+      class KeychainSource
+        include Domain::SecretSource
 
         private
 
-        attr_accessor :keychain
+        attr_reader :identifier
 
         public
 
-        def initialize(keychain: nil, identifier: nil)
-          self.keychain = keychain
+        # @param identifier [String] Keychain account of every value entry
+        # @param framework [#read, #exist?] Security.framework access (Infrastructure::Secrets::SecurityFramework)
+        def initialize(identifier:, framework: Infrastructure::Secrets::SecurityFramework.new)
+          @framework = framework
           @identifier = identifier
         end
 
@@ -23,12 +26,22 @@ module SecureKeys
         # @param key [String] the secret name
         # @return [String, nil] the value, or nil when there is no such item
         def fetch(key:)
-          self.keychain ||= Infrastructure::SecurityFramework.new
-          keychain.read(service: key, account: @identifier || SecureKeys::Globals.key_access_identifier)
+          @framework.read(service: key, account: @identifier)
         rescue Domain::SecretUnavailable
           raise
         rescue StandardError
           raise Domain::SecretUnavailable, "Error fetching the key: #{key} from Keychain."
+        end
+
+        # Where +name+'s value would come from, without reading it
+        # @return [Domain::SecretLocation]
+        def locate(name:)
+          found = @framework.exist?(service: name, account: @identifier)
+          Domain::SecretLocation.new(
+            found:,
+            where: "Keychain (service #{name}, account #{@identifier})",
+            tried: found ? [] : ["Keychain service #{name}, account #{@identifier}"]
+          )
         end
       end
     end

@@ -1,7 +1,7 @@
 require 'tmpdir'
 require 'secure_keys/application/generate_source'
 require 'secure_keys/infrastructure/generation/source_file'
-require 'secure_keys/application/validate_secret'
+require 'secure_keys/domain/secret_policy/validate_secret'
 require 'secure_keys/infrastructure/configuration/min_length'
 require 'secure_keys/infrastructure/encryption/aes_gcm'
 require 'secure_keys/infrastructure/generation/source_renderer'
@@ -11,11 +11,11 @@ describe(SecureKeys::Application::GenerateSource) do
   let(:source) { double('source') }
   let(:writer) { double('writer', write: nil) }
   let(:renderer) { double('renderer', render: 'swift', validate_names!: nil) }
-  let(:inspector) { SecureKeys::Validation::ValidateSecret.new(minimum_lengths: SecureKeys::Validation::MIN_LENGTHS, entropy_threshold: 3.0) }
+  let(:inspector) { SecureKeys::Domain::SecretPolicy::ValidateSecret.new(minimum_lengths: SecureKeys::Infrastructure::Configuration::MIN_LENGTHS, entropy_threshold: 3.0) }
   let(:use_case) do
     described_class.new(
       source:,
-      cipher_factory: -> { SecureKeys::OpenSSL::Cipher.new },
+      cipher_factory: -> { SecureKeys::Infrastructure::Encryption::AesGcm.new },
       renderer:,
       writer:,
       inspector:
@@ -48,14 +48,14 @@ describe(SecureKeys::Application::GenerateSource) do
   end
 
   it('should encrypt every secret with its own key') do
-    keys = rendered { use_case.call(request:, output: 'x') }.map { |entry| entry[:key] }
+    keys = rendered { use_case.call(request:, output: 'x') }.map(&:key)
 
     expect(keys.uniq.length).to(eq(2))
     expect(keys).to(all(have_attributes(length: 32)))
   end
 
   it('should prefer explicit names over the identifier lookup') do
-    names = rendered { use_case.call(request: request(names: ['apiKey']), output: 'x') }.map { |entry| entry[:name] }
+    names = rendered { use_case.call(request: request(names: ['apiKey']), output: 'x') }.map(&:name)
 
     expect(names).to(eq(['apiKey']))
     expect(source).not_to(have_received(:fetch).with(key: 'keys'))
@@ -111,7 +111,7 @@ describe(SecureKeys::Application::GenerateSource) do
   it('should encrypt an empty value instead of treating it as missing') do
     secrets['apiKey'] = ''
 
-    expect(rendered { use_case.call(request: request(names: ['apiKey']), output: 'x') }.first[:value]).to(eq([]))
+    expect(rendered { use_case.call(request: request(names: ['apiKey']), output: 'x') }.first.ciphertext).to(eq([]))
   end
 
   # MARK: unchanged builds
@@ -119,7 +119,7 @@ describe(SecureKeys::Application::GenerateSource) do
   context('with the previous file on disk') do
     let(:dir) { Dir.mktmpdir('secure_keys_incremental_spec') }
     let(:output) { File.join(dir, 'SecureKeys.swift') }
-    let(:file) { SecureKeys::Swift::SourceFile.new }
+    let(:file) { SecureKeys::Infrastructure::Generation::SourceFile.new }
     after(:each) do
       FileUtils.rm_rf(dir)
     end
@@ -127,8 +127,8 @@ describe(SecureKeys::Application::GenerateSource) do
     def generate(redacted: false, **request_options)
       described_class.new(
         source:,
-        cipher_factory: ->(key: nil) { SecureKeys::OpenSSL::Cipher.new(key:) },
-        renderer: SecureKeys::Swift::SourceRenderer.new(redacted:),
+        cipher_factory: ->(key: nil) { SecureKeys::Infrastructure::Encryption::AesGcm.new(key:) },
+        renderer: SecureKeys::Infrastructure::Generation::SourceRenderer.new(redacted:),
         writer: file,
         inspector:,
         previous: file
@@ -136,7 +136,7 @@ describe(SecureKeys::Application::GenerateSource) do
     end
 
     def nonces
-      file.read(path: output).entries.map { |entry| entry[:iv] }
+      file.read(path: output).entries.map(&:nonce)
     end
 
     it('should leave the file untouched when nothing changed') do
@@ -156,8 +156,8 @@ describe(SecureKeys::Application::GenerateSource) do
 
       expect(generate.written).to(be(true))
       after = file.read(path: output)
-      expect(after.entries.map { |entry| entry[:iv] } & before.entries.map { |entry| entry[:iv] }).to(be_empty)
-      expect(after.entries.map { |entry| entry[:key] } & before.entries.map { |entry| entry[:key] }).to(be_empty)
+      expect(after.entries.map(&:nonce) & before.entries.map(&:nonce)).to(be_empty)
+      expect(after.entries.map(&:key) & before.entries.map(&:key)).to(be_empty)
     end
 
     it('should rewrite when the names, their order or the server list change') do

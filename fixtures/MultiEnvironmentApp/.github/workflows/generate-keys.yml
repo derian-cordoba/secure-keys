@@ -35,7 +35,7 @@ jobs:
       - name: Install secure-keys
         run: gem install secure-keys
 
-      - name: Generate staging xcframework
+      - name: Generate staging SecureKeys.swift
         # Secrets are injected as environment variables from the GitHub Actions
         # "staging" environment. The .secure-keys.yml source: environment flag
         # tells secure-keys to read from env vars instead of the Keychain.
@@ -43,13 +43,13 @@ jobs:
           apiKey: ${{ secrets.STAGING_API_KEY }}
           analyticsKey: ${{ secrets.STAGING_ANALYTICS_KEY }}
           featureFlagKey: ${{ secrets.STAGING_FEATURE_FLAG_KEY }}
-        run: secure-keys env generate staging
+        run: secure-keys source --env staging --output .secure-keys/staging/SecureKeys.swift
 
-      - name: Upload staging xcframework
+      - name: Upload staging SecureKeys.swift
         uses: actions/upload-artifact@v4
         with:
           name: SecureKeys-staging
-          path: .secure-keys/staging/SecureKeys.xcframework
+          path: .secure-keys/staging/SecureKeys.swift
           retention-days: 7
 
   # MARK: Production
@@ -72,15 +72,15 @@ jobs:
       - name: Install secure-keys
         run: gem install secure-keys
 
-      - name: Generate production xcframework
+      - name: Generate production SecureKeys.swift
         env:
           apiKey: ${{ secrets.PROD_API_KEY }}
           analyticsKey: ${{ secrets.PROD_ANALYTICS_KEY }}
-        run: secure-keys env generate production
+        run: secure-keys source --env production --output .secure-keys/production/SecureKeys.swift
 
-      - name: Upload production xcframework
+      - name: Upload production SecureKeys.swift
         uses: actions/upload-artifact@v4
         with:
           name: SecureKeys-production
-          path: .secure-keys/production/SecureKeys.xcframework
+          path: .secure-keys/production/SecureKeys.swift
           retention-days: 30

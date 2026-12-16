@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Setup script for the production environment.
-# Exports environment variables consumed by `secure-keys env generate production`.
+# Exports environment variables consumed by `secure-keys source --env production`.
 # Production secrets must never be stored in the Keychain on developer machines.
 # Always load them from your CI secrets store or a secrets manager (e.g. 1Password,
 # AWS Secrets Manager, GitHub Actions encrypted secrets).
@@ -21,5 +21,5 @@ export analyticsKey="${PROD_ANALYTICS_KEY:?PROD_ANALYTICS_KEY must be set}"
 
 echo "✓ Production environment variables exported."
 echo ""
-echo "Now generate the xcframework:"
-echo "  secure-keys env generate production"
+echo "Now generate the Swift source (or build, with the build phase installed):"
+echo "  secure-keys source --env production"

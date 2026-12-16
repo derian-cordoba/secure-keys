@@ -1,0 +1,57 @@
+require_relative '../settings'
+
+module SecureKeys
+  module CLI
+    module Presenters
+      # Turns a Domain::Diagnostics::Fix into what to run or change, in CLI terms. The
+      # application layer only says *what* is wrong; the commands to type live here.
+      module Fixes
+        module_function
+
+        # @param fix [Domain::Diagnostics::Fix, nil]
+        # @return [String, nil]
+        def text(fix)
+          return if fix.nil?
+
+          details = fix.details
+          case fix.kind
+          when :list_ci_secret_names then 'Set SECURE_KEYS_IDENTIFIER=apiKey,mapsKey or list keys: in .secure-keys.yml'
+          when :add_keychain_secret then "secure-keys keys add #{details[:name] || '<name>'}#{keys_flags(details)}"
+          when :rename_secrets then 'Rename them to valid, distinct Swift identifiers'
+          when :recreate_name_list
+            id = details[:identifier]
+            "Recreate the list: security delete-generic-password -s #{id} -a #{id}, then secure-keys keys add each secret"
+          when :export_variable then "Export #{details[:variable]} in the CI job"
+          when :remove_server_only then 'Remove them from the name list; generation refuses them'
+          when :keep_on_server then 'Keep them on a server, or pass --allow-production to embed them anyway'
+          when :install_build_phase then install(details)
+          when :gitignore then "Add #{details[:path]} to .gitignore"
+          when :disable_sandboxing
+            "If the build fails to read secrets: secure-keys source install --target #{details[:target]} --disable-script-sandboxing"
+          when :define_environments
+            details[:config_exists] ? 'Define them in .secure-keys.yml (secure-keys env list)' : 'secure-keys env init, then define them'
+          when :set_phase_command then "Set the SECURE_KEYS_COMMAND build setting to an absolute path, e.g. #{details[:example]}"
+          when :install_secure_keys then 'Install secure-keys (brew or gem), or set SECURE_KEYS_COMMAND to its absolute path'
+          when :use_static_accessor then 'Use SecureKeys.name on this toolchain'
+          when :pin_env_file then "Pass --env-file #{details[:path]} (or set SECURE_KEYS_ENV_FILE) to keep it, or --no-env-file to skip it"
+          when :open_project_folder then 'Run from the folder with your .xcodeproj, or pass --xcodeproj PATH'
+          else raise ArgumentError, "No text for fix #{fix.kind.inspect}"
+          end
+        end
+
+        def install(details)
+          command = "secure-keys source install --target #{details[:target] || '<YourApp>'}"
+          details[:moves_first] ? "#{command} (moves it first)" : command
+        end
+
+        # The flags that make `secure-keys keys add` write where doctor looked
+        def keys_flags(details)
+          return " --env #{details[:environment]}" if details[:environment]
+          return '' if details[:identifier].nil? || details[:identifier] == Settings::DEFAULT_IDENTIFIER
+
+          " --identifier #{details[:identifier]}"
+        end
+      end
+    end
+  end
+end

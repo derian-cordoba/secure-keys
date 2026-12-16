@@ -1,0 +1,135 @@
+require 'tmpdir'
+require 'xcodeproj'
+require 'secure_keys/infrastructure/generation/build_phase_installer'
+
+describe(SecureKeys::Infrastructure::Generation::BuildPhaseInstaller) do
+  let(:dir) { Dir.mktmpdir('secure_keys_build_phase_spec') }
+  let(:project_path) { File.join(dir, 'App.xcodeproj') }
+  let(:phase_name) { described_class::PHASE_NAME }
+
+  before(:each) do
+    project = Xcodeproj::Project.new(project_path)
+    target = project.new_target(:application, 'App', :ios, '16.0')
+    target.source_build_phase.add_file_reference(project.main_group.new_file('App.swift'))
+    project.save
+  end
+
+  after(:each) do
+    FileUtils.rm_rf(dir)
+  end
+
+  def install(**options)
+    described_class.new(project_path:, target_name: 'App', **options).install
+  end
+
+  def target
+    Xcodeproj::Project.open(project_path).targets.find { |candidate| candidate.name == 'App' }
+  end
+
+  def phase
+    target.shell_script_build_phases.find { |candidate| candidate.name == phase_name }
+  end
+
+  it('should add the generation phase before every other build phase') do
+    install
+
+    expect(target.build_phases.first.display_name).to(eq(phase_name))
+  end
+
+  it('should declare the generated file as the phase output and always run') do
+    install
+
+    expect(phase.output_paths).to(eq(['$(SRCROOT)/.secure-keys/Generated/SecureKeys.swift']))
+    expect(phase.always_out_of_date).to(eq('1'))
+    expect(phase.shell_script).to(include('source --output "$SCRIPT_OUTPUT_FILE_0"', '${SECURE_KEYS_COMMAND:-secure-keys}'))
+  end
+
+  it('should declare .secure-keys.yml as an input only when it exists') do
+    install
+    expect(phase.input_paths).to(eq([]))
+
+    File.write(File.join(dir, '.secure-keys.yml'), "environments: {}\n")
+    install
+    expect(phase.input_paths).to(eq(['$(SRCROOT)/.secure-keys.yml']))
+  end
+
+  it('should compile the generated file in the target') do
+    install
+
+    paths = target.source_build_phase.files_references.map { |ref| ref.real_path.to_s }
+    expect(paths).to(include(File.join(File.realpath(dir), '.secure-keys/Generated/SecureKeys.swift')).or(include(File.join(dir, '.secure-keys/Generated/SecureKeys.swift'))))
+  end
+
+  it('should be idempotent') do
+    3.times { install }
+
+    expect(target.shell_script_build_phases.count { |candidate| candidate.name == phase_name }).to(eq(1))
+    expect(target.source_build_phase.files_references.count { |ref| ref.path.to_s.end_with?('SecureKeys.swift') }).to(eq(1))
+  end
+
+  it('should honour a custom output path and command') do
+    install(output: 'Generated/Secrets.swift', command: 'bundle exec secure-keys')
+
+    expect(phase.output_paths).to(eq(['$(SRCROOT)/Generated/Secrets.swift']))
+    expect(phase.shell_script).to(include('${SECURE_KEYS_COMMAND:-bundle exec secure-keys}'))
+  end
+
+  it('should map build configurations to environments through SECURE_KEYS_ENV') do
+    install(environments: { 'Debug' => 'development', 'Release' => 'production' })
+
+    settings = target.build_configurations.to_h { |config| [config.name, config.build_settings['SECURE_KEYS_ENV']] }
+    expect(settings).to(eq('Debug' => 'development', 'Release' => 'production'))
+  end
+
+  it('should only disable script sandboxing when asked') do
+    install
+    expect(target.build_configurations.map { |config| config.build_settings['ENABLE_USER_SCRIPT_SANDBOXING'] }.uniq).to(eq([nil]))
+
+    install(disable_sandboxing: true)
+    expect(target.build_configurations.map { |config| config.build_settings['ENABLE_USER_SCRIPT_SANDBOXING'] }.uniq).to(eq(['NO']))
+  end
+
+  it('should only pass --redacted to the generator when asked') do
+    install
+    expect(phase.shell_script).not_to(include('--redacted'))
+
+    install(redacted: true)
+    expect(phase.shell_script).to(include('source --output "$SCRIPT_OUTPUT_FILE_0" --redacted'))
+  end
+
+  it('should append the strict flags once and keep existing Swift flags') do
+    project = Xcodeproj::Project.open(project_path)
+    project.targets.first.build_configurations.each { |config| config.build_settings['OTHER_SWIFT_FLAGS'] = ['$(inherited)', '-DFEATURE'] }
+    project.save
+
+    install
+    expect(target.build_configurations.map { |config| Array(config.build_settings['OTHER_SWIFT_FLAGS']).join(' ') }.uniq).to(eq(['$(inherited) -DFEATURE']))
+
+    2.times { install(redacted: true, strict: true) }
+    expect(target.build_configurations.map { |config| config.build_settings['OTHER_SWIFT_FLAGS'] }.uniq).to(eq(['$(inherited) -DFEATURE -Werror DeprecatedDeclaration']))
+  end
+
+  it('should raise when the target does not exist') do
+    expect { described_class.new(project_path:, target_name: 'Missing').install }.to(raise_error(SecureKeys::UsageError, /Missing/))
+  end
+
+  it('should unlink legacy SecureKeys XCFrameworks from the target and report them') do
+    project = Xcodeproj::Project.open(project_path)
+    app = project.targets.first
+    %w[SecureKeys.xcframework SecureKeys-Debug.xcframework Other.xcframework].each do |name|
+      app.frameworks_build_phase.add_file_reference(project.frameworks_group.new_file(name))
+    end
+    project.save
+
+    removed = install
+
+    expect(removed).to(contain_exactly('SecureKeys.xcframework', 'SecureKeys-Debug.xcframework'))
+    expect(target.frameworks_build_phase.files_references.map { |ref| File.basename(ref.path) }).to(contain_exactly('Foundation.framework', 'Other.xcframework'))
+  end
+
+  it('should append, not prepend, Ruby manager paths so the caller Ruby wins') do
+    install
+
+    expect(phase.shell_script).to(include('export PATH="$PATH:$HOME/.rbenv/shims'))
+  end
+end

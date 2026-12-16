@@ -18,8 +18,8 @@
 let apiKey = key(for: \.apiKey)
 ```
 
-> [!WARNING]
-> **XCFramework generation is deprecated** and will be removed in 3.0. Anyone with the app binary can read the key and ciphertext out of a compiled framework. See [Security model](#security-model) and [Migrating from the XCFramework](#migrating-from-the-xcframework).
+> [!NOTE]
+> **3.0 removed the prebuilt XCFramework mode** (bare `secure-keys`, `--xcframework`, `env generate`). Anyone with the app binary could read the key and ciphertext out of a compiled framework. See [Migrating from the XCFramework](#migrating-from-the-xcframework), or stay on `~> 2.1` until you can.
 
 > For an interactive tour (build pipeline, generated file, redacted mode, lint playground), see the GitHub Pages site built from [`docs/index.html`](docs/index.html). The step-by-step guide is in [`docs/guide.md`](docs/guide.md).
 
@@ -455,7 +455,6 @@ environments:
 | `source` | `keychain` or `environment` |
 | `keys` | Secret names, as a YAML list or a delimited string |
 | `server_only` | Names that must never be embedded in an app |
-| `output` | Output folder for the deprecated XCFramework mode only |
 
 Other `env` commands:
 
@@ -476,7 +475,6 @@ Comparing: development → production
 ──────────────────────────────────────────────────────────────────────
 ```
 
-`secure-keys env generate [name|--all]` builds per-environment XCFrameworks and is deprecated together with that mode.
 
 ## Secret scanning and linting
 
@@ -725,7 +723,7 @@ flowchart LR
 ## Migrating from the XCFramework
 
 ```bash
-secure-keys source install --target YourApp   # add --environments … if you used env generate
+secure-keys source install --target YourApp   # add --environments … to map build configurations to environments
 ```
 
 | Before (XCFramework) | After (build phase) |
@@ -737,35 +735,7 @@ secure-keys source install --target YourApp   # add --environments … if you us
 | `"apiKey".secretKey` | *no replacement*: string lookup would keep the names in the binary |
 | `.secure-keys/SecureKeys.xcframework` | *delete it*; the installer already unlinked it |
 
-<details>
-<summary>Deprecated XCFramework mode reference</summary>
-
-These commands print a deprecation warning and will be removed in 3.0.
-
-```bash
-secure-keys                                                  # build .secure-keys/SecureKeys.xcframework
-secure-keys --xcframework --target "YourApp" --add           # build and link it
-secure-keys --xcframework --target "YourApp" --replace       # replace an existing reference
-secure-keys --no-generate --xcframework --target "YourApp"   # link without rebuilding
-secure-keys --xcframework --target "YourApp" --xcodeproj "/path/to/YourApp.xcodeproj"
-secure-keys env generate --all                               # one framework per environment
-```
-
-The same options can be set with `SECURE_KEYS_XCFRAMEWORK_TARGET`, `SECURE_KEYS_XCFRAMEWORK_ADD`, `SECURE_KEYS_XCFRAMEWORK_REPLACE` and `SECURE_KEYS_XCFRAMEWORK_XCODEPROJ`, or the same names without the `SECURE_KEYS_` prefix.
-
-To set it up by hand: add `.secure-keys/SecureKeys.xcframework` under **General → Frameworks, Libraries, and Embedded Content** and choose **Do Not Embed**.
-
-Legacy Swift API:
-
-```swift
-import SecureKeys
-
-let apiKey = SecureKey.apiKey.decryptedValue
-let token = key(for: .githubToken)
-let fromString = "apiKey".secretKey.decryptedValue
-```
-
-</details>
+The XCFramework commands (bare `secure-keys`, `--xcframework`, `env generate`) and the `output` field in `.secure-keys.yml` were removed in 3.0; an `output` field left in the file is ignored. To keep using them until you migrate, pin `gem 'secure-keys', '~> 2.1'`.
 
 ## CLI reference
 
@@ -778,7 +748,6 @@ secure-keys validate lint [path]        Find secrets passed to print/logging cal
 secure-keys hooks install|uninstall     Add or remove a pre-commit hook that runs scan and lint
 secure-keys env init|list|diff          Manage .secure-keys.yml environments
 secure-keys --version
-secure-keys                             Deprecated: build the XCFramework
 ```
 
 <details>
@@ -919,11 +888,17 @@ Examples:
 ```text
 Usage: secure-keys env [subcommand] [--options]
 
+    -h, --help                       Show help for the env command
+
 Subcommands:
 	init              Create a default .secure-keys.yml configuration file
 	list              List all configured environments
-	generate [name]   Generate an xcframework for the given environment
 	diff <a> <b>      Compare two configured environments
+
+Examples:
+	secure-keys env init
+	secure-keys env list
+	secure-keys env diff development production
 ```
 
 </details>
@@ -933,7 +908,7 @@ Subcommands:
 The validator and the scanner are also available from Ruby.
 
 ```ruby
-require 'validation/validator'
+require 'secure_keys'
 
 validator = SecureKeys::Validation::Validator.new
 result = validator.validate(key: :stripe_key, value: ENV['STRIPE_KEY'],
@@ -948,7 +923,7 @@ validator.recommendations(key: :githubToken)     # => ["Use GitHub Personal Acce
 ```
 
 ```ruby
-require 'validation/scanner'
+require 'secure_keys'
 
 scanner = SecureKeys::Validation::Scanner.new(
   options: { extensions: ['.rb', '.swift'], excludes: ['vendor', '.git'], max_depth: 5 }
@@ -1017,34 +992,37 @@ The environment and source are chosen exactly as `secure-keys source` chooses th
 | Unrelated deprecations fail the build after `--strict` | `-Werror DeprecatedDeclaration` covers the whole target. Fix those deprecations or use `--redacted` |
 | `linked to incompatible … libruby` when reading the Keychain | Versions up to 2.1.0 compiled a Keychain extension with RubyInline, and another Ruby with the same ABI had built it. Since 2.1.1 secure-keys calls Security.framework directly and compiles nothing; upgrade, then delete `~/.ruby_inline` |
 | Errors are missing from a log that captures stdout | Since 2.1.1, errors, warnings and deprecations go to stderr. Capture both, for example `2>&1` |
-| Options change when an unrelated variable such as `OUTPUT` or `VERBOSE` is set | Fixed in 2.1.1: options read only `SECURE_KEYS_<NAME>` variables. The deprecated XCFramework options still accept the documented `XCFRAMEWORK_*` names |
+| Options change when an unrelated variable such as `OUTPUT` or `VERBOSE` is set | Fixed in 2.1.1: options read only `SECURE_KEYS_<NAME>` variables |
 | `xcodebuild` fails with a Command Line Tools error | `sudo xcode-select -s /Applications/Xcode.app` |
 
 ## Contributing
 
 ### Architecture
 
-The gem entry point is `require 'secure_keys'`, and the code lives in `lib/secure_keys/`. Dependencies point inward:
+The gem entry point is `require 'secure_keys'`, and the code lives in `lib/secure_keys/`. Each folder is one layer with its own namespace, and dependencies point inward:
 
 ```mermaid
 flowchart TB
-    I["interfaces/<br/>CLI parsing and output, public Ruby API"] --> A["application/<br/>use cases: generate source, scan, validate"]
-    B["bootstrap/<br/>wiring"] --> A
+    CLI["interfaces/cli — SecureKeys::CLI<br/>App, one Command per command, presenters"] --> A["application/ — SecureKeys::Application<br/>use cases: generate source, manage Keychain, diagnose, scan"]
+    API["interfaces/ruby_api — SecureKeys::Validation<br/>public Scanner and Validator"] --> A
+    B["bootstrap/ — SecureKeys::Bootstrap<br/>Container: the composition root"] --> A
     B --> INF
-    A --> D["domain/<br/>secrets, environments, scanning rules, findings"]
-    INF["infrastructure/<br/>Keychain, ENV, YAML, OpenSSL, Swift templates,<br/>Xcode project, git"] --> D
-    A -. "ports" .-> INF
+    CLI --> B
+    A --> D["domain/ — SecureKeys::Domain<br/>secrets, environments, scanning, secret policy, diagnostics"]
+    INF["infrastructure/ — SecureKeys::Infrastructure<br/>Keychain (Fiddle), ENV, YAML, AES-GCM, Swift generation,<br/>Xcode project, git, scanning sources"] --> D
 ```
 
-| Directory | Responsibility |
-|---|---|
-| `domain/` | Secret contracts, encrypted values, environment comparisons, detection rules (`LineRule`, `SinkRule`), findings |
-| `application/` | Source generation, framework generation, source scanning, secret validation |
-| `infrastructure/` | Keychain, ENV, YAML, OpenSSL, filesystem, git, Swift templates (`generation/templates/build_phase/*.swift`), Xcode project editing |
-| `interfaces/` | CLI parsing and presentation, plus the public Ruby scanner and validator |
-| `bootstrap/` | Default wiring |
+| Directory | Namespace | Responsibility |
+|---|---|---|
+| `domain/` | `Domain::Secrets…`, `Domain::Environments`, `Domain::Scanning`, `Domain::SecretPolicy`, `Domain::Diagnostics` | Value objects (`EncryptedSecret`, `SecretLocation`, `Check`, `Fix`), detection rules, patterns, errors. No I/O |
+| `application/` | `Application` | Use cases (`GenerateSource`, `ManageKeychainSecrets`, `Diagnose` and its check classes, `ScanSource`, `EnvironmentCatalog`). No I/O; ports are passed in |
+| `infrastructure/` | `Infrastructure::…` | Adapters: `Secrets` (Keychain through Security.framework, environment variables), `Generation` (Swift renderer, source file, build-phase installer), `Environments` (YAML), `Scanning`, `Diagnostics`, `Encryption`, `Configuration`, `Git` |
+| `interfaces/cli/` | `CLI` | `App` dispatches to a `Command` per command; commands parse into `Options`, return an exit status and never call `exit`; presenters render reports and fixes |
+| `interfaces/ruby_api/` | `Validation` | The public `Validation::Scanner` and `Validation::Validator` |
+| `bootstrap/` | `Bootstrap` | `Container`, which builds every use case and adapter; specs pass one that returns fakes |
+| `support/` | `Support` | The logger and string helpers, usable from every layer |
 
-Older require paths forward to the new code.
+Errors the tool raises on purpose inherit from `SecureKeys::Error` and carry an exit status; `CLI::App` turns them into a one-line message. `spec/` mirrors this layout.
 
 ### Tests
 
@@ -1058,11 +1036,10 @@ script/test-docker                                    # RuboCop + RSpec on Linux
 bundle exec ./bin/secure-keys --help                  # run the local CLI
 ```
 
-`script/test-xcode` copies the SwiftUI fixture to a temporary folder and builds it for device and simulator in three setups, using synthetic secrets:
+`script/test-xcode` copies the SwiftUI fixture to a temporary folder and builds it for device and simulator in two setups, using synthetic secrets:
 
 1. Build-phase mode.
 2. `--strict` mode, which must **fail** when a secret is interpolated.
-3. The deprecated XCFramework mode.
 
 Design notes: [`docs/ios-artifact-alternatives.md`](docs/ios-artifact-alternatives.md), [`docs/swift-safety-utilities.md`](docs/swift-safety-utilities.md), [`docs/architecture-proposal.md`](docs/architecture-proposal.md).
 

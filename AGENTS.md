@@ -8,7 +8,7 @@ Instructions for coding agents working in this repository. For user-facing docum
 
 - **Build-phase mode (default since 2.0).** `secure-keys source install --target App` adds an Xcode Run Script phase. On every build, `secure-keys source` reads secret names and values from macOS Keychain (local) or environment variables (CI), encrypts each value with its own AES-256-GCM key, and writes a git-ignored `.secure-keys/Generated/SecureKeys.swift` that is compiled into the app. When nothing changed, the file is left untouched so Xcode doesn't recompile it. `source uninstall --target App [--clean]` reverses `install`.
 - **Setup helpers.** `secure-keys keys add|list|remove` manages Keychain secrets in the layout `source` reads (values only from a hidden prompt or stdin). `secure-keys doctor` checks secrets, the Xcode integration and the toolchain without building, and exits 1 on a failed check.
-- **XCFramework mode (deprecated, removed in 3.0).** Bare `secure-keys`, `--xcframework` and `env generate`. Fix bugs there, but add no new features.
+- **XCFramework mode was removed in 3.0.** Only `source install` still unlinks an old `SecureKeys.xcframework`, to help people migrate.
 - **Validation.** `secure-keys validate scan` (credential patterns) and `validate lint` (secrets passed to print/logging calls in Swift and Objective-C), plus a Ruby API.
 - **`swift/SecureKeysMacros`.** An optional, separate SwiftPM package (`@Redacted`, `@Sensitive`, `#obfuscated`). It is not shipped in the gem.
 
@@ -16,20 +16,23 @@ Instructions for coding agents working in this repository. For user-facing docum
 
 ```text
 bin/secure-keys                 CLI entry point (sets up Bundler only in a source checkout)
-lib/secure_keys/                The implementation, in layers; dependencies point inward:
-  domain/                       secrets, environments, scanning rules (LineRule, SinkRule), findings
-  application/                  use cases: generate_source, generate_framework, scan_source, validate_secret,
-                                manage_keychain_secrets (keys), diagnose (doctor)
-  infrastructure/               Keychain/ENV, YAML, OpenSSL, Xcode project editing (install/uninstall),
-                                Swift generation, diagnostics inspectors (project, toolchain),
-                                git/hook_installer.rb (`hooks install|uninstall`)
+lib/secure_keys/                The implementation, in layers; each folder has its own namespace and
+                                dependencies point inward (domain <- application <- infrastructure/interfaces):
+  domain/                       SecureKeys::Domain — value objects and rules, no I/O: secrets (EncryptedSecret,
+                                SecretLocation), environments, scanning (rules, findings, baseline),
+                                secret_policy (patterns, entropy, ValidateSecret), diagnostics (Check, Fix), errors
+  application/                  SecureKeys::Application — use cases, no I/O: GenerateSource, ManageKeychainSecrets,
+                                Diagnose (+ diagnostics/*_checks.rb), ScanSource, EnvironmentCatalog
+  infrastructure/               SecureKeys::Infrastructure — adapters: secrets (Keychain via Fiddle, ENV),
+                                generation (renderer, source file, build-phase installer/uninstaller),
+                                environments (YAML), scanning, diagnostics inspectors, encryption, configuration, git
     generation/templates/build_phase/*.swift   Swift templates for build-phase mode
-  interfaces/cli/               option parsers, handlers, actions, logger; secret_selection.rb picks the
-                                environment and source for both `source` and `doctor`
-  interfaces/ruby_api/          public Ruby scanner and validator
-  bootstrap/                    default wiring
-lib/core, lib/environment, lib/validation, lib/services, lib/keys.rb
-                                Compatibility shims that forward old require paths. Do not add logic here.
+  interfaces/cli/               SecureKeys::CLI — App (dispatch, error handling), Command base, commands/*,
+                                Options, Settings, SecretSelection, EnvFile, presenters/*
+  interfaces/ruby_api/          SecureKeys::Validation — the public Scanner and Validator (stable names)
+  bootstrap/container.rb        SecureKeys::Bootstrap::Container — the composition root
+  support/                      SecureKeys::Support — logger and string helpers, usable from every layer
+  errors.rb                     SecureKeys::Error (exit_code) and UsageError
 lib/version.rb                  SecureKeys::VERSION, the single version source
 spec/                           RSpec; mirrors lib/
 swift/SecureKeysMacros/         optional Swift macro package with its own tests
@@ -42,7 +45,7 @@ docs/                           index.html (Pages site), guide.md, design notes
 
 ```bash
 bundle install
-bundle exec rspec                                   # all specs (~590)
+bundle exec rspec                                   # all specs (~560)
 bundle exec rspec spec/generation/source_renderer_spec.rb
 bundle exec rubocop                                 # must report no offenses
 bundle exec ./bin/secure-keys --help                # run the local CLI
@@ -57,7 +60,8 @@ CI (`.github/workflows/tests.yml`) runs RSpec, `script/test-xcode` and the macro
 
 - Specs tagged `:swift` (`spec/generation/binary_leak_spec.rb`, `redaction_spec.rb`) compile generated code with `swiftc` and skip themselves when it is missing. On a machine with only the Command Line Tools they run; `script/test-xcode` does not, because it needs full Xcode with the iOS SDKs.
 - The macro package uses Swift Testing with `SwiftSyntaxMacrosGenericTestSupport`, so it also runs without XCTest. If an incremental build fails with "TestingMacros plugin not found", delete `swift/SecureKeysMacros/.build`.
-- CLI help output is asserted in `spec/**/parser_spec.rb`. Update those expectations when you change an option or its description.
+- `spec/` mirrors `lib/secure_keys/` (`spec/domain`, `spec/application`, `spec/infrastructure`, `spec/interfaces/cli`, …). CLI help output is asserted in `spec/interfaces/cli/**`. Update those expectations when you change an option or its description.
+- Most command specs run `bin/secure-keys` as a subprocess; `spec/interfaces/cli/commands/keys_spec.rb` shows the in-process style (`CLI::App.new(container:, input:, out:)`) with a fake container, which is faster and preferred for new specs.
 - Add or update a spec with every behavior change. For a regression, check that the spec fails without the fix.
 
 ## Invariants of the generated Swift (do not break)
@@ -83,7 +87,9 @@ Templates use `<#placeholder#>` markers filled by `infrastructure/generation/sou
 - **Generation refuses** keys listed under `server_only` in `.secure-keys.yml`, and values matching a critical live-credential pattern, unless `--allow-production` is passed.
 - **The identifier can't be a secret name.** Its Keychain entry (service = account = identifier) holds the name list; `keys` refuses it and `doctor` flags it.
 - **The Keychain is reached through Fiddle, not a compiled extension.** `Infrastructure::SecurityFramework` calls Security.framework's `SecKeychain*Generic*` functions directly. Up to 2.1.0 the `osx_keychain` gem compiled C at runtime with RubyInline, which needed a compiler and broke between Ruby installs sharing an ABI. Fiddle ships with Ruby (a bundled gem from 3.5, hence the gemspec dependency).
-- **Options read `SECURE_KEYS_<NAME>`, never the bare `<NAME>`** (`CLI::OptionHandler` / `Fetchable`). Bare names like `OUTPUT`, `STAGED` or `VERBOSE` are set by shells, CI and Xcode for unrelated reasons. Only the deprecated `XCFRAMEWORK_*` names still work bare, because the README documents them; that goes with XCFramework mode in 3.0.
+- **Options read `SECURE_KEYS_<NAME>`, never the bare `<NAME>`** (`CLI::Options`). Bare names like `OUTPUT`, `STAGED` or `VERBOSE` are set by shells, CI and Xcode for unrelated reasons.
+- **Commands never call `exit`.** A command's `#call(argv)` returns the status; deliberate failures raise a `SecureKeys::Error` (or `UsageError`), and `CLI::App` prints the one-line message. Wire new dependencies through `Bootstrap::Container`, not `.new` inside a command.
+- **Diagnostics return fixes as data.** A failed `Domain::Diagnostics::Check` carries a `Fix` (`kind`, `details`); `CLI::Presenters::Fixes` turns it into the command to run. Keep CLI strings out of `application/`.
 - **CI detection counts any non-empty value** of the CI variables (Jenkins sets URLs, TeamCity a version), unless it is explicitly false (`CI=false`, `0`).
 - **Logger:** information goes to stdout; errors, warnings and deprecations go to stderr. Colors only on a terminal, and never with `NO_COLOR`.
 - **Xcodeproj's `PBXFileReference#build_files` forgets the remaining build files after one is removed.** Check every target's build phases before deleting a file reference (see `BuildPhaseUninstaller`).

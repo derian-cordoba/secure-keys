@@ -1,16 +1,7 @@
+require_relative '../errors'
+
 module SecureKeys
   module Domain
-    class SecretUnavailable < StandardError; end
-
-    # Raised when secret names cannot be turned into valid, unique Swift identifiers
-    class InvalidSecretName < StandardError; end
-
-    # Raised when a secret must not be embedded in an app binary
-    class SecretRejected < StandardError; end
-
-    # Raised when a secret already exists and the caller did not ask to replace it
-    class SecretConflict < StandardError; end
-
     class SecretName
       attr_reader :value
 

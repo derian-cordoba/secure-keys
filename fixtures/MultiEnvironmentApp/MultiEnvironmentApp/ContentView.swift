@@ -2,7 +2,7 @@
 //  ContentView.swift
 //  MultiEnvironmentApp
 //
-//  Demonstrates reading secrets from the SecureKeys xcframework.
+//  Demonstrates reading secrets from the generated SecureKeys.swift.
 //  The framework is generated per-environment by secure-keys; the key names
 //  remain constant across environments — only their encrypted values differ.
 //
@@ -11,7 +11,6 @@
 //
 
 import SwiftUI
-import SecureKeys
 
 struct ContentView: View {
 
@@ -22,8 +21,8 @@ struct ContentView: View {
         // In production builds, consume the values in your network layer or
         // configuration objects — never display or log them.
         #if DEBUG
-        print("[SecureKeys] apiKey       : \(key(for: .apiKey))")
-        print("[SecureKeys] analyticsKey : \(key(for: .analyticsKey))")
+        print("[SecureKeys] apiKey       : \(key(for: \.apiKey))")
+        print("[SecureKeys] analyticsKey : \(key(for: \.analyticsKey))")
         #endif
     }
 
@@ -39,7 +38,7 @@ struct ContentView: View {
                 .font(.title2)
                 .bold()
 
-            Text("Secrets loaded from SecureKeys xcframework.\nCheck the Xcode console for debug output.")
+            Text("Secrets loaded from the generated SecureKeys.swift.\nCheck the Xcode console for debug output.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

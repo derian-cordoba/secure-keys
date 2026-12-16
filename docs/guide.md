@@ -442,7 +442,7 @@ An app can always decrypt its own secrets, so a determined attacker with the app
 
 ## 9. Migrating from the XCFramework
 
-The XCFramework mode is deprecated and will be removed in 3.0. Moving off it takes one command and a search-and-replace:
+3.0 removed the XCFramework mode (bare `secure-keys`, `--xcframework`, `env generate`). Moving off it takes one command and a search-and-replace; to keep it a little longer, pin `gem 'secure-keys', '~> 2.1'`.
 
 ```bash
 secure-keys source install --target MyApp    # also unlinks the old SecureKeys.xcframework
@@ -518,7 +518,7 @@ Yes. The generated file only needs CryptoKit (macOS 10.15, iOS 13, tvOS 13, watc
 ## Further reading
 
 - [README: full CLI and Ruby API reference](https://github.com/derian-cordoba/secure-keys#readme)
-- [Why the XCFramework was deprecated](ios-artifact-alternatives.md)
+- [Why the XCFramework was removed](ios-artifact-alternatives.md)
 - [Design of the Swift safety utilities](swift-safety-utilities.md)
 - [Architecture of the Ruby code](architecture-proposal.md)
 

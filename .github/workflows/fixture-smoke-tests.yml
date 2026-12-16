@@ -128,34 +128,33 @@ jobs:
           bundle exec secure-keys env init 2>&1 && exit 1 || echo "✓ exits 1 on duplicate init"
           cd - && rm -rf "$tmp"
 
-      - name: "[generate] staging xcframework is produced"
+      - name: "[source] staging generates SecureKeys.swift from environment variables"
         run: |
-          bundle exec secure-keys env generate staging
-          test -d .secure-keys/staging/SecureKeys.xcframework \
-            || (echo "❌ .secure-keys/staging/SecureKeys.xcframework not found" && exit 1)
-          echo "✓ staging xcframework generated"
+          bundle exec secure-keys source --env staging --output .secure-keys/staging/SecureKeys.swift
+          grep -q 'static var `apiKey`' .secure-keys/staging/SecureKeys.swift \
+            || (echo "❌ staging SecureKeys.swift is missing apiKey" && exit 1)
+          echo "✓ staging source generated"
 
-      - name: "[generate] production xcframework is produced"
+      - name: "[source] production generates SecureKeys.swift from environment variables"
         run: |
-          bundle exec secure-keys env generate production
-          test -d .secure-keys/production/SecureKeys.xcframework \
-            || (echo "❌ .secure-keys/production/SecureKeys.xcframework not found" && exit 1)
-          echo "✓ production xcframework generated"
+          bundle exec secure-keys source --env production --output .secure-keys/production/SecureKeys.swift
+          grep -q 'static var `analyticsKey`' .secure-keys/production/SecureKeys.swift \
+            || (echo "❌ production SecureKeys.swift is missing analyticsKey" && exit 1)
+          echo "✓ production source generated"
 
-      - name: "[generate] unknown environment exits 1"
+      - name: "[source] unknown environment exits 1"
         run: |
-          bundle exec secure-keys env generate nonexistent 2>&1 && exit 1 || echo "✓ exits 1 for unknown environment"
+          bundle exec secure-keys source --env nonexistent 2>&1 && exit 1 || echo "✓ exits 1 for unknown environment"
 
-      - name: "[generate] missing name without --all exits 1"
-        run: |
-          bundle exec secure-keys env generate 2>&1 && exit 1 || echo "✓ exits 1 when name is missing"
+      - name: "[doctor] staging passes in CI mode"
+        run: bundle exec secure-keys doctor --env staging --ci
 
-      - name: Upload generated xcframeworks
+      - name: Upload generated sources
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: smoke-multi-environment-app
-          path: fixtures/MultiEnvironmentApp/.secure-keys/**/SecureKeys.xcframework
+          path: fixtures/MultiEnvironmentApp/.secure-keys/**/SecureKeys.swift
           if-no-files-found: warn
           retention-days: 3
 

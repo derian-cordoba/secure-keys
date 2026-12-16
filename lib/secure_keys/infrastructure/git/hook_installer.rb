@@ -1,3 +1,4 @@
+require_relative '../../errors'
 require 'fileutils'
 require_relative '../process/runner'
 
@@ -12,7 +13,7 @@ module SecureKeys
       # The command is placed inside ${SECURE_KEYS_COMMAND:-...}; keep it to plain words and paths
       COMMAND = %r{\A[\w./:@+=-]+(?: [\w./:@+=-]+)*\z}
 
-      class Error < StandardError; end
+      class Error < SecureKeys::Error; end
 
       # path: the hook file; status: :installed, :updated, :replaced, :removed or :absent;
       # backup: where a replaced hook was saved

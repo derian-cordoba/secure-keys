@@ -29,15 +29,14 @@ This fixture shows how to use `secure-keys env` to manage distinct secret sets a
 | `identifier` | Keychain service name (local) or prefix for env-var lookup (CI) |
 | `delimiter`  | Character that separates key names in the Keychain value |
 | `source`     | `keychain` (local dev) or `environment` (CI/CD) |
-| `keys`       | List of secret names to encrypt into the xcframework |
-| `output`     | Directory where `SecureKeys.xcframework` is written |
+| `keys`       | List of secret names to encrypt into the generated Swift source |
 
-When you run `secure-keys env generate <name>`, the tool:
+When the build phase runs `secure-keys source` with `SECURE_KEYS_ENV` set (or you run `secure-keys source --env <name>`), the tool:
 
 1. Reads the named environment block from `.secure-keys.yml`.
 2. Fetches each secret value from the Keychain or from environment variables (depending on `source`).
-3. Encrypts the values with AES-256-GCM.
-4. Writes the xcframework to the `output` path.
+3. Encrypts each value with its own AES-256-GCM key.
+4. Writes the git-ignored `.secure-keys/Generated/SecureKeys.swift`, which the app target compiles.
 
 ---
 
@@ -77,7 +76,6 @@ environments:
       - debugToken                  # Dev-only key
       - analyticsKey
       - featureFlagKey
-    output: .secure-keys/development
 
   staging:
     identifier: multi-env-app-staging
@@ -87,7 +85,6 @@ environments:
       - apiKey
       - analyticsKey
       - featureFlagKey
-    output: .secure-keys/staging
 
   production:
     identifier: multi-env-app-prod
@@ -96,7 +93,6 @@ environments:
     keys:
       - apiKey
       - analyticsKey               # Minimal surface area
-    output: .secure-keys/production
 ```
 
 Key design decisions:
@@ -138,26 +134,21 @@ security add-generic-password -a "$IDENTIFIER" -s "analyticsKey"   -w "<your-ana
 security add-generic-password -a "$IDENTIFIER" -s "featureFlagKey" -w "<your-feature-flag-key>" -U
 ```
 
-### 2 — Generate the development xcframework
+### 2 — Install the build phase
+
+Map each build configuration to an environment; every build then generates the matching secrets:
 
 ```bash
-secure-keys env generate development
-# or
-make generate-dev
+secure-keys source install --target MultiEnvironmentApp --environments Debug=development,Release=production
 ```
 
-The framework is written to `.secure-keys/development/SecureKeys.xcframework`.
+To generate one environment by hand (for example to inspect it), run `make generate-dev`, which writes `.secure-keys/development/SecureKeys.swift`.
 
-### 3 — Link the xcframework in Xcode
+### 3 — Check the setup
 
-In your Xcode project, under **General → Frameworks, Libraries, and Embedded Content**, add:
-
+```bash
+secure-keys doctor --env development
 ```
-.secure-keys/development/SecureKeys.xcframework
-```
-
-> [!NOTE]
-> Each environment produces a separate framework. You can maintain multiple Xcode schemes — one per environment — each pointing to the appropriate `.secure-keys/<environment>/SecureKeys.xcframework`.
 
 ---
 
@@ -177,7 +168,7 @@ Configure the following in your GitHub repository under **Settings → Environme
 | `production`| `PROD_API_KEY`           | Production API key |
 | `production`| `PROD_ANALYTICS_KEY`     | Production analytics key |
 
-The workflow injects each secret as an environment variable. `secure-keys env generate staging` reads those variables because `source: environment` is set for staging and production.
+The workflow injects each secret as an environment variable. `secure-keys source --env staging` reads those variables because `source: environment` is set for staging and production.
 
 ### Workflow overview
 
@@ -187,7 +178,7 @@ push to main branch     →  generate-production job → upload artifact
 workflow_dispatch       →  choose environment manually
 ```
 
-Artifacts are uploaded and retained for post-build consumption (e.g., embedding the xcframework in an archive job that follows).
+Artifacts are uploaded and retained for inspection. In a real pipeline the build phase generates the source during `xcodebuild`, so no artifact needs to be passed between jobs.
 
 ---
 
@@ -202,19 +193,18 @@ secure-keys env list
 # Compare two environments side by side
 secure-keys env diff development production
 
-# Generate for a specific environment
-secure-keys env generate development
-secure-keys env generate staging
-secure-keys env generate production
+# Generate the Swift source for a specific environment
+secure-keys source --env development --output .secure-keys/development/SecureKeys.swift
+secure-keys source --env staging --output .secure-keys/staging/SecureKeys.swift
 
-# Generate for every environment at once
-secure-keys env generate --all
+# Check an environment without building
+secure-keys doctor --env development
 
 # Show env subcommand help
 secure-keys env --help
 
 # Show generate subcommand help
-secure-keys env generate --help
+secure-keys source --help
 ```
 
 ### Make targets (convenience wrappers)
@@ -224,10 +214,10 @@ make init                          # Create .secure-keys.yml from default templa
 make list                          # List environments
 make diff ENV_A=development ENV_B=production   # Diff two environments
 make setup-dev                     # Install dev Keychain secrets
-make generate-dev                  # Generate development xcframework
-make generate-staging              # Generate staging xcframework
-make generate-production           # Generate production xcframework
-make generate-all                  # Generate all xcframeworks
+make generate-dev                  # Generate development SecureKeys.swift
+make generate-staging              # Generate staging SecureKeys.swift
+make generate-production           # Generate production SecureKeys.swift
+make generate-all                  # Generate all SecureKeys.swifts
 make clean                         # Delete all .secure-keys output directories
 ```
 
@@ -267,10 +257,10 @@ let key  = AppConstants.apiKey
 Keep the key list in each environment as small as possible. Only include secrets that the environment genuinely needs. `production` in this fixture intentionally omits `debugToken` and `featureFlagKey`.
 
 ### Never commit `.secure-keys/`
-Add `.secure-keys/` to your `.gitignore`. The xcframeworks contain AES-256-GCM encrypted values; while encrypted, committing them is still poor practice.
+`secure-keys` writes its own `.secure-keys/.gitignore`, but listing the folder in yours too is a good safety net. The generated source contains AES-256-GCM encrypted values; while encrypted, committing it is still poor practice.
 
 ```gitignore
-# Generated SecureKeys xcframeworks
+# Generated SecureKeys sources
 .secure-keys/
 ```
 
@@ -280,14 +270,14 @@ Use a unique `identifier` per environment (e.g., `my-app-dev`, `my-app-staging`,
 ### Production secrets only in CI
 Never install production secrets on a developer machine. Use `source: environment` for production and inject values exclusively through your CI/CD secrets store (GitHub Actions, CircleCI contexts, Fastlane Match, etc.).
 
-### Xcode scheme per environment
-Create one Xcode scheme for each environment. In the scheme's **Pre-actions**, run:
+### Build configuration per environment
+Map each build configuration to an environment once:
 
 ```bash
-secure-keys env generate development   # or staging, production
+secure-keys source install --target MultiEnvironmentApp --environments Debug=development,Release=production
 ```
 
-This auto-regenerates the xcframework before each build, keeping secrets in sync with the Keychain.
+The build phase then regenerates the source on every build, so secrets stay in sync with the Keychain or CI variables, and an unchanged build leaves the file alone.
 
 ### Diff before a release
 Run `secure-keys env diff staging production` before cutting a release to confirm the two environments share the expected keys and spot any configuration drift.

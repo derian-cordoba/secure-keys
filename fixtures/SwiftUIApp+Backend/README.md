@@ -3,7 +3,7 @@
 > [!WARNING]
 > For this fixture, the secrets are printed in the console for demonstration purposes. In a real-world scenario, you should never print secrets in the console, logs, or any other output.
 
-This fixture contains a SwiftUI app that consumes the `SecureKeys` xcframework to securely store and retrieve secrets.
+This fixture contains a SwiftUI app that reads its secrets from the encrypted `SecureKeys.swift` that `secure-keys` generates at build time.
 
 Also included is a backend project that provides an API for user authentication and retrieving super secrets, simulating a real-world scenario where the entire team works with a Secret Manager like `1Password`, `LastPass`, or `AWS Secrets Manager`.
 
@@ -20,12 +20,11 @@ To run the script, execute the following command:
 > [!IMPORTANT]
 > If you're running with `CI`, the secrets will not be installed in the Keychain. You must manually export the secrets as environment variables.
 
-Later, you can generate the `SecureKeys` xcframework by running the following command:
+Then add the build phase that generates the secrets on every build:
 
 ```bash
 # Running in the root project directory
-secure-keys \
-  --xcframework \
+secure-keys source install \
   --target "SwiftUIApp" \
   --xcodeproj "fixtures/SwiftUIApp+Backend/client/SwiftUIApp.xcodeproj"
 ```

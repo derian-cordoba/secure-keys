@@ -1,0 +1,93 @@
+require 'optparse'
+require_relative 'options'
+require_relative 'settings'
+require_relative 'secret_selection'
+require_relative '../../support/logger'
+require_relative '../../errors'
+
+module SecureKeys
+  module CLI
+    # What every command receives: the factory for use cases and adapters, the streams, the
+    # environment, and the dotenv file this run loaded (for `doctor`).
+    Context = Data.define(:container, :input, :out, :err, :env, :env_file)
+
+    # Base of every command. A command parses its own arguments into Options and returns an
+    # exit status from #call. It never calls `exit`: errors are raised (SecureKeys::Error,
+    # OptionParser::ParseError) and turned into messages and statuses by CLI::App.
+    #
+    # Status lines go through the logger; data (help, lists, reports) goes to context.out.
+    class Command
+      def initialize(context:)
+        @context = context
+      end
+
+      # @param argv [Array<String>] the arguments after the command name
+      # @return [Integer] the exit status
+      def call(argv)
+        raise NotImplementedError, "#{self.class} must implement #call(argv)"
+      end
+
+      private
+
+      def container
+        @context.container
+      end
+
+      def out
+        @context.out
+      end
+
+      def logger
+        Support::Logger
+      end
+
+      # Builds an OptionParser whose options write into a fresh Options. `-h` only records the
+      # request; the caller prints the help and returns 0.
+      # @yieldparam parser [OptionParser]
+      # @yieldparam values [Hash]
+      # @return [Array(OptionParser, Options)]
+      def parser(banner)
+        values = {}
+        parser = OptionParser.new(banner)
+        parser.separator('')
+        yield(parser, values)
+        [parser, Options.new(values, env: @context.env)]
+      end
+
+      # Parses +argv+ in place, so positional arguments are left in it, and turns on verbose
+      # logging when asked
+      def parse!(parser, options, argv)
+        parser.parse!(argv)
+        Support::Logger.verbose_check = -> { true } if options.flag?(:verbose)
+        options
+      end
+
+      def settings(options)
+        Settings.new(options:, env: @context.env)
+      end
+
+      # Where secrets come from: --env (or SECURE_KEYS_ENV), else --identifier and CI detection
+      def selection(options)
+        SecretSelection.new(
+          environment_name: options[:env],
+          settings: settings(options),
+          catalog: container.environment_catalog
+        )
+      end
+
+      def help(parser)
+        out.puts(parser)
+        0
+      end
+
+      def paint(text, color)
+        Support::Logger.paint(text, color, out)
+      end
+
+      # The first *.xcodeproj in the current folder, unless --xcodeproj says otherwise
+      def project_path(options)
+        options[:xcodeproj] || Dir.glob('*.xcodeproj').first
+      end
+    end
+  end
+end
