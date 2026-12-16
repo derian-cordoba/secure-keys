@@ -1,7 +1,7 @@
 # Secure Key Generator for iOS Projects
 
 <div style="display: flex; gap: 10px; padding-bottom: 20px;">
-  <img src="https://img.shields.io/badge/version-2.1.0-cyan" alt="SecureKeys version">
+  <img src="https://img.shields.io/badge/version-3.0.0-cyan" alt="SecureKeys version">
   <img src="https://img.shields.io/badge/iOS-^13.0-blue" alt="iOS version 13.0">
   <img src="https://img.shields.io/badge/Ruby-^3.3.6-red" alt="Ruby version 3.3.6">
   <img src="https://img.shields.io/badge/Swift-6.1%2B%20for%20key%20paths-orange" alt="Swift 6.1+ for key paths">
@@ -990,9 +990,9 @@ The environment and source are chosen exactly as `secure-keys source` chooses th
 | `key(for: \.apiKey)` doesn't compile on an older Xcode | Key paths to static properties need Swift 6.1 (Xcode 16.3+). Use `SecureKeys.apiKey` on older toolchains |
 | `Secret 'x' looks like a … Keep it on a server` / `Server-only secrets cannot be embedded` | Move that key to your server and list it under `server_only`, or pass `--allow-production` if embedding it is intended |
 | Unrelated deprecations fail the build after `--strict` | `-Werror DeprecatedDeclaration` covers the whole target. Fix those deprecations or use `--redacted` |
-| `linked to incompatible … libruby` when reading the Keychain | Versions up to 2.1.0 compiled a Keychain extension with RubyInline, and another Ruby with the same ABI had built it. Since 2.1.1 secure-keys calls Security.framework directly and compiles nothing; upgrade, then delete `~/.ruby_inline` |
-| Errors are missing from a log that captures stdout | Since 2.1.1, errors, warnings and deprecations go to stderr. Capture both, for example `2>&1` |
-| Options change when an unrelated variable such as `OUTPUT` or `VERBOSE` is set | Fixed in 2.1.1: options read only `SECURE_KEYS_<NAME>` variables |
+| `linked to incompatible … libruby` when reading the Keychain | Versions up to 2.1.0 compiled a Keychain extension with RubyInline, and another Ruby with the same ABI had built it. Since 3.0 secure-keys calls Security.framework directly and compiles nothing; upgrade, then delete `~/.ruby_inline` |
+| Errors are missing from a log that captures stdout | Since 3.0, errors, warnings and deprecations go to stderr. Capture both, for example `2>&1` |
+| Options change when an unrelated variable such as `OUTPUT` or `VERBOSE` is set | Fixed in 3.0: options read only `SECURE_KEYS_<NAME>` variables |
 | `xcodebuild` fails with a Command Line Tools error | `sudo xcode-select -s /Applications/Xcode.app` |
 
 ## Contributing
