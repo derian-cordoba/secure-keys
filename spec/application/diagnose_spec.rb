@@ -213,10 +213,10 @@ describe(SecureKeys::Application::Diagnose) do
       Struct.new(:path, :mode).new(path, mode)
     end
 
-    it('should pass an explicit file, warn about an implicit one and say nothing otherwise') do
+    it('should pass an explicit file, warn about a skipped ./.env and say nothing otherwise') do
       expect(diagnose.env_file(loaded: loaded('ci.env', :explicit)).map(&:status)).to(eq([:pass]))
-      implicit = diagnose.env_file(loaded: loaded('.env', :implicit)).first
-      expect([implicit.status, implicit.fix.to_h]).to(eq([:warn, { kind: :pin_env_file, details: { path: '.env' } }]))
+      skipped = diagnose.env_file(loaded: loaded('.env', :skipped)).first
+      expect([skipped.status, skipped.fix.to_h]).to(eq([:warn, { kind: :load_env_file, details: { path: '.env' } }]))
       expect(diagnose.env_file(loaded: loaded(nil, :none))).to(be_empty)
       expect(diagnose.env_file(loaded: nil)).to(be_empty)
     end

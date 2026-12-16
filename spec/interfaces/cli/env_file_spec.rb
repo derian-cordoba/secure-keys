@@ -51,15 +51,13 @@ describe(SecureKeys::CLI::EnvFile) do
       .to(raise_error(described_class::Error, "Couldn't read the env file nope.env (ENOENT)"))
   end
 
-  it('should still load ./.env implicitly, with a deprecation warning') do
+  it('should leave ./.env alone unless asked, and report it as skipped') do
     File.write('.env', "APIKEY=x\n")
-    allow(SecureKeys::Support::Logger).to(receive(:deprecated))
 
     loaded, = prepare('source')
 
-    expect(loaded.to_h).to(eq(path: '.env', mode: :implicit))
-    expect(loads).to(eq([['.env', true]]))
-    expect(SecureKeys::Support::Logger).to(have_received(:deprecated).with(message: /--env-file .env.*removed in 3.0/))
+    expect(loaded.to_h).to(eq(path: '.env', mode: :skipped))
+    expect(loads).to(be_empty)
   end
 
   it('should load nothing without a .env, or with --no-env-file even when SECURE_KEYS_ENV_FILE is set') do
@@ -70,12 +68,5 @@ describe(SecureKeys::CLI::EnvFile) do
     loaded, argv = prepare('source', '--no-env-file')
 
     expect([loaded.mode, argv, loads]).to(eq([:none, %w[source], []]))
-  end
-
-  it('should skip an implicit .env that cannot be read, as inside a sandboxed build phase') do
-    File.write('.env', "APIKEY=x\n")
-    sandboxed = described_class.new(variables:, loader: ->(_path, **) { raise Errno::EPERM })
-
-    expect(sandboxed.prepare!(argv: []).mode).to(eq(:none))
   end
 end

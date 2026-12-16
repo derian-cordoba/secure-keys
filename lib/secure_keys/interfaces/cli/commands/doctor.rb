@@ -100,7 +100,7 @@ module SecureKeys
           end
           # Handled by CLI::EnvFile before this parser runs; listed here for --help
           parser.on('--env-file PATH', String, 'Load variables from a dotenv file (default: $SECURE_KEYS_ENV_FILE)')
-          parser.on('--no-env-file', 'Load no dotenv file, not even ./.env')
+          parser.on('--no-env-file', 'Load no dotenv file, even if SECURE_KEYS_ENV_FILE is set')
 
           parser.separator('')
           parser.separator('Examples:')

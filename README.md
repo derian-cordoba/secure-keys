@@ -414,7 +414,7 @@ SECURE_KEYS_ENV_FILE=ci.env secure-keys doctor
 secure-keys source --no-env-file      # load no file at all
 ```
 
-Without either option, a `.env` in the current folder is still loaded, as in 2.0, but with a deprecation warning. The build phase runs from `$SRCROOT`, so a stray `.env` there could supply secret values without you noticing. Implicit loading will be removed in 3.0. Pass `--env-file .env` to keep using it, or `--no-env-file` to make sure nothing is loaded. `secure-keys doctor` reports which file a run loaded.
+Nothing else is loaded: since 3.0, a `.env` in the current folder is no longer picked up implicitly. The build phase runs from `$SRCROOT`, so a stray `.env` there could supply secret values without you noticing. Pass `--env-file .env` if its values are meant for secure-keys; `secure-keys doctor` warns when it finds a `.env` it didn't load, and reports which file a run loaded.
 
 ## Multiple environments
 
@@ -768,7 +768,7 @@ Generate the encrypted Swift source (run by the Xcode build phase):
     -i, --identifier IDENTIFIER      Key list identifier (default: "secure-keys")
     -d, --delimiter DELIMITER        Key list delimiter (default: ",")
         --env-file PATH              Load variables from a dotenv file (default: $SECURE_KEYS_ENV_FILE)
-        --no-env-file                Load no dotenv file, not even ./.env
+        --no-env-file                Load no dotenv file, even if SECURE_KEYS_ENV_FILE is set
 
 Install the build phase (secure-keys source install):
     -t, --target NAME                Xcode target that compiles the secrets
@@ -823,7 +823,7 @@ set up, without printing any value. Exits 1 when a check fails.
     -i, --identifier IDENTIFIER      Key list identifier (default: "secure-keys")
     -d, --delimiter DELIMITER        Key list delimiter (default: ",")
         --env-file PATH              Load variables from a dotenv file (default: $SECURE_KEYS_ENV_FILE)
-        --no-env-file                Load no dotenv file, not even ./.env
+        --no-env-file                Load no dotenv file, even if SECURE_KEYS_ENV_FILE is set
 ```
 
 </details>

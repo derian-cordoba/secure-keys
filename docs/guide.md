@@ -330,7 +330,7 @@ To keep values in a dotenv file instead, pass `--env-file` or set `SECURE_KEYS_E
 secure-keys source --env-file .env.development
 ```
 
-A `.env` in the project folder is still picked up without being asked, but that is deprecated and ends in 3.0. Use `--env-file .env` to keep it, or `--no-env-file` in CI to make sure no file is loaded.
+A `.env` in the project folder isn't loaded unless you ask for it with `--env-file .env` (since 3.0). `secure-keys doctor` warns when it finds one it didn't load.
 
 ---
 
