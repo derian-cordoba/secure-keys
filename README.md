@@ -803,6 +803,8 @@ extension Session: CustomStringConvertible, CustomDebugStringConvertible, Custom
 
 Anything an app can decrypt, someone with the app can decrypt too. `secure-keys` keeps secrets out of your **repository** and makes them **expensive to extract** from the binary. It can't make an embedded secret impossible to extract.
 
+The full [threat model](docs/threat-model.md) lists each adversary, the controls and the specs that enforce them. To report a vulnerability, see [`SECURITY.md`](SECURITY.md).
+
 ```mermaid
 flowchart LR
     subgraph build["At build time (secure-keys source)"]
