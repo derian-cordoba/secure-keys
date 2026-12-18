@@ -480,7 +480,7 @@ Comparing: development → production
 ## Secret-access analytics
 
 > [!NOTE]
-> In progress for 3.1.0. The setup below is available now. The generated reporter API (`SecureKeys.setAccessReporter`, with Local, Firebase and custom reporters) comes next.
+> In progress for 3.1.0. Everything below works now except the built-in Firebase reporter, which comes next.
 
 Debug builds, or whichever configurations you choose, can report when client code reads a secret: which ones are actually used, how often, and in which build. An event carries an **opaque ID** for the secret, such as `sk_3f9a1c0e7b2d4a6f`, never its name or value. That keeps the guarantee that secret names don't appear in the app.
 
@@ -503,6 +503,47 @@ secure-keys analytics names sk_3f9a1c0e7b2d4a6f                 # which secret i
 - **How the IDs work:** each ID is an HMAC-SHA256 of the secret name, keyed with a salt that never goes into the app. CI reads the salt from `SECURE_KEYS_ANALYTICS_SALT`, and your machine reads it from the Keychain. IDs stay stable while the salt stays the same. A new salt (`analytics init --force`) changes every ID, so dashboards start over.
 - **Reading IDs back:** generation writes the map from IDs to names to `.secure-keys/access-ids.json`. It's git-ignored, owner-readable only and never compiled into the app. `analytics names` reads it.
 - **Checking the setup:** `secure-keys doctor` reports whether analytics is on and where the salt comes from, and tells you what to run when it's missing.
+
+**In the app:** configure analytics once, at launch. Builds of a configuration listed under `configurations` get the API below. Other builds contain no analytics code at all.
+
+```swift
+// Built in: logs each read with os_log (ID only) and counts events in memory
+let local = SecureKeys.Analytics.LocalReporter()
+SecureKeys.Analytics.configure(reporter: local)
+print(local.eventCounts())   // ["sk_3f9a1c0e7b2d4a6f": 1, …]
+
+// Any platform: conform to the Reporter protocol
+struct MixpanelReporter: SecureKeys.Analytics.Reporter {
+    func report(_ event: SecureKeys.Analytics.Event) {
+        Mixpanel.mainInstance().track(event: SecureKeys.Analytics.eventName,
+                                      properties: ["secret_id": event.secretID, "configuration": event.configuration])
+    }
+}
+SecureKeys.Analytics.configure(reporters: [local, MixpanelReporter()])
+
+// Your own rule for which reads become events (the default comes from .secure-keys.yml)
+struct PaymentsOnly: SecureKeys.Analytics.Policy {
+    func shouldReport(_ event: SecureKeys.Analytics.Event) -> Bool { event.secretID == "sk_3f9a1c0e7b2d4a6f" }
+}
+SecureKeys.Analytics.configure(reporter: MixpanelReporter(), policy: PaymentsOnly())
+
+SecureKeys.Analytics.reset()   // stop reporting
+```
+
+Each read passes through three roles, each behind a protocol: a tracker records the read, a **policy** decides whether it becomes an event, and a **reporter** delivers it.
+
+| Built in | Role | What it does |
+|---|---|---|
+| `FirstReadPolicy` | Policy | Each secret's first read, until analytics is configured again (the `first_per_launch` default) |
+| `EveryReadPolicy(sampleRate:)` | Policy | Every read, or a random sample (`every_read`) |
+| `LocalReporter` | Reporter | `os_log` at debug level (ID only) plus in-memory counts (`eventCounts()`) |
+| `CompositeReporter` | Reporter | Several reporters at once; this is what `configure(reporters:)` uses |
+
+- **When a read counts:** a read is reported when generated code decrypts a secret. In redacted mode that's each `reveal()` or `withValue`, not merely touching `SecureKeys.apiKey`. Reads before a reporter is set aren't reported.
+- **How often:** `.secure-keys.yml` picks the default policy: `first_per_launch` uses `FirstReadPolicy()`, and `every_read` uses `EveryReadPolicy(sampleRate:)`. Pass `policy:` to `configure` to override it.
+- **Threads:** the reporter runs on the thread that read the secret, so keep it cheap and hand work off. The registration is thread-safe and compiles under Swift 6 strict concurrency.
+- **Configuration:** the build phase takes the configuration from Xcode (`$CONFIGURATION`). When you run `secure-keys source` by hand, pass `--configuration Debug`.
+- **Missing salt:** a build that should include the hook but has no salt stops with the command to run, instead of silently leaving the hook out.
 
 ## Secret scanning and linting
 
@@ -796,6 +837,7 @@ Generate the encrypted Swift source (run by the Xcode build phase):
         --ci                         Read secrets from environment variables (default: auto-detected)
     -i, --identifier IDENTIFIER      Key list identifier (default: "secure-keys")
     -d, --delimiter DELIMITER        Key list delimiter (default: ",")
+        --configuration NAME         Build configuration, for analytics (default: $CONFIGURATION, set by Xcode)
         --env-file PATH              Load variables from a dotenv file (default: $SECURE_KEYS_ENV_FILE)
         --no-env-file                Load no dotenv file, even if SECURE_KEYS_ENV_FILE is set
 

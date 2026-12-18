@@ -2,6 +2,7 @@ require 'open3'
 require 'tmpdir'
 require 'xcodeproj'
 require 'openssl'
+require 'json'
 require 'secure_keys/infrastructure/generation/source_file'
 
 describe('secure-keys source') do
@@ -256,6 +257,36 @@ describe('secure-keys source') do
 
       expect(code).to(eq(1))
       expect(log).to(include("Couldn't read the env file nope.env"))
+    end
+  end
+
+  # MARK: analytics
+
+  context('with analytics on in .secure-keys.yml') do
+    let(:env) { ci_env.merge('SECURE_KEYS_ANALYTICS_SALT' => 'z' * 64) }
+    let(:map) { File.join(dir, '.secure-keys/access-ids.json') }
+
+    before(:each) do
+      File.write(File.join(dir, '.secure-keys.yml'), "analytics:\n  enabled: true\n")
+    end
+
+    it('should add the access hook to a Debug build and write the ID map') do
+      log, code = run(env: env.merge('CONFIGURATION' => 'Debug'))
+
+      expect(code).to(eq(0), log)
+      expect(log).to(include('(analytics: first_per_launch)'))
+      expect(File.read(output)).to(include('_secureKeysReport("sk_', 'protocol SecureKeysAnalyticsReporter'))
+      expect(File.read(output)).not_to(include('github-token'))
+      expect(JSON.parse(File.read(map))['ids'].values).to(contain_exactly('apiKey', 'github-token'))
+    end
+
+    it('should leave Release builds without any analytics code, and take --configuration when run by hand') do
+      run(env: env.merge('CONFIGURATION' => 'Release'))
+      expect(File.read(output)).not_to(include('_secureKeysReport', 'AnalyticsReporter'))
+      expect(File.exist?(map)).to(be(false))
+
+      run('--configuration', 'Debug', env:)
+      expect(File.read(output)).to(include('_secureKeysReport'))
     end
   end
 

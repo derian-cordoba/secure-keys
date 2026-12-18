@@ -92,7 +92,16 @@ module SecureKeys
         def active_for?(configuration)
           enabled && configurations.include?(configuration.to_s)
         end
+
+        # What the generated code of a +configuration+ build needs
+        def hook(configuration:)
+          Hook.new(report:, sample_rate:, configuration: configuration.to_s, event_name:)
+        end
       end
+
+      # The generated access hook of one build: how often to report, the configuration it was
+      # built with, and the event name the built-in platform reporters log
+      Hook = Data.define(:report, :sample_rate, :configuration, :event_name)
     end
   end
 end

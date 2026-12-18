@@ -36,15 +36,34 @@ module SecureKeys
             redacted: options.flag?(:redacted)
           ).call(
             request: request(selection:, options:),
-            output:
+            output:,
+            analytics: (analytics = analytics_request(options))
           )
 
+          suffix = analytics ? " (analytics: #{analytics.hook.report})" : ''
           if result.written
-            logger.success(message: "Generated #{result.names.length} secret(s) in #{output}")
+            logger.success(message: "Generated #{result.names.length} secret(s) in #{output}#{suffix}")
           else
-            logger.success(message: "#{output} is up to date (#{result.names.length} secret(s) unchanged)")
+            logger.success(message: "#{output} is up to date (#{result.names.length} secret(s) unchanged)#{suffix}")
           end
           0
+        end
+
+        # The access hook, when .secure-keys.yml turns analytics on for this build's configuration
+        # (Xcode's CONFIGURATION, or --configuration when run by hand)
+        def analytics_request(options)
+          configuration = options[:configuration] || @context.env.fetch('CONFIGURATION', nil)
+          settings = container.environment_repository.analytics
+          return unless settings.active_for?(configuration)
+
+          salt = container.analytics_salt_store(env: @context.env).fetch
+          if salt.to_s.empty?
+            raise Domain::SecretUnavailable,
+                  "Analytics is on for #{configuration} builds but there is no salt: run `secure-keys analytics init` " \
+                  '(in CI, set SECURE_KEYS_ANALYTICS_SALT)'
+          end
+
+          Application::AnalyticsRequest.new(hook: settings.hook(configuration:), ids: container.secret_ids(salt:), map: container.analytics_id_map)
         end
 
         def request(selection:, options:)
@@ -162,6 +181,9 @@ module SecureKeys
           end
           parser.on('-d', '--delimiter DELIMITER', String, 'Key list delimiter (default: ",")') do |value|
             values[:delimiter] = value
+          end
+          parser.on('--configuration NAME', String, 'Build configuration, for analytics (default: $CONFIGURATION, set by Xcode)') do |value|
+            values[:configuration] = value
           end
           # Handled by CLI::EnvFile before this parser runs; listed here for --help
           parser.on('--env-file PATH', String, 'Load variables from a dotenv file (default: $SECURE_KEYS_ENV_FILE)')
