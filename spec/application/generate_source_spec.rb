@@ -1,6 +1,8 @@
 require 'tmpdir'
 require 'secure_keys/application/generate_source'
 require 'secure_keys/infrastructure/generation/source_file'
+require 'secure_keys/domain/analytics/settings'
+require 'secure_keys/infrastructure/analytics/secret_ids'
 require 'secure_keys/domain/secret_policy/validate_secret'
 require 'secure_keys/infrastructure/configuration/min_length'
 require 'secure_keys/infrastructure/encryption/aes_gcm'
@@ -32,7 +34,7 @@ describe(SecureKeys::Application::GenerateSource) do
 
   def rendered
     captured = nil
-    allow(renderer).to(receive(:render)) { |secrets:| captured = secrets }
+    allow(renderer).to(receive(:render)) { |secrets:, **| captured = secrets }
     yield
     captured
   end
@@ -124,7 +126,7 @@ describe(SecureKeys::Application::GenerateSource) do
       FileUtils.rm_rf(dir)
     end
 
-    def generate(redacted: false, **request_options)
+    def generate(redacted: false, analytics: nil, **request_options)
       described_class.new(
         source:,
         cipher_factory: ->(key: nil) { SecureKeys::Infrastructure::Encryption::AesGcm.new(key:) },
@@ -132,7 +134,7 @@ describe(SecureKeys::Application::GenerateSource) do
         writer: file,
         inspector:,
         previous: file
-      ).call(request: request(**request_options), output:)
+      ).call(request: request(**request_options), output:, analytics:)
     end
 
     def nonces
@@ -195,6 +197,33 @@ describe(SecureKeys::Application::GenerateSource) do
       generate
 
       expect(nonces).to(eq(first))
+    end
+
+    # MARK: analytics
+
+    context('with analytics') do
+      let(:map) { double('map', write: nil) }
+      let(:hook) { SecureKeys::Domain::Analytics::Settings.new(enabled: true).hook(configuration: 'Debug') }
+      let(:analytics) do
+        SecureKeys::Application::AnalyticsRequest.new(hook:, ids: SecureKeys::Infrastructure::Analytics::SecretIds.new(salt: 'a' * 64), map:)
+      end
+
+      it('should give every secret its opaque ID, write the map, and report reads in the source') do
+        generate(analytics:)
+
+        ids = SecureKeys::Infrastructure::Analytics::SecretIds.new(salt: 'a' * 64).assign(%w[apiKey github-token])
+        expect(map).to(have_received(:write).with(ids:))
+        expect(File.read(output)).to(include(*ids.values.map { |id| "_secureKeysReport(\"#{id}\")" }))
+        expect(File.read(output)).not_to(include('github-token'))
+      end
+
+      it('should leave an unchanged analytics build alone, and rewrite when analytics is turned on or off') do
+        expect(generate.written).to(be(true))
+        expect(generate(analytics:).written).to(be(true))
+        expect(generate(analytics:).written).to(be(false))
+        expect(generate.written).to(be(true))
+        expect(File.read(output)).not_to(include('_secureKeysReport'))
+      end
     end
   end
 end

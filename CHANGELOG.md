@@ -8,7 +8,15 @@
   - An `analytics:` block in `.secure-keys.yml` sets `enabled`, `configurations` (default Debug), `report` (`first_per_launch` or `every_read`), `sample_rate` and `event_name`. It's validated, and `env init` writes it commented out.
   - `secure-keys analytics init` creates the salt that turns secret names into opaque IDs. `analytics salt` prints it for CI (`SECURE_KEYS_ANALYTICS_SALT`), and `analytics names` maps IDs back to names.
   - `doctor` reports whether analytics is on and where the salt comes from.
-  - The generated reporter API follows in the next change.
+- **Secret-access analytics: the generated hook.**
+  - Builds whose configuration is listed under `analytics.configurations` get `SecureKeys.Analytics`:
+    - `configure(reporter:policy:)`, `configure(reporters:policy:)` and `reset()`;
+    - an `Event` with an opaque `secretID`, the build `configuration` and the `date`;
+    - the `Reporter` and `Policy` protocols, for any platform or rule.
+  - Built in: `FirstReadPolicy`, `EveryReadPolicy(sampleRate:)`, `LocalReporter` and `CompositeReporter`. The default policy follows `report` / `sample_rate` in `.secure-keys.yml`.
+  - Reads are reported when generated code decrypts a secret; in redacted mode, on `reveal()` and `withValue`.
+  - The configuration comes from Xcode's `CONFIGURATION`, or `source --configuration` when run by hand.
+  - A build that should include the hook but has no salt fails with the fix. Other builds are byte-for-byte unchanged.
 
 ## 3.0.0
 

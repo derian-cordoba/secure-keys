@@ -1,5 +1,6 @@
 require 'secure_keys/domain/secrets/encrypted_secret'
 require 'secure_keys/infrastructure/generation/source_renderer'
+require 'secure_keys/domain/analytics/settings'
 require 'secure_keys/infrastructure/encryption/aes_gcm'
 
 describe(SecureKeys::Infrastructure::Generation::SourceRenderer) do
@@ -157,5 +158,59 @@ describe(SecureKeys::Infrastructure::Generation::SourceRenderer) do
   it('should reject an unsupported access level or type name') do
     expect { described_class.new(access_level: 'open') }.to(raise_error(SecureKeys::Domain::InvalidSecretName))
     expect { described_class.new(type_name: 'Bad Name') }.to(raise_error(SecureKeys::Domain::InvalidSecretName))
+  end
+
+  # MARK: analytics
+
+  context('with analytics') do
+    let(:hook) { SecureKeys::Domain::Analytics::Settings.new(enabled: true).hook(configuration: 'Debug') }
+
+    def with_id(entry, id)
+      entry.with(access_id: id)
+    end
+
+    it('should add no analytics code without a hook') do
+      source = described_class.new.render(secrets: [secret('apiKey', 'v')])
+
+      expect(source).not_to(include('_secureKeysReport', 'AnalyticsReporter', 'import os', 'Access('))
+    end
+
+    it('should report each read by ID through the generated protocol and registry') do
+      source = described_class.new.render(secrets: [with_id(secret('apiKey', 'v'), 'sk_0001')], analytics: hook)
+
+      expect(source).to(
+        include(
+          '_secureKeysReport("sk_0001")',
+          'protocol SecureKeysAnalyticsReporter: Sendable',
+          'protocol SecureKeysAnalyticsPolicy: Sendable',
+          'static func configure(reporter: any Reporter, policy: any Policy = defaultPolicy())',
+          'final class LocalReporter',
+          'static let eventName = "secure_keys_access"',
+          'FirstReadPolicy()',
+          'import os'
+        )
+      )
+    end
+
+    it('should require an ID for every secret, and keep only plain words of the configuration name') do
+      expect { described_class.new.render(secrets: [secret('apiKey', 'v')], analytics: hook) }.to(raise_error(ArgumentError, /access_id/))
+
+      odd = SecureKeys::Domain::Analytics::Settings.new(enabled: true).hook(configuration: 'Debug"); evil("')
+      source = described_class.new.render(secrets: [with_id(secret('apiKey', 'v'), 'sk_1')], analytics: odd)
+      expect(source).to(include('static let buildConfiguration = "Debug evil"'))
+    end
+
+    it('should make the configured report cadence the default policy') do
+      every = SecureKeys::Domain::Analytics::Settings.new(enabled: true, report: :every_read, sample_rate: 0.25).hook(configuration: 'Debug')
+      source = described_class.new.render(secrets: [with_id(secret('apiKey', 'v'), 'sk_1')], analytics: every)
+
+      expect(source).to(include('EveryReadPolicy(sampleRate: 0.25)', '25% of reads are reported'))
+    end
+
+    it('should name the protocol after --type-name') do
+      source = described_class.new(type_name: 'AppSecrets').render(secrets: [with_id(secret('apiKey', 'v'), 'sk_1')], analytics: hook)
+
+      expect(source).to(include('protocol AppSecretsAnalyticsReporter', 'AppSecrets.Analytics.tracker.record('))
+    end
   end
 end

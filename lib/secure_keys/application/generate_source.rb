@@ -11,6 +11,10 @@ module SecureKeys
     # names: the Swift property names; written: false when the file on disk was already up to date
     SourceResult = Data.define(:names, :written)
 
+    # The access hook of an analytics build.
+    # hook: Domain::Analytics::Hook; ids: [#assign] names => opaque IDs; map: [#write] the ID map
+    AnalyticsRequest = Data.define(:hook, :ids, :map)
+
     # Encrypts every requested secret with its own key and writes a Swift source file
     # that is compiled directly into the app target (build-phase mode).
     class GenerateSource
@@ -38,7 +42,8 @@ module SecureKeys
       end
 
       # @return [SourceResult]
-      def call(request:, output:)
+      # @param analytics [AnalyticsRequest, nil] include the access hook (nil: no analytics code at all)
+      def call(request:, output:, analytics: nil)
         names = resolve_names(request:)
         reject_server_only!(names:, request:)
         # Fail on bad names before touching the Keychain (which may prompt the user)
@@ -52,11 +57,12 @@ module SecureKeys
           [name, value.to_s]
         end
 
+        access_ids = assign_access_ids(names:, analytics:)
         swift_names = names.map(&:swift_name)
-        return SourceResult.new(names: swift_names, written: false) if unchanged?(values:, output:)
+        return SourceResult.new(names: swift_names, written: false) if unchanged?(values:, output:, access_ids:, hook: analytics&.hook)
 
-        secrets = values.map { |name, value| encrypt(name:, value:) }
-        @writer.write(path: output, content: @renderer.render(secrets:))
+        secrets = values.map { |name, value| encrypt(name:, value:, access_id: access_ids[name.value]) }
+        @writer.write(path: output, content: @renderer.render(secrets:, analytics: analytics&.hook))
 
         SourceResult.new(names: swift_names, written: true)
       end
@@ -97,20 +103,35 @@ module SecureKeys
       # changes (new random keys). So render the current values with the previous file's keys, nonces
       # and key shares: identical output means the values, names, options and templates are all
       # unchanged. That render reuses nonces, so it is only compared, never written.
-      def unchanged?(values:, output:)
+      def unchanged?(values:, output:, access_ids:, hook:)
         previous = @previous&.read(path: output)
         return false unless previous && previous.entries.map(&:name) == values.map { |name, _| name.swift_name }
 
         replay = values.zip(previous.entries).map do |(name, value), entry|
           encryption = @cipher_factory.call(key: entry.key).encrypt(value:, iv: entry.nonce)
-          Domain::EncryptedSecret.from_encryption(name: name.swift_name, encryption:, key: entry.key, shares: entry.shares)
+          Domain::EncryptedSecret.from_encryption(
+            name: name.swift_name,
+            encryption:,
+            key: entry.key,
+            shares: entry.shares,
+            access_id: access_ids[name.value]
+          )
         end
-        @renderer.render(secrets: replay) == previous.content
+        @renderer.render(secrets: replay, analytics: hook) == previous.content
       end
 
-      def encrypt(name:, value:)
+      # Opaque IDs for an analytics build (and the map back to names); none otherwise
+      def assign_access_ids(names:, analytics:)
+        return {} unless analytics
+
+        ids = analytics.ids.assign(names.map(&:value))
+        analytics.map.write(ids:)
+        ids
+      end
+
+      def encrypt(name:, value:, access_id: nil)
         cipher = @cipher_factory.call
-        Domain::EncryptedSecret.from_encryption(name: name.swift_name, encryption: cipher.encrypt(value:), key: cipher.secure_key_bytes)
+        Domain::EncryptedSecret.from_encryption(name: name.swift_name, encryption: cipher.encrypt(value:), key: cipher.secure_key_bytes, access_id:)
       end
     end
   end

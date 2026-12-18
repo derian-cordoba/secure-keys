@@ -1,5 +1,6 @@
 require 'openssl'
 require_relative '../../domain/errors'
+require_relative 'salt_store'
 
 module SecureKeys
   module Infrastructure

@@ -8,6 +8,7 @@
 }
 
 <#accessors#>
+<#analytics#>
 
 <#firstShares#>
 

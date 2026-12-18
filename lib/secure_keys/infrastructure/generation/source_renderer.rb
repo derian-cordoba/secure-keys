@@ -48,15 +48,21 @@ module SecureKeys
         # @param secrets [Array<Domain::EncryptedSecret>] with Swift names; +shares+, when set, reproduces a
         #   previous file instead of splitting +key+ anew
         # @return [String] the Swift source
-        def render(secrets:)
+        # @param analytics [Domain::Analytics::Hook, nil] include the access hook; every secret then
+        #   needs an access_id. Without it the output is exactly what 3.0 produced.
+        def render(secrets:, analytics: nil)
           validate_names!(secrets.map(&:name))
+          raise ArgumentError, 'Every secret needs an access_id when analytics is on' if analytics && secrets.any? { |secret| secret.access_id.to_s.empty? }
 
+          @analytics = analytics
           shares = secrets.map { |secret| secret.shares || split(secret.key) }
+          main = template('SecureKeys.swift')
+          main = main.sub("<#analytics#>\n", '') unless analytics
 
           fill(
-            template('SecureKeys.swift'),
+            main,
             version: VERSION,
-            imports: (IMPORTS + (@redacted ? %w[os] : [])).map { |name| "import #{name}" }.join("\n"),
+            imports: (IMPORTS + (@redacted || analytics ? %w[os] : [])).map { |name| "import #{name}" }.join("\n"),
             accessLevel: @access_level,
             typeName: @type_name,
             accessors: fill(
@@ -66,7 +72,8 @@ module SecureKeys
             ).chomp,
             properties: secrets.each_with_index.map { |secret, index| property(secret:, index:) }.join("\n\n"),
             firstShares: key_shares(shares:, half: 'a'),
-            secondShares: key_shares(shares:, half: 'b')
+            secondShares: key_shares(shares:, half: 'b'),
+            analytics: analytics ? "\n#{access_hook(analytics).chomp}" : ''
           )
         end
 
@@ -96,14 +103,48 @@ module SecureKeys
 
         def property(secret:, index:)
           fill(
-            template(@redacted ? 'RedactedKey.swift' : 'Key.swift'),
+            template(property_template),
             accessLevel: @access_level,
             name: secret.name,
             value: bytes(secret.ciphertext),
             iv: bytes(secret.nonce),
             tag: bytes(secret.tag),
-            index:
+            index:,
+            accessID: secret.access_id.to_s.dump
           ).chomp
+        end
+
+        def property_template
+          return @redacted ? 'RedactedKey.swift' : 'Key.swift' unless @analytics
+
+          @redacted ? 'AnalyticsRedactedKey.swift' : 'AnalyticsKey.swift'
+        end
+
+        def access_hook(analytics)
+          fill(
+            template('Analytics.swift'),
+            accessLevel: @access_level,
+            typeName: @type_name,
+            eventName: analytics.event_name,
+            # Only plain words go into the Swift string literal
+            configuration: analytics.configuration.gsub(/[^A-Za-z0-9 _.-]/, ''),
+            defaultPolicy: default_policy(analytics),
+            cadenceDescription: cadence_description(analytics)
+          )
+        end
+
+        # The policy `Analytics.defaultPolicy()` returns, from .secure-keys.yml
+        def default_policy(analytics)
+          return 'FirstReadPolicy()' if analytics.report == :first_per_launch
+
+          analytics.sample_rate >= 1 ? 'EveryReadPolicy()' : "EveryReadPolicy(sampleRate: #{analytics.sample_rate})"
+        end
+
+        def cadence_description(analytics)
+          return 'each secret is reported once per launch' if analytics.report == :first_per_launch
+          return 'every read is reported' if analytics.sample_rate >= 1
+
+          "#{(analytics.sample_rate * 100).round}% of reads are reported"
         end
 
         # The two halves of every key are written in separate blocks, apart from each other
