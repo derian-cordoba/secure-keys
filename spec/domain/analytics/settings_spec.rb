@@ -16,6 +16,12 @@ describe(SecureKeys::Domain::Analytics::Settings) do
     expect(settings.to_h).to(eq(enabled: true, configurations: %w[Debug Staging], report: :every_read, sample_rate: 0.25, event_name: 'secret_read'))
   end
 
+  it('should give an inactive hook to configurations that are not listed, and none when off') do
+    expect(parse({ 'enabled' => true }).hook(configuration: 'Debug').active).to(be(true))
+    expect(parse({ 'enabled' => true }).hook(configuration: 'Release').active).to(be(false))
+    expect(parse({ 'enabled' => false }).hook(configuration: 'Debug')).to(be_nil)
+  end
+
   it('should include the hook only for listed configurations when enabled') do
     expect(parse({ 'enabled' => true }).active_for?('Debug')).to(be(true))
     expect(parse({ 'enabled' => true }).active_for?('Release')).to(be(false))

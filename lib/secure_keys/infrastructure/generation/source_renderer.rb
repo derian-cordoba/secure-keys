@@ -52,7 +52,7 @@ module SecureKeys
         #   needs an access_id. Without it the output is exactly what 3.0 produced.
         def render(secrets:, analytics: nil)
           validate_names!(secrets.map(&:name))
-          raise ArgumentError, 'Every secret needs an access_id when analytics is on' if analytics && secrets.any? { |secret| secret.access_id.to_s.empty? }
+          raise ArgumentError, 'Every secret needs an access_id when analytics is on' if analytics&.active && secrets.any? { |secret| secret.access_id.to_s.empty? }
 
           @analytics = analytics
           shares = secrets.map { |secret| secret.shares || split(secret.key) }
@@ -115,7 +115,7 @@ module SecureKeys
         end
 
         def property_template
-          return @redacted ? 'RedactedKey.swift' : 'Key.swift' unless @analytics
+          return @redacted ? 'RedactedKey.swift' : 'Key.swift' unless @analytics&.active
 
           @redacted ? 'AnalyticsRedactedKey.swift' : 'AnalyticsKey.swift'
         end
@@ -128,6 +128,7 @@ module SecureKeys
             eventName: analytics.event_name,
             # Only plain words go into the Swift string literal
             configuration: analytics.configuration.gsub(/[^A-Za-z0-9 _.-]/, ''),
+            isActive: analytics.active.to_s,
             defaultPolicy: default_policy(analytics),
             cadenceDescription: cadence_description(analytics)
           )

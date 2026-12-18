@@ -40,7 +40,7 @@ module SecureKeys
             analytics: (analytics = analytics_request(options))
           )
 
-          suffix = analytics ? " (analytics: #{analytics.hook.report})" : ''
+          suffix = analytics_suffix(analytics&.hook)
           if result.written
             logger.success(message: "Generated #{result.names.length} secret(s) in #{output}#{suffix}")
           else
@@ -49,12 +49,21 @@ module SecureKeys
           0
         end
 
+        def analytics_suffix(hook)
+          return '' unless hook
+          return " (analytics: #{hook.report})" if hook.active
+
+          " (analytics: not reported in #{hook.configuration.empty? ? 'this configuration' : hook.configuration})"
+        end
+
         # The access hook, when .secure-keys.yml turns analytics on for this build's configuration
         # (Xcode's CONFIGURATION, or --configuration when run by hand)
         def analytics_request(options)
           configuration = options[:configuration] || @context.env.fetch('CONFIGURATION', nil)
-          settings = container.environment_repository.analytics
-          return unless settings.active_for?(configuration)
+          hook = container.environment_repository.analytics.hook(configuration:)
+          return unless hook
+          # Other configurations get the API without reporting: no IDs, so no salt
+          return Application::AnalyticsRequest.new(hook:, ids: nil, map: nil) unless hook.active
 
           salt = container.analytics_salt_store(env: @context.env).fetch
           if salt.to_s.empty?
@@ -63,7 +72,7 @@ module SecureKeys
                   '(in CI, set SECURE_KEYS_ANALYTICS_SALT)'
           end
 
-          Application::AnalyticsRequest.new(hook: settings.hook(configuration:), ids: container.secret_ids(salt:), map: container.analytics_id_map)
+          Application::AnalyticsRequest.new(hook:, ids: container.secret_ids(salt:), map: container.analytics_id_map)
         end
 
         def request(selection:, options:)

@@ -94,14 +94,19 @@ module SecureKeys
         end
 
         # What the generated code of a +configuration+ build needs
+        # The generated API for a build of +configuration+, or nil when analytics is off. In a
+        # configuration that isn't listed the API is inactive: app code that configures analytics
+        # still compiles, but no read is reported.
         def hook(configuration:)
-          Hook.new(report:, sample_rate:, configuration: configuration.to_s, event_name:)
+          return unless enabled
+
+          Hook.new(active: active_for?(configuration), report:, sample_rate:, configuration: configuration.to_s, event_name:)
         end
       end
 
       # The generated access hook of one build: how often to report, the configuration it was
       # built with, and the event name the built-in platform reporters log
-      Hook = Data.define(:report, :sample_rate, :configuration, :event_name)
+      Hook = Data.define(:active, :report, :sample_rate, :configuration, :event_name)
     end
   end
 end

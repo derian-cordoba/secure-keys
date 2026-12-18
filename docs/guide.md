@@ -423,7 +423,55 @@ print(session)   // Session(userID: "42", accessToken: <redacted>)
 
 ---
 
-## 8. How safe is it?
+## 8. See which secrets the app reads
+
+Analytics tells you which secrets your Debug builds actually read, and how often. It's handy for finding keys nobody uses any more before you rotate or remove them. Events carry an opaque ID such as `sk_3f9a1c0e7b2d4a6f`, never the secret's name or value.
+
+**1. Turn it on** in `.secure-keys.yml` and create the salt that turns names into IDs:
+
+```yaml
+analytics:
+  enabled: true
+  configurations: [Debug]
+```
+
+```bash
+secure-keys analytics init
+secure-keys analytics salt | gh secret set SECURE_KEYS_ANALYTICS_SALT   # CI gets the same IDs
+```
+
+**2. Configure a reporter** at launch. The same code compiles in every configuration, but only Debug builds report:
+
+```swift
+@main
+struct MyApp: App {
+    init() {
+        SecureKeys.Analytics.configure(reporter: SecureKeys.Analytics.FirebaseReporter())   // needs FirebaseAnalytics
+        // or: SecureKeys.Analytics.configure(reporter: SecureKeys.Analytics.LocalReporter())
+    }
+    var body: some Scene { WindowGroup { ContentView() } }
+}
+```
+
+**3. Read the IDs back** when events arrive:
+
+```bash
+secure-keys analytics names sk_3f9a1c0e7b2d4a6f
+```
+
+```mermaid
+flowchart LR
+    R["SecureKeys.apiKey<br/>(decrypted)"] --> T["Tracker"]
+    T --> P{"Policy<br/>first read? sampled?"}
+    P -->|yes| REP["Reporter<br/>Local · Firebase · yours"]
+    P -->|no| X["dropped"]
+```
+
+Each secret is reported once per launch by default. Set `report: every_read` and `sample_rate` for more. Any platform works through a small `Reporter` protocol. The README has Mixpanel, Amplitude and Datadog examples.
+
+---
+
+## 9. How safe is it?
 
 ```mermaid
 flowchart LR
@@ -440,7 +488,7 @@ An app can always decrypt its own secrets, so a determined attacker with the app
 
 ---
 
-## 9. Migrating from the XCFramework
+## 10. Migrating from the XCFramework
 
 3.0 removed the XCFramework mode (bare `secure-keys`, `--xcframework`, `env generate`). Moving off it takes one command and a search-and-replace; to keep it a little longer, pin `gem 'secure-keys', '~> 2.1'`.
 
@@ -462,7 +510,7 @@ rm -rf .secure-keys/*.xcframework
 
 ---
 
-## 10. FAQ
+## 11. FAQ
 
 <details markdown="1">
 <summary>Something's wrong. Where do I start?</summary>

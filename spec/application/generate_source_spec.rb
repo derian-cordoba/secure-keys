@@ -217,6 +217,16 @@ describe(SecureKeys::Application::GenerateSource) do
         expect(File.read(output)).not_to(include('github-token'))
       end
 
+      it('should assign no IDs and write no map for a configuration that is not listed') do
+        inactive = SecureKeys::Application::AnalyticsRequest.new(
+          hook: SecureKeys::Domain::Analytics::Settings.new(enabled: true).hook(configuration: 'Release'), ids: nil, map: nil
+        )
+
+        expect(generate(analytics: inactive).written).to(be(true))
+        expect(File.read(output)).to(include('static let isActive = false'))
+        expect(File.read(output)).not_to(include('_secureKeysReport("'))
+      end
+
       it('should leave an unchanged analytics build alone, and rewrite when analytics is turned on or off') do
         expect(generate.written).to(be(true))
         expect(generate(analytics:).written).to(be(true))

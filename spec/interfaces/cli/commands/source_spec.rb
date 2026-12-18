@@ -280,9 +280,12 @@ describe('secure-keys source') do
       expect(JSON.parse(File.read(map))['ids'].values).to(contain_exactly('apiKey', 'github-token'))
     end
 
-    it('should leave Release builds without any analytics code, and take --configuration when run by hand') do
-      run(env: env.merge('CONFIGURATION' => 'Release'))
-      expect(File.read(output)).not_to(include('_secureKeysReport', 'AnalyticsReporter'))
+    it('should give Release builds the API without reporting or IDs, and take --configuration when run by hand') do
+      log, code = run(env: ci_env.merge('CONFIGURATION' => 'Release'))
+      expect(code).to(eq(0), log)
+      expect(log).to(include('(analytics: not reported in Release)'))
+      expect(File.read(output)).to(include('static let isActive = false', 'protocol SecureKeysAnalyticsReporter'))
+      expect(File.read(output)).not_to(include('_secureKeysReport("'))
       expect(File.exist?(map)).to(be(false))
 
       run('--configuration', 'Debug', env:)

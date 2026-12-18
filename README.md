@@ -480,7 +480,7 @@ Comparing: development → production
 ## Secret-access analytics
 
 > [!NOTE]
-> In progress for 3.1.0. Everything below works now except the built-in Firebase reporter, which comes next.
+> New in 3.1.0.
 
 Debug builds, or whichever configurations you choose, can report when client code reads a secret: which ones are actually used, how often, and in which build. An event carries an **opaque ID** for the secret, such as `sk_3f9a1c0e7b2d4a6f`, never its name or value. That keeps the guarantee that secret names don't appear in the app.
 
@@ -504,7 +504,7 @@ secure-keys analytics names sk_3f9a1c0e7b2d4a6f                 # which secret i
 - **Reading IDs back:** generation writes the map from IDs to names to `.secure-keys/access-ids.json`. It's git-ignored, owner-readable only and never compiled into the app. `analytics names` reads it.
 - **Checking the setup:** `secure-keys doctor` reports whether analytics is on and where the salt comes from, and tells you what to run when it's missing.
 
-**In the app:** configure analytics once, at launch. Builds of a configuration listed under `configurations` get the API below. Other builds contain no analytics code at all.
+**In the app:** configure analytics once, at launch. With `enabled: true`, every build gets the API below, so the same code compiles in Debug and Release. Only builds of a configuration listed under `configurations` report anything. In other builds `SecureKeys.Analytics.isActive` is `false`, and the file has no reporting calls and no secret IDs. With analytics off, the generated file has no analytics code at all.
 
 ```swift
 // Built in: logs each read with os_log (ID only) and counts events in memory
@@ -538,6 +538,53 @@ Each read passes through three roles, each behind a protocol: a tracker records 
 | `EveryReadPolicy(sampleRate:)` | Policy | Every read, or a random sample (`every_read`) |
 | `LocalReporter` | Reporter | `os_log` at debug level (ID only) plus in-memory counts (`eventCounts()`) |
 | `CompositeReporter` | Reporter | Several reporters at once; this is what `configure(reporters:)` uses |
+| `FirebaseReporter` | Reporter | Logs `eventName` to Firebase Analytics with `secret_id` and `configuration`. Generated only when the app links `FirebaseAnalytics` (`#if canImport`) |
+
+### Platform reporters
+
+Firebase is built in: if your app links `FirebaseAnalytics` (Swift Package Manager or CocoaPods), the generated file includes `FirebaseReporter`.
+
+```swift
+SecureKeys.Analytics.configure(reporter: SecureKeys.Analytics.FirebaseReporter())
+```
+
+For any other platform, conform to `SecureKeys.Analytics.Reporter`. Each reporter is a few lines:
+
+```swift
+import Mixpanel
+struct MixpanelReporter: SecureKeys.Analytics.Reporter {
+    func report(_ event: SecureKeys.Analytics.Event) {
+        Mixpanel.mainInstance().track(event: SecureKeys.Analytics.eventName,
+                                      properties: ["secret_id": event.secretID, "configuration": event.configuration])
+    }
+}
+
+import AmplitudeSwift
+struct AmplitudeReporter: SecureKeys.Analytics.Reporter, @unchecked Sendable {
+    let amplitude: Amplitude
+    func report(_ event: SecureKeys.Analytics.Event) {
+        amplitude.track(eventType: SecureKeys.Analytics.eventName,
+                        eventProperties: ["secret_id": event.secretID, "configuration": event.configuration])
+    }
+}
+
+import DatadogRUM
+struct DatadogReporter: SecureKeys.Analytics.Reporter {
+    func report(_ event: SecureKeys.Analytics.Event) {
+        RUMMonitor.shared().addAction(type: .custom, name: SecureKeys.Analytics.eventName,
+                                      attributes: ["secret_id": event.secretID, "configuration": event.configuration])
+    }
+}
+
+// Your own backend: hand the event off, since reporters run on the reading thread
+struct BackendReporter: SecureKeys.Analytics.Reporter {
+    func report(_ event: SecureKeys.Analytics.Event) {
+        Task.detached(priority: .background) { await Telemetry.shared.send(id: event.secretID, at: event.date) }
+    }
+}
+```
+
+Check a platform's limits before you rename the event: `event_name` must already pass Firebase's rule (a letter, then letters, digits or `_`, at most 40 characters), and `secure-keys` rejects any other name.
 
 - **When a read counts:** a read is reported when generated code decrypts a secret. In redacted mode that's each `reveal()` or `withValue`, not merely touching `SecureKeys.apiKey`. Reads before a reporter is set aren't reported.
 - **How often:** `.secure-keys.yml` picks the default policy: `first_per_launch` uses `FirstReadPolicy()`, and `every_read` uses `EveryReadPolicy(sampleRate:)`. Pass `policy:` to `configure` to override it.
