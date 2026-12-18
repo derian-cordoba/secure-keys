@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- **External secret managers (`source: command`).** An environment in `.secure-keys.yml` can read each value by running a command, such as `op read "op://Mobile/iOS/{name}"`, `aws secretsmanager get-secret-value …`, `vault kv get -field={name} …` or `doppler secrets get {name} --plain`. The README lists commands for 1Password, AWS Secrets Manager and Parameter Store, Vault, Doppler, Infisical, Google Secret Manager and Azure Key Vault, and [`docs/secret-managers.md`](docs/secret-managers.md) has a recipe for each: how to organize the secrets, signing in on a Mac, a wrapper script for teams, and a GitHub Actions job that signs in with OIDC or a scoped token.
+  - `{name}` is replaced in each argument, and the program runs without a shell, so a name can't inject anything.
+  - Its standard input is closed, and it is stopped (with anything it started) after 30 seconds.
+  - `keys:` is required, so only the secrets you list are embedded, never whatever the manager holds.
+  - Errors show the program's name, exit status and first line of its error output, never the command or a value.
+  - `doctor` runs the command for each secret and reports the ones that fail with a fix; `env list` shows the command; `keys` refuses a command environment, as it does for one that reads environment variables.
+
+### Fixes
+
+- **An unknown `source:` in `.secure-keys.yml` is an error.** A typo such as `source: enviroment` used to read the Keychain without a word. The value is now case-insensitive, and anything other than `keychain`, `environment` or `command` stops with the list of valid sources.
+
 ## 3.1.0
 
 ### Features

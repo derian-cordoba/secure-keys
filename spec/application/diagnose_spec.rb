@@ -20,9 +20,15 @@ describe(SecureKeys::Application::Diagnose) do
     end
   end
 
-  def request(ci_mode: false, names: nil, server_only: [], allow_production: false, environment: nil)
+  def request(ci_mode: false, names: nil, server_only: [], allow_production: false, environment: nil, backend: nil)
     SecureKeys::Application::DiagnoseRequest.new(
-      environment:, ci: ci_mode, identifier: 'secure-keys', delimiter: ',', names:, server_only:, allow_production:
+      environment:,
+      backend: backend || (ci_mode ? 'environment' : 'keychain'),
+      identifier: 'secure-keys',
+      delimiter: ',',
+      names:,
+      server_only:,
+      allow_production:
     )
   end
 
@@ -56,6 +62,29 @@ describe(SecureKeys::Application::Diagnose) do
 
       expect(check.detail).to(eq('missing (tried mapsKey, MAPSKEY)'))
       expect(check.fix.to_h).to(eq(kind: :export_variable, details: { variable: 'MAPSKEY' }))
+    end
+
+    it('should report why a command could not read a secret, with a fix to run it by hand') do
+      values.delete('mapsKey')
+      allow(source).to(receive(:locate).with(name: 'mapsKey')) do
+        SecureKeys::Domain::SecretLocation.new(found: false, where: nil, tried: ["Reading 'mapsKey' with op failed (exit 1: not signed in)"])
+      end
+
+      check = diagnose.secrets(request: request(backend: 'command', names: %w[apiKey mapsKey], environment: 'production'))
+                      .find { |item| item.label == 'mapsKey' }
+
+      expect(check.status).to(eq(:fail))
+      expect(check.detail).to(eq("Reading 'mapsKey' with op failed (exit 1: not signed in)"))
+      expect(check.fix.to_h).to(eq(kind: :check_secret_command, details: { environment: 'production' }))
+    end
+
+    it('should check a command secret named like the identifier, which holds no name list there') do
+      values['secure-keys'] = 'a-real-value'
+
+      checks = diagnose.secrets(request: request(backend: 'command', names: %w[secure-keys apiKey]))
+
+      expect(statuses(checks)).to(include('secure-keys' => :pass, 'apiKey' => :pass))
+      expect(checks.map(&:detail).compact).not_to(include(a_string_including('is the identifier')))
     end
 
     it('should fail when there is no name list') do

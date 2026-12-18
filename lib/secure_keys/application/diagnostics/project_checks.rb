@@ -12,7 +12,8 @@ module SecureKeys
         # @param targets [Array<#name, #phase_position, ...>] TargetFacts for the targets with the phase
         # @param project [String] project file name, for the group heading
         # @param defined_environments [Array<String>, nil] environments in .secure-keys.yml, nil without the file
-        # @param keychain [Boolean] whether secrets come from the Keychain
+        # @param keychain [Boolean] whether the phase reads the Keychain or runs a secret manager's CLI,
+        #   which user script sandboxing can block
         # @return [Array<Check>]
         def call(targets:, project:, defined_environments:, keychain:)
           if targets.empty?
@@ -89,7 +90,7 @@ module SecureKeys
             group:,
             status: :warn,
             label: "User script sandboxing is on (#{target.sandboxed_configurations.join(', ')})",
-            detail: 'it can stop the phase from reading the Keychain',
+            detail: "it can stop the phase from reading the Keychain or running your secret manager's CLI",
             fix: Fix.new(kind: :disable_sandboxing, details: { target: target.name })
           )
         end

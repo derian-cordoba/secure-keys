@@ -38,13 +38,14 @@ module SecureKeys
           name
         end
 
-        # @raise [Domain::Environments::ConfigurationError] for an environment that reads environment variables
+        # @raise [Domain::Environments::ConfigurationError] for an environment that doesn't read the Keychain
         def scope(options)
           selection = selection(options)
           environment = selection.environment
-          if environment&.ci_mode?
+          if environment && selection.backend != 'keychain'
+            origin = environment.command_mode? ? 'with a command' : 'from environment variables'
             raise Domain::Environments::ConfigurationError,
-                  "Environment '#{environment.name}' reads secrets from environment variables; `secure-keys keys` manages the Keychain only"
+                  "Environment '#{environment.name}' reads secrets #{origin}; `secure-keys keys` manages the Keychain only"
           end
 
           Application::KeychainScope.new(identifier: selection.identifier, delimiter: selection.delimiter, names: selection.names)

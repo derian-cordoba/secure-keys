@@ -39,6 +39,14 @@ module SecureKeys
                   - apiKey
                   - analyticsKey
 
+              # Or read each value with your secret manager's CLI ({name} is replaced by each key).
+              # Use an absolute path: Xcode build phases run with a minimal PATH.
+              # release:
+              #   source: command
+              #   command: /opt/homebrew/bin/op read "op://Mobile/iOS Production/{name}"
+              #   keys:
+              #     - apiKey
+
           # Report secret reads from the app (secure-keys analytics init, then pick a reporter in code).
           # Events carry an opaque ID per secret, never its name or value.
           # analytics:

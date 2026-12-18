@@ -6,9 +6,18 @@ require_relative 'diagnostics/toolchain_checks'
 module SecureKeys
   module Application
     # environment: the selected environment name, or nil
-    # ci: true when values come from environment variables
+    # backend: where values come from: "keychain", "environment" (variables) or "command"
     # identifier / delimiter / names / server_only: as in SourceRequest
-    DiagnoseRequest = Data.define(:environment, :ci, :identifier, :delimiter, :names, :server_only, :allow_production)
+    DiagnoseRequest = Data.define(:environment, :backend, :identifier, :delimiter, :names, :server_only, :allow_production) do
+      # True when values come from environment variables
+      def ci
+        backend == 'environment'
+      end
+
+      def keychain?
+        backend == 'keychain'
+      end
+    end
 
     # What `secure-keys doctor` runs: one check object per group. Performs no I/O: secrets come
     # through the source port, project and toolchain facts are passed in, and each failed check

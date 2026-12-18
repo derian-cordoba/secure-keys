@@ -51,6 +51,7 @@ module SecureKeys
             line(paint("\t#{environment.name}", :blue))
             line("\t  Identifier : #{environment.identifier}")
             line("\t  Source     : #{environment.source}")
+            line("\t  Command    : #{environment.command}") if environment.command_mode?
             line("\t  Delimiter  : #{environment.delimiter}")
             line("\t  Keys       : #{environment.keys.join(', ')}")
           end

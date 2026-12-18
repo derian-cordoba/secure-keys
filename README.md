@@ -417,6 +417,43 @@ secure-keys source --no-env-file      # load no file at all
 
 Nothing else is loaded: since 3.0, a `.env` in the current folder is no longer picked up implicitly. The build phase runs from `$SRCROOT`, so a stray `.env` there could supply secret values without you noticing. Pass `--env-file .env` if its values are meant for secure-keys; `secure-keys doctor` warns when it finds a `.env` it didn't load, and reports which file a run loaded.
 
+### External secret managers: `source: command`
+
+An environment can read each value by running your secret manager's CLI, so the values stay in 1Password, AWS, Vault or wherever your team keeps them, and each developer and CI job uses the sign-in they already have (SSO, Touch ID, an AWS profile, an OIDC role). Put `{name}` where the secret's name goes:
+
+```yaml
+# .secure-keys.yml
+environments:
+  production:
+    source: command
+    command: op read "op://Mobile/iOS Production/{name}"
+    keys: [apiKey, mapsKey]          # required: only these are read and embedded
+    server_only: [stripeSecretKey]
+```
+
+`secure-keys source --env production` runs the command once per name in `keys:` and embeds what it prints, without its final newline. `{name}` is the name exactly as written in `keys:`.
+
+The table shows the command for each manager. [`docs/secret-managers.md`](docs/secret-managers.md) has a full recipe for each one: how to organize the secrets, signing in on a Mac, a wrapper script for teams, the permissions to grant, and a GitHub Actions job that signs in with OIDC instead of stored keys.
+
+| Manager | `command:` |
+|---|---|
+| 1Password | `op read "op://Mobile/iOS Production/{name}"` (one field per secret in an item) |
+| AWS Secrets Manager | `aws secretsmanager get-secret-value --secret-id mobile/ios/{name} --query SecretString --output text` |
+| AWS Systems Manager Parameter Store | `aws ssm get-parameter --name /mobile/ios/{name} --with-decryption --query Parameter.Value --output text` |
+| HashiCorp Vault (KV v2) | `vault kv get -mount=secret -field={name} mobile/ios` |
+| Doppler | `doppler secrets get {name} --plain --project ios --config prd` |
+| Infisical | `infisical secrets get {name} --plain --env=prod --path=/ios --projectId=<id>` (keep `--plain`) |
+| Google Secret Manager | `gcloud secrets versions access latest --secret={name} --project=my-project` |
+| Azure Key Vault | `az keyvault secret show --vault-name my-vault --name {name} --query value -o tsv` |
+
+- **No shell is involved.** The command is split into arguments like a shell would (quotes work), `{name}` is replaced inside each argument, and the program is run directly. Pipes, `$VARIABLES` and `~` are not expanded; wrap the command in a script if you need them.
+- **Use an absolute path in Xcode, or a wrapper script.** Builds started from Xcode run their phases with a minimal `PATH`, so write `/opt/homebrew/bin/op`, not `op`. A relative path such as `scripts/read-secret {name}` runs a script from the project folder, which can set `PATH` and variables and unpack JSON. See [the wrapper script](docs/secret-managers.md#the-wrapper-script).
+- **The program must not wait for input.** Its standard input is closed, and it is stopped after 30 seconds. Sign in beforehand (`op signin`, `aws sso login`, `vault login`), or use the manager's service-account or CI integration.
+- **Errors show the program's name, its exit status and the first line of its error output**, never the full command. Values are never printed.
+- **Every build runs the command for every secret**, so a network round trip per secret is added to each build. Consider the Keychain (`source: keychain`) for the configuration you build all day, and a command for Release and CI.
+- **User script sandboxing** can block the CLI from reading its configuration and sign-in state, as it can block the Keychain. If the phase fails that way, reinstall it with `--disable-script-sandboxing`; `doctor` warns when sandboxing is on.
+- `secure-keys doctor --env production` runs the command for each secret and reports the ones that fail, with the program's error. `secure-keys keys` manages the Keychain only, so it refuses a command environment.
+
 ## Multiple environments
 
 Use one `.secure-keys.yml` for every environment. Each build configuration picks its environment through the `SECURE_KEYS_ENV` build setting.
@@ -453,8 +490,9 @@ environments:
 |---|---|
 | `identifier` | Keychain service name (local), or the environment variable holding the key list (CI). In CI, `my-app-prod` is read as `MY_APP_PROD` |
 | `delimiter` | Separator for key lists stored as one string (default `,`) |
-| `source` | `keychain` or `environment` |
-| `keys` | Secret names, as a YAML list or a delimited string |
+| `source` | `keychain`, `environment` or `command` ([external secret managers](#external-secret-managers-source-command)). Any other value is an error |
+| `command` | With `source: command`, the command that prints one secret's value, with `{name}` where the name goes |
+| `keys` | Secret names, as a YAML list or a delimited string. Required with `source: command` |
 | `server_only` | Names that must never be embedded in an app |
 
 Other `env` commands:

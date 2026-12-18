@@ -115,4 +115,49 @@ describe(SecureKeys::Domain::Environments::EnvironmentConfig) do
     expect(result[:source]).to(eq('environment'))
     expect(result[:keys]).to(eq(%w[apiKey]))
   end
+
+  # MARK: sources
+
+  describe('source validation') do
+    def build(**overrides)
+      described_class.new(name: 'production', identifier: 'secure-keys-prod', **overrides)
+    end
+
+    it('should accept the source in any case') do
+      expect(build(source: ' Environment ').source).to(eq('environment'))
+    end
+
+    it('should refuse an unknown source instead of falling back to the Keychain') do
+      expect { build(source: 'enviroment') }
+        .to(raise_error(SecureKeys::Domain::Environments::ConfigurationError, /unknown source 'enviroment' \(expected keychain, environment, command\)/))
+    end
+
+    it('should build a command source with its command and keys') do
+      config = described_class.from_hash(
+        name: 'production',
+        data: { 'source' => 'command', 'command' => 'op read "op://Mobile/iOS/{name}"', 'keys' => %w[apiKey] }
+      )
+
+      expect(config.command_mode?).to(be(true))
+      expect(config.ci_mode?).to(be(false))
+      expect(config.command).to(eq('op read "op://Mobile/iOS/{name}"'))
+      expect(config.to_h).to(include(source: 'command', command: 'op read "op://Mobile/iOS/{name}"'))
+    end
+
+    it('should require a command with {name} for a command source') do
+      expect { build(source: 'command', keys: %w[apiKey]) }
+        .to(raise_error(SecureKeys::Domain::Environments::ConfigurationError, /needs command: with \{name\}/))
+      expect { build(source: 'command', keys: %w[apiKey], command: 'op read op://Mobile/iOS/apiKey') }
+        .to(raise_error(SecureKeys::Domain::Environments::ConfigurationError, /needs command: with \{name\}/))
+    end
+
+    it('should require keys: for a command source, so it never embeds whatever a manager holds') do
+      expect { build(source: 'command', command: 'op read {name}') }
+        .to(raise_error(SecureKeys::Domain::Environments::ConfigurationError, /needs keys: listing the secrets to embed/))
+    end
+
+    it('should leave command out of to_h for other sources') do
+      expect(build.to_h).not_to(have_key(:command))
+    end
+  end
 end
