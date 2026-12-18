@@ -394,6 +394,7 @@ table th, table td { border-bottom-color: var(--glass-border); }
       <a href="#modes">Redacted mode</a>
       <a href="#sources">Keychain &amp; CI</a>
       <a href="#lint">Lint</a>
+      <a href="#analytics">Analytics</a>
       <a href="#safety">Security</a>
       <a href="#migrate">Migrate</a>
     </nav>
@@ -668,8 +669,40 @@ secure-keys keys remove mapsKey</code></pre>
     </div>
   </section>
 
+  <!-- Analytics -->
+  <section class="band alt" id="analytics">
+    <div class="wrap">
+      <div class="sec-head">
+        <span class="eyebrow">secure-keys analytics · new in 3.1</span>
+        <h2>See which secrets the app reads</h2>
+        <p class="lede">Turn on <code>analytics</code> in <code>.secure-keys.yml</code> and Debug builds report each secret read to Firebase, your own logs or any platform. An event carries an opaque ID such as <code>sk_3f9a1c0e7b2d4a6f</code>, an HMAC of the name with a salt that never ships. Names stay out of the app.</p>
+      </div>
+      <div class="two">
+        <div class="code">
+          <div class="code-title"><span>App.swift</span><button class="copy" type="button" data-copy-from="an-swift">Copy</button></div>
+<pre><code data-lang="swift" id="an-swift">// Built in: Firebase (when linked) and a local os_log reporter
+SecureKeys.Analytics.configure(reporter: SecureKeys.Analytics.FirebaseReporter())
+
+// Any platform: one method
+struct MixpanelReporter: SecureKeys.Analytics.Reporter {
+    func report(_ event: SecureKeys.Analytics.Event) {
+        Mixpanel.mainInstance().track(event: SecureKeys.Analytics.eventName,
+                                      properties: ["secret_id": event.secretID])
+    }
+}</code></pre>
+        </div>
+        <div class="panel stack">
+          <h3>A read, step by step</h3>
+          <p>Decrypting a secret records a read. A <strong>policy</strong> decides whether it becomes an event: by default each secret's first read per launch, or every read, sampled. A <strong>reporter</strong> then delivers it. Both are protocols, so you can bring your own.</p>
+          <p>Release builds get the same API with <code>isActive == false</code>. They have no reporting calls and no IDs, and the same app code compiles everywhere.</p>
+          <div class="cmd"><code>secure-keys analytics names sk_3f9a1c0e7b2d4a6f</code><button class="copy" type="button">Copy</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- Safety -->
-  <section class="band alt" id="safety">
+  <section class="band" id="safety">
     <div class="wrap">
       <div class="sec-head">
         <span class="eyebrow">Threat model</span>
@@ -689,7 +722,7 @@ secure-keys keys remove mapsKey</code></pre>
   </section>
 
   <!-- Migrate -->
-  <section class="band" id="migrate">
+  <section class="band alt" id="migrate">
     <div class="wrap">
       <div class="sec-head">
         <span class="eyebrow">From 1.x</span>

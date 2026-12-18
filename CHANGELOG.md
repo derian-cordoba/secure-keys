@@ -4,19 +4,20 @@
 
 ### Features
 
-- **Secret-access analytics: setup (in progress for 3.1.0).**
-  - An `analytics:` block in `.secure-keys.yml` sets `enabled`, `configurations` (default Debug), `report` (`first_per_launch` or `every_read`), `sample_rate` and `event_name`. It's validated, and `env init` writes it commented out.
-  - `secure-keys analytics init` creates the salt that turns secret names into opaque IDs. `analytics salt` prints it for CI (`SECURE_KEYS_ANALYTICS_SALT`), and `analytics names` maps IDs back to names.
-  - `doctor` reports whether analytics is on and where the salt comes from.
-- **Secret-access analytics: the generated hook.**
-  - Builds whose configuration is listed under `analytics.configurations` get `SecureKeys.Analytics`:
+- **Secret-access analytics.** Debug builds, or whichever configurations you choose, can report when client code reads a secret. Events carry an opaque ID per secret (`sk_` + HMAC-SHA256 of the name with a salt that never goes into the app), never its name or value.
+  - **Setup:** an `analytics:` block in `.secure-keys.yml` sets `enabled`, `configurations` (default Debug), `report` (`first_per_launch` or `every_read`), `sample_rate` and `event_name`. It's validated, and `env init` writes it commented out.
+  - **Salt and IDs:** `secure-keys analytics init` creates the salt, `analytics salt` prints it for CI (`SECURE_KEYS_ANALYTICS_SALT`), and `analytics names` maps IDs back to names from the git-ignored `.secure-keys/access-ids.json`.
+  - **In the app:** `SecureKeys.Analytics` has:
     - `configure(reporter:policy:)`, `configure(reporters:policy:)` and `reset()`;
-    - an `Event` with an opaque `secretID`, the build `configuration` and the `date`;
+    - an `Event` with the opaque `secretID`, the build `configuration` and the `date`;
     - the `Reporter` and `Policy` protocols, for any platform or rule.
-  - Built in: `FirstReadPolicy`, `EveryReadPolicy(sampleRate:)`, `LocalReporter` and `CompositeReporter`. The default policy follows `report` / `sample_rate` in `.secure-keys.yml`.
-  - Reads are reported when generated code decrypts a secret; in redacted mode, on `reveal()` and `withValue`.
-  - The configuration comes from Xcode's `CONFIGURATION`, or `source --configuration` when run by hand.
-  - A build that should include the hook but has no salt fails with the fix. Other builds are byte-for-byte unchanged.
+  - **Built in:** `FirstReadPolicy`, `EveryReadPolicy(sampleRate:)`, `LocalReporter` (os_log and counts), `CompositeReporter`, and `FirebaseReporter` when the app links `FirebaseAnalytics`. The README has Mixpanel, Amplitude, Datadog and backend examples.
+  - **What counts as a read:** a read is reported when generated code decrypts a secret; in redacted mode, on `reveal()` and `withValue`.
+  - **Which builds report:** the configuration comes from Xcode's `CONFIGURATION`, or the new `source --configuration`.
+    - Configurations not listed get the same API with `isActive == false`, so app code compiles everywhere. Those builds have no reporting calls, no IDs and need no salt.
+    - A build that should report but has no salt fails with the fix.
+    - With analytics off, the generated file is byte-for-byte what 3.0 produced.
+  - **Checks:** `doctor` reports whether analytics is on and where the salt comes from.
 
 ## 3.0.0
 

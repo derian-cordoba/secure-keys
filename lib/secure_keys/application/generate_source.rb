@@ -122,7 +122,7 @@ module SecureKeys
 
       # Opaque IDs for an analytics build (and the map back to names); none otherwise
       def assign_access_ids(names:, analytics:)
-        return {} unless analytics
+        return {} unless analytics&.hook&.active
 
         ids = analytics.ids.assign(names.map(&:value))
         analytics.map.write(ids:)

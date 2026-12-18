@@ -187,6 +187,8 @@ describe(SecureKeys::Infrastructure::Generation::SourceRenderer) do
           'final class LocalReporter',
           'static let eventName = "secure_keys_access"',
           'FirstReadPolicy()',
+          '#if canImport(FirebaseAnalytics)',
+          'struct FirebaseReporter: Reporter',
           'import os'
         )
       )
@@ -198,6 +200,14 @@ describe(SecureKeys::Infrastructure::Generation::SourceRenderer) do
       odd = SecureKeys::Domain::Analytics::Settings.new(enabled: true).hook(configuration: 'Debug"); evil("')
       source = described_class.new.render(secrets: [with_id(secret('apiKey', 'v'), 'sk_1')], analytics: odd)
       expect(source).to(include('static let buildConfiguration = "Debug evil"'))
+    end
+
+    it('should give an inactive hook the same API without any report call or ID') do
+      inactive = SecureKeys::Domain::Analytics::Settings.new(enabled: true).hook(configuration: 'Release')
+      source = described_class.new.render(secrets: [secret('apiKey', 'v')], analytics: inactive)
+
+      expect(source).to(include('static let isActive = false', 'static func configure(reporter:', 'struct FirebaseReporter'))
+      expect(source).not_to(include('_secureKeysReport("'))
     end
 
     it('should make the configured report cadence the default policy') do

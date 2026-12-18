@@ -6,6 +6,7 @@
 // `secure-keys analytics names <id>` shows which secret an ID stands for.
 
 /// Delivers analytics events to a destination: os_log, Firebase, Mixpanel, your backend…
+/// Built in: `LocalReporter`, `CompositeReporter`, and `FirebaseReporter` when the app links FirebaseAnalytics.
 /// Conform to it to support any platform.
 @available(iOS 13.0, macOS 10.15, tvOS 13.0, watchOS 6.0, *)
 <#accessLevel#> protocol <#typeName#>AnalyticsReporter: Sendable {
@@ -33,6 +34,10 @@ extension <#typeName#> {
 
         /// The build configuration this app was built with
         <#accessLevel#> static let buildConfiguration = "<#configuration#>"
+
+        /// Whether this build reports reads. False in configurations .secure-keys.yml doesn't list:
+        /// `configure` is still accepted, so the same app code compiles, but nothing is reported.
+        <#accessLevel#> static let isActive = <#isActive#>
 
         /// Starts reporting secret reads to `reporter`, filtered by `policy`.
         /// The default policy comes from .secure-keys.yml: <#cadenceDescription#>.
@@ -190,3 +195,25 @@ extension <#typeName#>.Analytics {
 private func _secureKeysReport(_ secretID: String) {
     <#typeName#>.Analytics.tracker.record(secretID: secretID)
 }
+
+// MARK: Firebase (only when the app links FirebaseAnalytics)
+
+#if canImport(FirebaseAnalytics)
+import FirebaseAnalytics
+
+@available(iOS 13.0, macOS 10.15, tvOS 13.0, watchOS 6.0, *)
+extension <#typeName#>.Analytics {
+    /// Logs each event to Firebase Analytics as `eventName`, with `secret_id` and
+    /// `configuration` parameters (Firebase keeps parameter values up to 100 characters)
+    <#accessLevel#> struct FirebaseReporter: Reporter {
+        <#accessLevel#> init() {}
+
+        <#accessLevel#> func report(_ event: Event) {
+            FirebaseAnalytics.Analytics.logEvent(eventName, parameters: [
+                "secret_id": event.secretID,
+                "configuration": String(event.configuration.prefix(100)),
+            ])
+        }
+    }
+}
+#endif
