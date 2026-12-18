@@ -4,6 +4,9 @@ require_relative '../application/generate_source'
 require_relative '../application/manage_keychain_secrets'
 require_relative '../domain/secret_policy/validate_secret'
 require_relative '../infrastructure/configuration/min_length'
+require_relative '../infrastructure/analytics/id_map'
+require_relative '../infrastructure/analytics/salt_store'
+require_relative '../infrastructure/analytics/secret_ids'
 require_relative '../infrastructure/diagnostics/project_inspector'
 require_relative '../infrastructure/diagnostics/toolchain_inspector'
 require_relative '../infrastructure/encryption/aes_gcm'
@@ -113,6 +116,21 @@ module SecureKeys
 
       def sarif_report
         Infrastructure::Scanning::SarifReport.new
+      end
+
+      # MARK: analytics
+
+      # @param env [Hash] the command's environment (SECURE_KEYS_ANALYTICS_SALT in CI)
+      def analytics_salt_store(env:)
+        Infrastructure::Analytics::SaltStore.new(framework: keychain, env:)
+      end
+
+      def secret_ids(salt:)
+        Infrastructure::Analytics::SecretIds.new(salt:)
+      end
+
+      def analytics_id_map
+        Infrastructure::Analytics::IdMap.new
       end
 
       # MARK: hooks

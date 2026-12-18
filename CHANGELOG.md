@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- **Secret-access analytics: setup (in progress for 3.1.0).**
+  - An `analytics:` block in `.secure-keys.yml` sets `enabled`, `configurations` (default Debug), `report` (`first_per_launch` or `every_read`), `sample_rate` and `event_name`. It's validated, and `env init` writes it commented out.
+  - `secure-keys analytics init` creates the salt that turns secret names into opaque IDs. `analytics salt` prints it for CI (`SECURE_KEYS_ANALYTICS_SALT`), and `analytics names` maps IDs back to names.
+  - `doctor` reports whether analytics is on and where the salt comes from.
+  - The generated reporter API follows in the next change.
+
 ## 3.0.0
 
 This release also includes the fixes planned for 2.1.1, which was not released on its own.

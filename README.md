@@ -34,6 +34,7 @@ let apiKey = key(for: \.apiKey)
 - [Redacted mode](#redacted-mode)
 - [Providing secrets: Keychain and CI](#providing-secrets-keychain-and-ci)
 - [Multiple environments](#multiple-environments)
+- [Secret-access analytics](#secret-access-analytics)
 - [Secret scanning and linting](#secret-scanning-and-linting)
 - [Swift macros (optional package)](#swift-macros-optional-package)
 - [Security model](#security-model)
@@ -476,6 +477,33 @@ Comparing: development → production
 ```
 
 
+## Secret-access analytics
+
+> [!NOTE]
+> In progress for 3.1.0. The setup below is available now. The generated reporter API (`SecureKeys.setAccessReporter`, with Local, Firebase and custom reporters) comes next.
+
+Debug builds, or whichever configurations you choose, can report when client code reads a secret: which ones are actually used, how often, and in which build. An event carries an **opaque ID** for the secret, such as `sk_3f9a1c0e7b2d4a6f`, never its name or value. That keeps the guarantee that secret names don't appear in the app.
+
+```yaml
+# .secure-keys.yml
+analytics:
+  enabled: true
+  configurations: [Debug]        # builds that include the hook (default: Debug only)
+  report: first_per_launch       # each secret once per launch, or every_read
+  sample_rate: 1.0               # fraction of reads reported with every_read
+  event_name: secure_keys_access # what the built-in platform reporters log
+```
+
+```bash
+secure-keys analytics init                                      # create the salt (Keychain)
+secure-keys analytics salt | gh secret set SECURE_KEYS_ANALYTICS_SALT   # same IDs in CI
+secure-keys analytics names sk_3f9a1c0e7b2d4a6f                 # which secret is that?
+```
+
+- **How the IDs work:** each ID is an HMAC-SHA256 of the secret name, keyed with a salt that never goes into the app. CI reads the salt from `SECURE_KEYS_ANALYTICS_SALT`, and your machine reads it from the Keychain. IDs stay stable while the salt stays the same. A new salt (`analytics init --force`) changes every ID, so dashboards start over.
+- **Reading IDs back:** generation writes the map from IDs to names to `.secure-keys/access-ids.json`. It's git-ignored, owner-readable only and never compiled into the app. `analytics names` reads it.
+- **Checking the setup:** `secure-keys doctor` reports whether analytics is on and where the salt comes from, and tells you what to run when it's missing.
+
 ## Secret scanning and linting
 
 ```mermaid
@@ -747,6 +775,7 @@ secure-keys validate scan [path]        Scan a folder or staged changes for expo
 secure-keys validate lint [path]        Find secrets passed to print/logging calls in Swift and Objective-C
 secure-keys hooks install|uninstall     Add or remove a pre-commit hook that runs scan and lint
 secure-keys env init|list|diff          Manage .secure-keys.yml environments
+secure-keys analytics init|salt|names   Set up secret-access analytics IDs
 secure-keys --version
 ```
 
@@ -878,6 +907,30 @@ Examples:
 	secure-keys hooks install
 	secure-keys hooks install --command "bundle exec secure-keys"
 	secure-keys hooks uninstall
+```
+
+</details>
+
+<details>
+<summary><code>secure-keys analytics --help</code></summary>
+
+```text
+Usage: secure-keys analytics <init|salt|names> [ID] [--options]
+
+    -h, --help                       Show help for the analytics command
+        --force                      Replace an existing salt (init); every analytics ID changes
+        --env-file PATH              Load variables from a dotenv file (default: $SECURE_KEYS_ENV_FILE)
+        --no-env-file                Load no dotenv file, even if SECURE_KEYS_ENV_FILE is set
+
+Subcommands:
+	init              Create the salt that turns secret names into opaque IDs (Keychain)
+	salt              Print the salt, to store it as SECURE_KEYS_ANALYTICS_SALT in CI
+	names [ID]        Show the secret name behind an ID, or every ID and name
+
+Examples:
+	secure-keys analytics init
+	secure-keys analytics salt | gh secret set SECURE_KEYS_ANALYTICS_SALT
+	secure-keys analytics names sk_3f9a1c0e7b2d4a6f
 ```
 
 </details>

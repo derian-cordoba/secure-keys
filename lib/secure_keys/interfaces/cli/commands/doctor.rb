@@ -19,6 +19,7 @@ module SecureKeys
           diagnose = container.diagnose(source: selection.source)
           targets = []
           checks = diagnose.env_file(loaded: @context.env_file) +
+                   analytics_checks(diagnose:, settings: settings(options)) +
                    diagnose.secrets(request: request(selection:, options:)) +
                    project_checks(diagnose:, selection:, options:, targets:) +
                    toolchain_checks(diagnose:, options:, targets:)
@@ -56,6 +57,13 @@ module SecureKeys
           diagnose.project(targets:, project: File.basename(project), defined_environments:, keychain: !selection.ci?)
         rescue UsageError => e
           diagnose.project_skipped(reason: e.message, status: :fail)
+        end
+
+        def analytics_checks(diagnose:, settings:)
+          repository = container.environment_repository
+          return [] unless repository.analytics.enabled
+
+          diagnose.analytics(settings: repository.analytics, salt_source: container.analytics_salt_store(env: @context.env).source, ci_mode: settings.ci?)
         end
 
         def defined_environments

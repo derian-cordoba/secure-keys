@@ -140,4 +140,17 @@ describe(SecureKeys::Infrastructure::Environments::YamlRepository) do
     # The XCFramework-only output field is still accepted in old files, and ignored
     expect(env).not_to(respond_to(:output))
   end
+
+  it('should read the analytics block, also without environments, and default to off') do
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, '.secure-keys.yml')
+      expect(described_class.new(path:).analytics.enabled).to(be(false))
+
+      File.write(path, "analytics:\n  enabled: true\n  configurations: [Debug, Staging]\n")
+      expect(described_class.new(path:).analytics.configurations).to(eq(%w[Debug Staging]))
+
+      File.write(path, "analytics:\n  report: sometimes\n")
+      expect { described_class.new(path:) }.to(raise_error(SecureKeys::Domain::Environments::ConfigurationError, /analytics.report/))
+    end
+  end
 end

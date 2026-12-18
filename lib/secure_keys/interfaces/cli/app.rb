@@ -1,6 +1,7 @@
 require 'optparse'
 require_relative 'command'
 require_relative 'env_file'
+require_relative 'commands/analytics'
 require_relative 'commands/doctor'
 require_relative 'commands/env'
 require_relative 'commands/hooks'
@@ -22,6 +23,7 @@ module SecureKeys
         'validate' => Commands::Validate,
         'hooks' => Commands::Hooks,
         'env' => Commands::Env,
+        'analytics' => Commands::Analytics,
       }.freeze
 
       def initialize(container: Bootstrap::Container.new, input: $stdin, out: $stdout, err: $stderr, env: ENV)
@@ -92,6 +94,7 @@ module SecureKeys
           \tvalidate scan|lint           Find exposed credentials, or secrets passed to print/logging calls
           \thooks install|uninstall      Add or remove the pre-commit hook
           \tenv init|list|diff           Manage .secure-keys.yml environments
+          \tanalytics init|salt|names    Set up secret-access analytics IDs
 
           Options:
               -h, --help                       Show this help

@@ -14,6 +14,7 @@ describe(SecureKeys::CLI::App) do
       'validate scan|lint           Find exposed credentials, or secrets passed to print/logging calls',
       'hooks install|uninstall      Add or remove the pre-commit hook',
       'env init|list|diff           Manage .secure-keys.yml environments',
+      'analytics init|salt|names    Set up secret-access analytics IDs',
       '',
       'Options:',
       '-h, --help                       Show this help',
