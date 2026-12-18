@@ -34,6 +34,9 @@ module SecureKeys
           when :install_secure_keys then 'Install secure-keys (brew or gem), or set SECURE_KEYS_COMMAND to its absolute path'
           when :use_static_accessor then 'Use SecureKeys.name on this toolchain'
           when :load_env_file then "Pass --env-file #{details[:path]} (or set SECURE_KEYS_ENV_FILE) if its values are meant for secure-keys"
+          when :create_analytics_salt then 'secure-keys analytics init'
+          when :export_analytics_salt
+            'Set SECURE_KEYS_ANALYTICS_SALT in the CI job, e.g. `secure-keys analytics salt | gh secret set SECURE_KEYS_ANALYTICS_SALT` on a machine that has it'
           when :open_project_folder then 'Run from the folder with your .xcodeproj, or pass --xcodeproj PATH'
           else raise ArgumentError, "No text for fix #{fix.kind.inspect}"
           end

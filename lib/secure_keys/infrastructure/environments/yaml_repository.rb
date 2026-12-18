@@ -1,6 +1,7 @@
 require 'yaml'
 require_relative '../../domain/environments/errors'
 require_relative '../../domain/environments/environment_configuration'
+require_relative '../../domain/analytics/settings'
 
 module SecureKeys
   module Infrastructure
@@ -13,30 +14,39 @@ module SecureKeys
 
         # Default YAML template written by +Config.create_default+
         DEFAULT_YAML = <<~YAML.freeze
-          environments:
-            development:
-              identifier: secure-keys-dev
-              delimiter: ","
-              source: keychain
-              keys:
-                - apiKey
-                - debugToken
+            environments:
+              development:
+                identifier: secure-keys-dev
+                delimiter: ","
+                source: keychain
+                keys:
+                  - apiKey
+                  - debugToken
 
-            staging:
-              identifier: secure-keys-staging
-              delimiter: ","
-              source: environment
-              keys:
-                - apiKey
-                - analyticsKey
+              staging:
+                identifier: secure-keys-staging
+                delimiter: ","
+                source: environment
+                keys:
+                  - apiKey
+                  - analyticsKey
 
-            production:
-              identifier: secure-keys-prod
-              delimiter: ","
-              source: environment
-              keys:
-                - apiKey
-                - analyticsKey
+              production:
+                identifier: secure-keys-prod
+                delimiter: ","
+                source: environment
+                keys:
+                  - apiKey
+                  - analyticsKey
+
+          # Report secret reads from the app (secure-keys analytics init, then pick a reporter in code).
+          # Events carry an opaque ID per secret, never its name or value.
+          # analytics:
+          #   enabled: true
+          #   configurations: [Debug]
+          #   report: first_per_launch   # or every_read
+          #   sample_rate: 1.0           # with every_read
+          #   event_name: secure_keys_access
         YAML
 
         # Write the default configuration file to disk
@@ -52,6 +62,7 @@ module SecureKeys
         def initialize(path: CONFIG_FILE)
           @path = path
           @environments = {}
+          @analytics = Domain::Analytics::Settings.new
           load!
         end
 
@@ -62,6 +73,10 @@ module SecureKeys
         # The path of the loaded configuration file
         # @return [String]
         attr_reader :path
+
+        # The `analytics:` block (disabled when absent)
+        # @return [Domain::Analytics::Settings]
+        attr_reader :analytics
 
         # Returns the names of all configured environments
         # @return [Array<String>]
@@ -100,7 +115,10 @@ module SecureKeys
             permitted_symbols: [],
             aliases: false
           ) || {}
-          return unless data.is_a?(Hash) && data['environments'].is_a?(Hash)
+          return unless data.is_a?(Hash)
+
+          @analytics = Domain::Analytics::Settings.from_hash(data['analytics'], source: @path)
+          return unless data['environments'].is_a?(Hash)
 
           data['environments'].each do |name, env_data|
             raise Domain::Environments::ConfigurationError, "Environment '#{name}' in #{@path} must be a mapping of settings" unless env_data.nil? || env_data.is_a?(Hash)

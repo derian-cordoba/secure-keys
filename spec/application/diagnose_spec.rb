@@ -1,4 +1,5 @@
 require 'secure_keys/application/diagnose'
+require 'secure_keys/domain/analytics/settings'
 require 'secure_keys/domain/secret_policy/validate_secret'
 require 'secure_keys/infrastructure/configuration/min_length'
 require 'secure_keys/infrastructure/diagnostics/project_inspector'
@@ -219,6 +220,26 @@ describe(SecureKeys::Application::Diagnose) do
       expect([skipped.status, skipped.fix.to_h]).to(eq([:warn, { kind: :load_env_file, details: { path: '.env' } }]))
       expect(diagnose.env_file(loaded: loaded(nil, :none))).to(be_empty)
       expect(diagnose.env_file(loaded: nil)).to(be_empty)
+    end
+  end
+
+  # MARK: analytics
+
+  describe('#analytics') do
+    def settings(enabled:)
+      SecureKeys::Domain::Analytics::Settings.new(enabled:)
+    end
+
+    it('should say nothing when analytics is off') do
+      expect(diagnose.analytics(settings: settings(enabled: false), salt_source: nil, ci_mode: false)).to(be_empty)
+    end
+
+    it('should pass with a salt, and point a missing one at init locally or at the variable in CI') do
+      expect(diagnose.analytics(settings: settings(enabled: true), salt_source: :keychain, ci_mode: false).map(&:status)).to(eq(%i[pass pass]))
+
+      local = diagnose.analytics(settings: settings(enabled: true), salt_source: nil, ci_mode: false).last
+      ci = diagnose.analytics(settings: settings(enabled: true), salt_source: nil, ci_mode: true).last
+      expect([local.status, local.fix.kind, ci.fix.kind]).to(eq(%i[fail create_analytics_salt export_analytics_salt]))
     end
   end
 end

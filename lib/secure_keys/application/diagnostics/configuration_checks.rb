@@ -32,6 +32,48 @@ module SecureKeys
             []
           end
         end
+
+        # @param settings [Domain::Analytics::Settings]
+        # @param salt_source [Symbol, nil] :environment, :keychain or nil (from the salt store, without reading it)
+        # @param ci_mode [Boolean] where doctor runs, which decides the fix for a missing salt
+        # @return [Array<Check>] empty when analytics is off
+        def analytics(settings:, salt_source:, ci_mode:)
+          return [] unless settings.enabled
+
+          [
+            Check.new(
+              group: GROUP,
+              status: :pass,
+              label: "Analytics on for #{settings.configurations.join(', ')} (#{settings.report})"
+            ),
+            salt(salt_source:, ci_mode:)
+          ]
+        end
+
+        private
+
+        def salt(salt_source:, ci_mode:)
+          case salt_source
+          when :environment then Check.new(
+            group: GROUP,
+            status: :pass,
+            label: 'Analytics salt from SECURE_KEYS_ANALYTICS_SALT'
+          )
+          when :keychain then Check.new(
+            group: GROUP,
+            status: :pass,
+            label: 'Analytics salt from the Keychain'
+          )
+          else
+            Check.new(
+              group: GROUP,
+              status: :fail,
+              label: 'No analytics salt',
+              detail: 'builds that include the hook need it to derive secret IDs',
+              fix: Fix.new(kind: ci_mode ? :export_analytics_salt : :create_analytics_salt)
+            )
+          end
+        end
       end
     end
   end

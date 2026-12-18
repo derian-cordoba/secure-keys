@@ -43,6 +43,10 @@ module SecureKeys
       def env_file(loaded:)
         @configuration.call(loaded:)
       end
+
+      def analytics(settings:, salt_source:, ci_mode:)
+        @configuration.analytics(settings:, salt_source:, ci_mode:)
+      end
     end
   end
 end

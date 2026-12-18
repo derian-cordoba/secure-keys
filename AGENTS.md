@@ -27,6 +27,7 @@ lib/secure_keys/                The implementation, in layers; each folder has i
                                 generation (renderer, source file, build-phase installer/uninstaller),
                                 environments (YAML), scanning, diagnostics inspectors, encryption, configuration, git
     generation/templates/build_phase/*.swift   Swift templates for build-phase mode
+    analytics/                  salt store (Keychain / SECURE_KEYS_ANALYTICS_SALT), HMAC secret IDs, ID map
   interfaces/cli/               SecureKeys::CLI — App (dispatch, error handling), Command base, commands/*,
                                 Options, Settings, SecretSelection, EnvFile, presenters/*
   interfaces/ruby_api/          SecureKeys::Validation — the public Scanner and Validator (stable names)
@@ -73,6 +74,7 @@ These are what `spec/generation/binary_leak_spec.rb` and `redaction_spec.rb` pro
 - **No lookup by string name.** It would require keeping names in the binary. The key-path helpers `key(for: \.name)` and `key(_:)` are the only accessors besides `SecureKeys.name`.
 - **Redacted mode:** `SecureKeys.Secret` is deliberately not `Codable`, `Equatable` or `Hashable`. Its `description`, `debugDescription` and `customMirror` stay redacted. The print, interpolation and `OSLogInterpolation` guards must stay `deprecated` (not `unavailable`; the type checker skips unavailable overloads).
 - **The generated file is git-ignored and written atomically with 0600 permissions.** Never print secret values in logs, errors or reports. Scanner reports mask matched credentials, including the whole reported line (`LineRule#redacted_line`, which `SinkRule` reuses).
+- **Analytics never sees a secret's value or name.** Events carry `sk_` + HMAC-SHA256(salt, name) IDs. The salt never goes into the app or a committed file, and the ID→name map lives in the git-ignored `.secure-keys/access-ids.json`. A plain hash of a name would be guessable (`apiKey`), so never drop the salt.
 - **Baseline fingerprints never include a raw value.** `Validation::Baseline.fingerprint` hashes the file, the type and the masked line. Hashing the value would commit a crackable hash of weak secrets.
 - **Unchanged builds reuse the previous file, never its nonces for new content.** `GenerateSource` re-renders the current values with the existing file's keys, nonces and shares, and skips the write only when the result is byte-for-byte identical. That render reuses GCM nonces, so it must only ever be compared; any difference writes a fresh file with new random keys and nonces.
 
