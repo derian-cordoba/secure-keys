@@ -1,4 +1,4 @@
-# Secure Key Generator for iOS Projects
+# secure-keys: build-time secret encryption for Apple apps
 
 <div style="display: flex; gap: 10px; padding-bottom: 20px;">
   <img src="https://img.shields.io/badge/version-3.1.0-cyan" alt="SecureKeys version">
