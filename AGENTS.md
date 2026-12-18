@@ -117,6 +117,14 @@ Templates use `<#placeholder#>` markers filled by `infrastructure/generation/sou
 1. Bump `lib/version.rb`, the `secure-keys (x.y.z)` line in `Gemfile.lock`, the README version badge, and the three versions in `docs/index.html` (nav badge, sample file header, footer), and add a `CHANGELOG.md` section.
 2. Push a `release/vX.Y.Z` branch and open a PR to `main`. `bump-version.yml` bumps the version itself if you did not.
 3. `main` requires a passing `tests` check, one code-owner approval and squash merges.
-4. Merging runs `publish-gem.yml`: RubyGems, GitHub Packages, the `vX.Y.Z` tag, the GitHub Release, and the Homebrew formula bump in the tap repository (`GH_PAT` must be a classic token with `write:packages` and push access to the tap).
+4. Merging runs `publish-gem.yml` on the push to `main`. A `detect` job finds the merged `release/vX.Y.Z` pull request; the `publish` job runs in the `release` environment (deployments from `main` only) and:
+   - checks that the branch version matches `lib/version.rb`;
+   - builds the gem reproducibly (`SOURCE_DATE_EPOCH` = commit date), generates a CycloneDX SBOM from a clean install, and attests provenance and the SBOM;
+   - pushes to RubyGems with **trusted publishing** (OIDC, no API key) and a Sigstore attestation;
+   - mirrors to GitHub Packages with `GITHUB_TOKEN` (non-blocking);
+   - creates the `vX.Y.Z` tag and the GitHub Release with the gem, SBOM, `SHA256SUMS` and Sigstore bundle;
+   - bumps the Homebrew formula with `HOMEBREW_TAP_TOKEN` (falls back to `GH_PAT`).
+
+   The job is safe to re-run: when the version is already on RubyGems, it downloads that gem instead of pushing, and only completes the missing steps. Actions are pinned to commit SHAs; Dependabot updates them.
 
 Publishing to RubyGems cannot be undone, and a version number can never be reused.

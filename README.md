@@ -97,6 +97,22 @@ gem install secure-keys
 bundle add secure-keys
 ```
 
+### Verifying a release
+
+Releases after 3.1.0 are built and published by GitHub Actions with [RubyGems trusted publishing](https://guides.rubygems.org/trusted-publishing/), without a stored API key. Each one comes with:
+
+- a **Sigstore attestation on RubyGems.org**, shown as provenance on the gem's page;
+- a **SLSA build provenance** and an **SBOM attestation** on GitHub;
+- **Release assets**: the `.gem`, a CycloneDX SBOM (`secure-keys-X.Y.Z.cdx.json`) listing the gems a user installs, `SHA256SUMS`, and the Sigstore bundle.
+
+To check that a gem was built from this repository by the release workflow:
+
+```bash
+gem fetch secure-keys --version X.Y.Z
+gh attestation verify secure-keys-X.Y.Z.gem --repo derian-cordoba/secure-keys
+gh attestation verify secure-keys-X.Y.Z.gem --repo derian-cordoba/secure-keys --predicate-type https://cyclonedx.org/bom
+```
+
 ## Quick start
 
 **1. Store the secrets in your Keychain.** Each command asks for the value without echoing it.
