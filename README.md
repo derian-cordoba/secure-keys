@@ -1,7 +1,7 @@
 # secure-keys: build-time secret encryption for Apple apps
 
 <div style="display: flex; gap: 10px; padding-bottom: 20px;">
-  <img src="https://img.shields.io/badge/version-3.1.0-cyan" alt="SecureKeys version">
+  <img src="https://img.shields.io/badge/version-3.2.0-cyan" alt="SecureKeys version">
   <img src="https://img.shields.io/badge/iOS-^13.0-blue" alt="iOS version 13.0">
   <img src="https://img.shields.io/badge/Ruby-^3.3.6-red" alt="Ruby version 3.3.6">
   <img src="https://img.shields.io/badge/Swift-6.1%2B%20for%20key%20paths-orange" alt="Swift 6.1+ for key paths">
@@ -99,7 +99,7 @@ bundle add secure-keys
 
 ### Verifying a release
 
-Releases after 3.1.0 are built and published by GitHub Actions with [RubyGems trusted publishing](https://guides.rubygems.org/trusted-publishing/), without a stored API key. Each one comes with:
+Starting with 3.2.0, releases are built and published by GitHub Actions with [RubyGems trusted publishing](https://guides.rubygems.org/trusted-publishing/), without a stored API key. Each one comes with:
 
 - a **Sigstore attestation on RubyGems.org**, shown as provenance on the gem's page;
 - a **SLSA build provenance** and an **SBOM attestation** on GitHub;
@@ -435,6 +435,8 @@ Nothing else is loaded: since 3.0, a `.env` in the current folder is no longer p
 
 ### 1Password: `source: 1password`
 
+> New in 3.2.0.
+
 Read every secret from one 1Password item, with one field per secret labeled like its name in `keys:`. secure-keys runs `op item get` **once per build** for all of them, and finds `op` on `PATH` or in the Homebrew folders, so it also works in builds started from Xcode.
 
 ```yaml
@@ -457,6 +459,8 @@ environments:
 - `op` must not wait for input; it is stopped after 30 seconds (time enough for Touch ID).
 
 ### External secret managers: `source: command`
+
+> New in 3.2.0.
 
 An environment can read each value by running your secret manager's CLI, so the values stay in 1Password, AWS, Vault or wherever your team keeps them, and each developer and CI job uses the sign-in they already have (SSO, Touch ID, an AWS profile, an OIDC role). Put `{name}` where the secret's name goes:
 
