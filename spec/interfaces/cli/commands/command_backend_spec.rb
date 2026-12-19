@@ -123,6 +123,6 @@ describe('secure-keys with a command source') do
     log, code = run('source', '--env', 'production')
 
     expect(code).to(eq(1))
-    expect(log).to(include("Environment 'production' has an unknown source 'vault' (expected keychain, environment, command)"))
+    expect(log).to(include("Environment 'production' has an unknown source 'vault' (expected keychain, environment, command, 1password)"))
   end
 end

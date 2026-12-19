@@ -43,7 +43,7 @@ module SecureKeys
           selection = selection(options)
           environment = selection.environment
           if environment && selection.backend != 'keychain'
-            origin = environment.command_mode? ? 'with a command' : 'from environment variables'
+            origin = { 'command' => 'with a command', '1password' => 'from 1Password' }.fetch(selection.backend, 'from environment variables')
             raise Domain::Environments::ConfigurationError,
                   "Environment '#{environment.name}' reads secrets #{origin}; `secure-keys keys` manages the Keychain only"
           end

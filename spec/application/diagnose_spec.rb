@@ -78,6 +78,16 @@ describe(SecureKeys::Application::Diagnose) do
       expect(check.fix.to_h).to(eq(kind: :check_secret_command, details: { environment: 'production' }))
     end
 
+    it('should point a missing 1Password field at the item, not at a command') do
+      values.delete('mapsKey')
+
+      check = diagnose.secrets(request: request(backend: '1password', names: %w[apiKey mapsKey], environment: 'production'))
+                      .find { |item| item.label == 'mapsKey' }
+
+      expect(check.status).to(eq(:fail))
+      expect(check.fix.to_h).to(eq(kind: :check_onepassword_item, details: { environment: 'production' }))
+    end
+
     it('should check a command secret named like the identifier, which holds no name list there') do
       values['secure-keys'] = 'a-real-value'
 

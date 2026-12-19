@@ -8,7 +8,7 @@ This document describes what `secure-keys` protects, from whom, how, and what it
 
 | Asset | Where it lives |
 |---|---|
-| **Secret values** | Developer: macOS Keychain. CI: environment variables (or a dotenv file passed with `--env-file`). App: AES-256-GCM ciphertext in the compiled binary |
+| **Secret values** | Developer: macOS Keychain. CI: environment variables (or a dotenv file passed with `--env-file`). Or, for an environment with `source: command` or `source: 1password`, a secret manager read through its CLI at build time. App: AES-256-GCM ciphertext in the compiled binary |
 | **Secret names** (`apiKey`, `stripeKey`…) | Developer: the Keychain entry for the identifier. CI: `SECURE_KEYS_IDENTIFIER`. Never in a stripped release binary |
 | **Per-secret AES keys** | Generated randomly at build time. In the binary only as two XOR shares at opposite ends of the generated file |
 | **Analytics salt** | Developer: Keychain. CI: `SECURE_KEYS_ANALYTICS_SALT`. Never in the app or a committed file |
@@ -54,7 +54,7 @@ flowchart LR
 | A5 | Has the **app binary** and uses `strings`, class dumps or reflection metadata | Ciphertext only. No plaintext, no names, no whole key | **Protected** |
 | A6 | Has the binary and **reverse-engineers the decoder** | The key shares and ciphertext, so eventually the plaintext | **Raises cost only** |
 | A7 | **Runs the app** with a debugger, Frida or on a jailbroken device | The plaintext, by hooking decryption | **Not protected** |
-| A8 | Controls the **developer's macOS session** or the **CI runner** | Everything: the Keychain or env vars hold the values | **Out of scope** |
+| A8 | Controls the **developer's macOS session** or the **CI runner** | Everything: the Keychain, env vars or the secret manager's signed-in CLI hold the values | **Out of scope** |
 | A9 | Can **modify the Xcode project** or `.secure-keys.yml` | Can change what the build phase runs | **Out of scope** (same as any build script) |
 | A10 | Compromises the **gem supply chain** | Code execution at build time | **Mitigated**, see section 6 |
 
@@ -78,6 +78,9 @@ These invariants are listed in [`AGENTS.md`](../AGENTS.md). Breaking one is a se
 | **`server_only` keys and critical live-credential patterns are refused** unless `--allow-production` is passed | Shipping a secret that must stay on a server | `spec/application/generate_source_spec.rb`, `spec/domain/secret_policy/` |
 | **No implicit `.env` loading** (since 3.0); real environment variables win over the file | A stray `.env` silently supplying values | `spec/interfaces/cli/` |
 | **Options only read `SECURE_KEYS_<NAME>`**, never bare names like `OUTPUT` | Unrelated variables changing behavior | `spec/interfaces/cli/` |
+| **Secret manager sources run their CLI without a shell**, with stdin closed and a timeout that stops the process group; `{name}` is substituted inside arguments | Command injection through a name; a build hanging on a prompt | `spec/infrastructure/secrets/command_source_spec.rb` |
+| **Secret manager sources need an explicit `keys:`**, and errors name the program, item or field, never the full command, `op`'s output or a value | Embedding everything a vault holds; tokens or values in build logs (A2) | `command_source_spec.rb`, `one_password_source_spec.rb` |
+| **An unknown `source:` is an error** | A typo silently reading the developer's Keychain | `spec/domain/environments/environment_config_spec.rb` |
 
 ## 5. What you still have to do
 
@@ -93,12 +96,12 @@ These invariants are listed in [`AGENTS.md`](../AGENTS.md). Breaking one is a se
 
 ## 6. Supply chain
 
-- The gem is built and published only by `publish-gem.yml` in GitHub Actions, when a release PR is merged. RubyGems MFA is required for the gem.
+- The gem is built and published only by `publish-gem.yml` in GitHub Actions, when a release PR is merged, in a `release` environment that only `main` can deploy to. It uses **RubyGems trusted publishing** (OIDC), so no long-lived RubyGems API key exists. RubyGems MFA is required for the gem.
+- **Each release is attested** (from the release after 3.1.0): a Sigstore attestation on RubyGems.org, SLSA build provenance and an SBOM attestation on GitHub, and a CycloneDX SBOM of the gems a user installs. The build is reproducible from the commit date. See [Verifying a release](../README.md#verifying-a-release).
+- Workflow actions are pinned to commit SHAs and updated by Dependabot after a 7-day cooldown.
 - `main` is protected by a ruleset: changes go through a pull request with one approval and a passing `tests` check (RSpec, the Swift leak and redaction specs, `script/test-xcode`, the macro package tests), and are squash-merged.
 - Runtime dependencies are pinned to compatible ranges in `secure-keys.gemspec`. The Keychain is reached through Fiddle and Security.framework, with no native code compiled at install or run time.
 - `swift/SecureKeysMacros` is a separate, optional package and is not part of the gem.
-
-Planned: signed releases, an SBOM per release, build provenance (SLSA) and RubyGems trusted publishing.
 
 ## 7. Known limitations
 

@@ -37,9 +37,9 @@ module SecureKeys
         private
 
         def checks(names:, request:)
-          # With the Keychain or variables, the identifier's entry holds the name list; a command
-          # source has no such entry, so a secret may share the identifier's name
-          listed = request.backend == 'command' ? names : names - [request.identifier]
+          # With the Keychain or variables, the identifier's entry holds the name list; a secret
+          # manager has no such entry, so a secret may share the identifier's name
+          listed = request.external? ? names : names - [request.identifier]
           locations = listed.to_h { |name| [name, @source.locate(name:)] }
 
           [
@@ -95,13 +95,13 @@ module SecureKeys
         def secret(name:, location:, request:)
           return Check.new(group: SECRETS, status: :pass, label: name, detail: location.where) if location.found
 
-          if request.backend == 'command'
+          if request.external?
             Check.new(
               group: SECRETS,
               status: :fail,
               label: name,
               detail: location.tried.join(', '),
-              fix: Fix.new(kind: :check_secret_command, details: { environment: request.environment })
+              fix: Fix.new(kind: request.backend == '1password' ? :check_onepassword_item : :check_secret_command, details: { environment: request.environment })
             )
           elsif request.ci
             Check.new(
