@@ -129,7 +129,7 @@ describe(SecureKeys::Domain::Environments::EnvironmentConfig) do
 
     it('should refuse an unknown source instead of falling back to the Keychain') do
       expect { build(source: 'enviroment') }
-        .to(raise_error(SecureKeys::Domain::Environments::ConfigurationError, /unknown source 'enviroment' \(expected keychain, environment, command\)/))
+        .to(raise_error(SecureKeys::Domain::Environments::ConfigurationError, /unknown source 'enviroment' \(expected keychain, environment, command, 1password\)/))
     end
 
     it('should build a command source with its command and keys') do
@@ -158,6 +158,45 @@ describe(SecureKeys::Domain::Environments::EnvironmentConfig) do
 
     it('should leave command out of to_h for other sources') do
       expect(build.to_h).not_to(have_key(:command))
+    end
+  end
+
+  # MARK: 1password
+
+  describe('1password source') do
+    def from(data)
+      described_class.from_hash(name: 'production', data: { 'source' => '1password', 'keys' => %w[apiKey] }.merge(data))
+    end
+
+    it('should read the vault, item, section, account and cli') do
+      config = from('1password' => { 'vault' => 'Mobile', 'item' => 'iOS Production', 'section' => 'Keys', 'account' => 'team.1password.com', 'cli' => '/opt/op' })
+
+      expect(config.onepassword_mode?).to(be(true))
+      expect(config.onepassword.to_h).to(eq(vault: 'Mobile', item: 'iOS Production', section: 'Keys', account: 'team.1password.com', cli: '/opt/op'))
+      expect(config.onepassword.path).to(eq('Mobile/iOS Production/Keys'))
+    end
+
+    it('should default cli to op and treat blank optional settings as unset') do
+      settings = from('1password' => { 'vault' => 'Mobile', 'item' => 'iOS Production', 'section' => ' ' }).onepassword
+
+      expect(settings.to_h).to(eq(vault: 'Mobile', item: 'iOS Production', section: nil, account: nil, cli: 'op'))
+    end
+
+    it('should require vault: and item:') do
+      expect { from({}) }.to(raise_error(SecureKeys::Domain::Environments::ConfigurationError, /1password: needs vault: and item:/))
+      expect { from('1password' => { 'vault' => 'Mobile' }) }.to(raise_error(SecureKeys::Domain::Environments::ConfigurationError, /1password: needs item:/))
+      expect { from('1password' => 'Mobile') }.to(raise_error(SecureKeys::Domain::Environments::ConfigurationError, /must be a mapping/))
+    end
+
+    it('should require keys:') do
+      expect { from('keys' => [], '1password' => { 'vault' => 'Mobile', 'item' => 'iOS Production' }) }
+        .to(raise_error(SecureKeys::Domain::Environments::ConfigurationError, /reads secrets from 1Password, so it needs keys:/))
+    end
+
+    it('should ignore a 1password: block in an environment with another source') do
+      config = described_class.from_hash(name: 'development', data: { 'source' => 'keychain', '1password' => 'leftover' })
+
+      expect(config.onepassword).to(be_nil)
     end
   end
 end

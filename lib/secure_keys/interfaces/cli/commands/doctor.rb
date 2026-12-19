@@ -87,7 +87,7 @@ module SecureKeys
 
         def heading(selection)
           scope = selection.environment_name ? "environment '#{selection.environment_name}', " : ''
-          return "secure-keys doctor (#{scope}command #{selection.source.program})" if selection.backend == 'command'
+          return "secure-keys doctor (#{scope}#{selection.source.label})" if selection.external?
 
           source = selection.ci? ? 'environment variables' : 'Keychain'
           "secure-keys doctor (#{scope}#{source}, identifier: #{selection.identifier})"

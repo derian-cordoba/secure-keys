@@ -4,6 +4,7 @@ require_relative '../../infrastructure/environments/yaml_repository'
 require_relative '../../infrastructure/secrets/command_secret_source'
 require_relative '../../infrastructure/secrets/environment_secret_source'
 require_relative '../../infrastructure/secrets/keychain_secret_source'
+require_relative '../../infrastructure/secrets/one_password_source'
 
 module SecureKeys
   module CLI
@@ -37,7 +38,7 @@ module SecureKeys
         environment ? environment.ci_mode? : @settings.ci?
       end
 
-      # Where values come from: "keychain", "environment" or "command"
+      # Where values come from: "keychain", "environment", "command" or "1password"
       def backend
         return environment.source if environment
 
@@ -45,10 +46,11 @@ module SecureKeys
       end
 
       # The one store for the selected backend: #fetch reads a value, #locate finds it
-      # (without reading it, except for a command, which can only tell by running)
+      # (without reading it, except for a secret manager, which can only tell by reading)
       def source
         @source ||= case backend
                     when 'command' then Infrastructure::Secrets::CommandSource.new(command: environment.command)
+                    when '1password' then Infrastructure::Secrets::OnePasswordSource.new(settings: environment.onepassword)
                     when 'environment' then Infrastructure::Secrets::EnvironmentSource.new(delimiter:)
                     else Infrastructure::Secrets::KeychainSource.new(identifier:)
                     end
@@ -65,6 +67,11 @@ module SecureKeys
       # Names fixed by `keys:` in .secure-keys.yml, or nil to read the name list from +identifier+
       def names
         environment&.keys&.then { |keys| keys.empty? ? nil : keys }
+      end
+
+      # True when values come from a secret manager (a command or 1Password)
+      def external?
+        Domain::Environments::EnvironmentConfig::EXTERNAL_SOURCES.include?(backend)
       end
 
       def server_only

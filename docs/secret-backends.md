@@ -1,6 +1,6 @@
 # External secret backends
 
-Status: **phase 1 implemented (`source: command`)** · Date: 2026-12-18
+Status: **`source: command` and `source: 1password` implemented** · Date: 2026-12-18
 
 ## Problem
 
@@ -36,7 +36,7 @@ The cost row is the trade-off. Phase 2 addresses it for the most common managers
 ## Roadmap
 
 1. **Native, batched adapters for the two most common managers.** Each reads every secret in a single call:
-   - **`source: 1password`**: `vault` and `item`, with one field per secret, read with one `op item get --format json` call. It reports a missing field without revealing the others.
+   - ~~**`source: 1password`**~~: done. It reads `vault` and `item` (and optionally `section`, `account`, `cli`), with one field per secret, in one `op item get --format json --reveal` call per process. It finds `op` on `PATH` or in Homebrew's folders, which a build started from Xcode lacks. It reports a missing or ambiguous field by name, and never quotes `op`'s output, because Ruby's JSON errors include the text being parsed.
    - **`source: aws`**: one secret per environment holding a JSON object, read with one `GetSecretValue` call through the `aws` CLI, with `region` and `profile`.
 2. **Parallel reads for `command`**: an optional `fetch_all(keys:)` on the store port, which `GenerateSource` and `doctor` use when a store has it.
 3. **`secure-keys keys pull --env production`**: copy the values from a manager into the local Keychain, so daily builds are fast and work offline, and run `pull` again after a rotation.
