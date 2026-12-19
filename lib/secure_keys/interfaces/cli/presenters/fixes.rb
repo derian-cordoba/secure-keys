@@ -22,6 +22,9 @@ module SecureKeys
             id = details[:identifier]
             "Recreate the list: security delete-generic-password -s #{id} -a #{id}, then secure-keys keys add each secret"
           when :export_variable then "Export #{details[:variable]} in the CI job"
+          when :check_onepassword_item
+            "Check the environment's 1password: item in a terminal with `op item get \"<item>\" --vault <vault>` " \
+            '(signed in, with Touch ID integration on or OP_SERVICE_ACCOUNT_TOKEN in CI? is each field labeled exactly like its name in keys:?)'
           when :check_secret_command
             "Run the environment's command: from .secure-keys.yml in a terminal with the secret's name to see why " \
             '(signed in? the right vault or project? an absolute path, since Xcode build phases have a minimal PATH)'

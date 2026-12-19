@@ -71,6 +71,12 @@ module SecureKeys
           File.basename(@template.first)
         end
 
+        # For headings: "command op"
+        # @return [String]
+        def label
+          "command #{program}"
+        end
+
         private
 
         def parse(command)

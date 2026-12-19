@@ -39,11 +39,20 @@ module SecureKeys
                   - apiKey
                   - analyticsKey
 
-              # Or read each value with your secret manager's CLI ({name} is replaced by each key).
-              # Use an absolute path: Xcode build phases run with a minimal PATH.
+              # Or read every value from a 1Password item, one field per key, in one call:
               # release:
+              #   source: 1password
+              #   1password:
+              #     vault: Mobile
+              #     item: iOS Production
+              #   keys:
+              #     - apiKey
+              #
+              # Or with any secret manager's CLI ({name} is replaced by each key). Use an absolute
+              # path: Xcode build phases run with a minimal PATH.
+              # aws:
               #   source: command
-              #   command: /opt/homebrew/bin/op read "op://Mobile/iOS Production/{name}"
+              #   command: /opt/homebrew/bin/aws secretsmanager get-secret-value --secret-id mobile/ios/{name} --query SecretString --output text
               #   keys:
               #     - apiKey
 

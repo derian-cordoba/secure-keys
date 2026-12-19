@@ -433,6 +433,29 @@ secure-keys source --no-env-file      # load no file at all
 
 Nothing else is loaded: since 3.0, a `.env` in the current folder is no longer picked up implicitly. The build phase runs from `$SRCROOT`, so a stray `.env` there could supply secret values without you noticing. Pass `--env-file .env` if its values are meant for secure-keys; `secure-keys doctor` warns when it finds a `.env` it didn't load, and reports which file a run loaded.
 
+### 1Password: `source: 1password`
+
+Read every secret from one 1Password item, with one field per secret labeled like its name in `keys:`. secure-keys runs `op item get` **once per build** for all of them, and finds `op` on `PATH` or in the Homebrew folders, so it also works in builds started from Xcode.
+
+```yaml
+# .secure-keys.yml
+environments:
+  production:
+    source: 1password
+    1password:
+      vault: Mobile
+      item: iOS Production
+      section: Keys                 # optional: only fields in this section
+      account: my-team.1password.com   # optional: when op is signed in to several accounts
+      cli: /usr/local/bin/op        # optional: default op, looked up on PATH and in Homebrew's folders
+    keys: [apiKey, mapsKey]
+```
+
+- **Sign in once.** On a Mac, turn on *Integrate with 1Password CLI* in the 1Password app (Settings → Developer), and `op` unlocks with Touch ID during the build. In CI, set `OP_SERVICE_ACCOUNT_TOKEN` for a [service account](docs/secret-managers.md#1password) that can read the vault.
+- **Errors name the item and the field**: a missing field (`has no field labeled 'mapsKey'`), a label used in several sections (set `section:`), or `op`'s own first error line, such as an item that doesn't exist. Values are never printed, not even when `op` prints something unexpected.
+- The item is read with its values (`--reveal`) into memory only. `doctor` checks every secret with the same single call.
+- `op` must not wait for input; it is stopped after 30 seconds (time enough for Touch ID).
+
 ### External secret managers: `source: command`
 
 An environment can read each value by running your secret manager's CLI, so the values stay in 1Password, AWS, Vault or wherever your team keeps them, and each developer and CI job uses the sign-in they already have (SSO, Touch ID, an AWS profile, an OIDC role). Put `{name}` where the secret's name goes:
@@ -453,7 +476,7 @@ The table shows the command for each manager. [`docs/secret-managers.md`](docs/s
 
 | Manager | `command:` |
 |---|---|
-| 1Password | `op read "op://Mobile/iOS Production/{name}"` (one field per secret in an item) |
+| 1Password | `op read "op://Mobile/iOS Production/{name}"`, though [`source: 1password`](#1password-source-1password) reads them all in one call |
 | AWS Secrets Manager | `aws secretsmanager get-secret-value --secret-id mobile/ios/{name} --query SecretString --output text` |
 | AWS Systems Manager Parameter Store | `aws ssm get-parameter --name /mobile/ios/{name} --with-decryption --query Parameter.Value --output text` |
 | HashiCorp Vault (KV v2) | `vault kv get -mount=secret -field={name} mobile/ios` |
@@ -506,9 +529,10 @@ environments:
 |---|---|
 | `identifier` | Keychain service name (local), or the environment variable holding the key list (CI). In CI, `my-app-prod` is read as `MY_APP_PROD` |
 | `delimiter` | Separator for key lists stored as one string (default `,`) |
-| `source` | `keychain`, `environment` or `command` ([external secret managers](#external-secret-managers-source-command)). Any other value is an error |
+| `source` | `keychain`, `environment`, `command` ([external secret managers](#external-secret-managers-source-command)) or `1password` ([1Password](#1password-source-1password)). Any other value is an error |
 | `command` | With `source: command`, the command that prints one secret's value, with `{name}` where the name goes |
-| `keys` | Secret names, as a YAML list or a delimited string. Required with `source: command` |
+| `1password` | With `source: 1password`: `vault` and `item` (required), `section`, `account` and `cli` |
+| `keys` | Secret names, as a YAML list or a delimited string. Required with `source: command` and `source: 1password` |
 | `server_only` | Names that must never be embedded in an app |
 
 Other `env` commands:

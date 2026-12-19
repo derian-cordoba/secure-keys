@@ -11,9 +11,14 @@
   - Errors show the program's name, exit status and first line of its error output, never the command or a value.
   - `doctor` runs the command for each secret and reports the ones that fail with a fix; `env list` shows the command; `keys` refuses a command environment, as it does for one that reads environment variables.
 
+- **1Password (`source: 1password`).** Set `vault:` and `item:` under `1password:`, and each secret in `keys:` is the item's field with that label. Every secret is read with **one** `op item get` call per build (and per `doctor` run), instead of one process per secret.
+  - `section:` narrows the fields to one section, `account:` picks an account, and `cli:` sets the path to `op`. A bare `op` is looked up on `PATH`, then in `/opt/homebrew/bin` and `/usr/local/bin`, so builds started from Xcode find it without a wrapper.
+  - Errors name the item and the field (missing, or a label used in several sections), or show `op`'s first error line. Output that isn't JSON is reported without quoting it, since it would hold the values.
+  - `doctor`, `env list` and `keys` handle it like the other sources.
+
 ### Fixes
 
-- **An unknown `source:` in `.secure-keys.yml` is an error.** A typo such as `source: enviroment` used to read the Keychain without a word. The value is now case-insensitive, and anything other than `keychain`, `environment` or `command` stops with the list of valid sources.
+- **An unknown `source:` in `.secure-keys.yml` is an error.** A typo such as `source: enviroment` used to read the Keychain without a word. The value is now case-insensitive, and anything other than `keychain`, `environment`, `command` or `1password` stops with the list of valid sources.
 
 ## 3.1.0
 

@@ -66,6 +66,21 @@ secure-keys doctor --env production
 
 **Sign in on a Mac.** In the 1Password app, turn on Settings → Developer → *Integrate with 1Password CLI*. `op` then unlocks with Touch ID, including when Xcode runs the build phase.
 
+Use the native source. It reads the whole item with one `op item get` call per build, and it finds `op` in Homebrew's folders by itself, so it needs no wrapper and no absolute path:
+
+```yaml
+environments:
+  production:
+    source: 1password
+    1password:
+      vault: Mobile
+      item: iOS Production
+      section: Keys          # if the fields live in a section
+    keys: [apiKey, mapsKey]
+```
+
+If you'd rather use `op read`, which runs once per secret, use a command:
+
 ```yaml
 environments:
   production:
@@ -76,7 +91,7 @@ environments:
 
 A field inside a section is `op://Mobile/iOS Production/<section>/{name}`.
 
-**CI.** Create a 1Password service account with read access to the `Mobile` vault, and store its token as the `OP_SERVICE_ACCOUNT_TOKEN` repository secret. `op` reads the token from the environment; with the [wrapper](#the-wrapper-script), the same command works on both.
+**CI.** Create a 1Password service account with read access to the `Mobile` vault, and store its token as the `OP_SERVICE_ACCOUNT_TOKEN` repository secret. `op` reads the token from the environment, so the same configuration works on a Mac and in CI.
 
 ```yaml
 jobs:
