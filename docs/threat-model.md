@@ -97,7 +97,7 @@ These invariants are listed in [`AGENTS.md`](../AGENTS.md). Breaking one is a se
 ## 6. Supply chain
 
 - The gem is built and published only by `publish-gem.yml` in GitHub Actions, when a release PR is merged, in a `release` environment that only `main` can deploy to. It uses **RubyGems trusted publishing** (OIDC), so no long-lived RubyGems API key exists. RubyGems MFA is required for the gem.
-- **Each release is attested** (from the release after 3.1.0): a Sigstore attestation on RubyGems.org, SLSA build provenance and an SBOM attestation on GitHub, and a CycloneDX SBOM of the gems a user installs. The build is reproducible from the commit date. See [Verifying a release](../README.md#verifying-a-release).
+- **Each release is attested** (starting with 3.2.0): a Sigstore attestation on RubyGems.org, SLSA build provenance and an SBOM attestation on GitHub, and a CycloneDX SBOM of the gems a user installs. The build is reproducible from the commit date. See [Verifying a release](../README.md#verifying-a-release).
 - Workflow actions are pinned to commit SHAs and updated by Dependabot after a 7-day cooldown.
 - `main` is protected by a ruleset: changes go through a pull request with one approval and a passing `tests` check (RSpec, the Swift leak and redaction specs, `script/test-xcode`, the macro package tests), and are squash-merged.
 - Runtime dependencies are pinned to compatible ranges in `secure-keys.gemspec`. The Keychain is reached through Fiddle and Security.framework, with no native code compiled at install or run time.

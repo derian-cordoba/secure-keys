@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.2.0
 
 ### Features
 
@@ -19,6 +19,16 @@
 ### Fixes
 
 - **An unknown `source:` in `.secure-keys.yml` is an error.** A typo such as `source: enviroment` used to read the Keychain without a word. The value is now case-insensitive, and anything other than `keychain`, `environment`, `command` or `1password` stops with the list of valid sources.
+
+### Security
+
+- **Verifiable releases.** This is the first release published by GitHub Actions with RubyGems trusted publishing (OIDC, no stored API key), from a protected `release` environment. Each release comes with:
+  - a Sigstore attestation on RubyGems.org;
+  - SLSA build provenance and an SBOM attestation on GitHub;
+  - a CycloneDX SBOM of the gems a user installs, `SHA256SUMS` and the Sigstore bundle, attached to the GitHub Release.
+
+  The gem is built reproducibly from the commit date. See [Verifying a release](README.md#verifying-a-release).
+- **Security policy and threat model.** [`SECURITY.md`](SECURITY.md) explains how to report a vulnerability, and [`docs/threat-model.md`](docs/threat-model.md) lists what secure-keys protects, from whom, and its limits.
 
 ## 3.1.0
 
