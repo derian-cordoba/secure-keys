@@ -126,6 +126,6 @@ Templates use `<#placeholder#>` markers filled by `infrastructure/generation/sou
    - creates the `vX.Y.Z` tag and the GitHub Release with the gem, SBOM, `SHA256SUMS` and Sigstore bundle;
    - bumps the Homebrew formula with `HOMEBREW_TAP_TOKEN` (falls back to `GH_PAT`).
 
-   The job is safe to re-run: when the version is already on RubyGems, it downloads that gem instead of pushing, and only completes the missing steps. Actions are pinned to commit SHAs; Dependabot updates them.
+   The job is safe to re-run: when the version is already on RubyGems, it downloads that gem instead of pushing, and only completes the missing steps. Re-running a run uses the workflow as it was at that commit, so when the fix is in the workflow itself, merge the fix and start the workflow by hand from `main` with the version (`gh workflow run publish-gem.yml --ref main -f version=X.Y.Z`); it still checks that the version matches `lib/version.rb`. Actions are pinned to commit SHAs; Dependabot updates them.
 
 Publishing to RubyGems cannot be undone, and a version number can never be reused.

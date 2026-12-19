@@ -16,6 +16,16 @@ on:
     branches:
       - main
 
+  # Publishes a release whose run failed before the fix reached main: re-running that run would
+  # use the workflow as it was at the release commit. Only from main, and the version must match
+  # lib/version.rb there.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to publish (X.Y.Z), as in lib/version.rb on main
+        required: true
+        type: string
+
 permissions: {}
 
 concurrency:
@@ -39,7 +49,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           SHA: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            if [ "$REF" != "refs/heads/main" ]; then
+              echo "::error::Run this workflow from main, not ${REF}"
+              exit 1
+            fi
+            if [[ ! "$INPUT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::The version must look like X.Y.Z, got '${INPUT_VERSION}'"
+              exit 1
+            fi
+            echo "version=${INPUT_VERSION}" >> "$GITHUB_OUTPUT"
+            echo "Release v${INPUT_VERSION} (started by hand)"
+            exit 0
+          fi
+
           branch=$(gh api "repos/${REPOSITORY}/commits/${SHA}/pulls" \
             --jq '[.[] | select(.merged_at != null and .base.ref == "main" and .merge_commit_sha == env.SHA)][0].head.ref // ""')
 
@@ -66,10 +93,15 @@ jobs:
     env:
       VERSION: ${{ needs.detect.outputs.version }}
       GEM_NAME: secure-keys
-      DIST: ${{ github.workspace }}/../dist
       GH_TOKEN: ${{ github.token }}
 
     steps:
+      # Build outputs live outside the checkout, so they can't end up in the gem. The path must be
+      # absolute without `..`: actions/attest rejects relative segments in subject-path and sbom-path.
+      # The runner context isn't available in a job's env:, hence $GITHUB_ENV.
+      - name: Set the output folder
+        run: echo "DIST=${RUNNER_TEMP}/dist" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
