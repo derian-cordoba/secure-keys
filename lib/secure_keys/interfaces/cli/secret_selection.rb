@@ -1,6 +1,7 @@
 require_relative 'settings'
 require_relative '../../application/environment_catalog'
 require_relative '../../infrastructure/environments/yaml_repository'
+require_relative '../../infrastructure/secrets/command_secret_source'
 require_relative '../../infrastructure/secrets/environment_secret_source'
 require_relative '../../infrastructure/secrets/keychain_secret_source'
 
@@ -36,12 +37,20 @@ module SecureKeys
         environment ? environment.ci_mode? : @settings.ci?
       end
 
-      # The one store for the selected backend: #fetch reads a value, #locate finds it without reading
+      # Where values come from: "keychain", "environment" or "command"
+      def backend
+        return environment.source if environment
+
+        ci? ? 'environment' : 'keychain'
+      end
+
+      # The one store for the selected backend: #fetch reads a value, #locate finds it
+      # (without reading it, except for a command, which can only tell by running)
       def source
-        @source ||= if ci?
-                      Infrastructure::Secrets::EnvironmentSource.new(delimiter:)
-                    else
-                      Infrastructure::Secrets::KeychainSource.new(identifier:)
+        @source ||= case backend
+                    when 'command' then Infrastructure::Secrets::CommandSource.new(command: environment.command)
+                    when 'environment' then Infrastructure::Secrets::EnvironmentSource.new(delimiter:)
+                    else Infrastructure::Secrets::KeychainSource.new(identifier:)
                     end
       end
 

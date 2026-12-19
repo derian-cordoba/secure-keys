@@ -34,7 +34,7 @@ module SecureKeys
         def request(selection:, options:)
           Application::DiagnoseRequest.new(
             environment: selection.environment_name,
-            ci: selection.ci?,
+            backend: selection.backend,
             identifier: selection.identifier,
             delimiter: selection.delimiter,
             names: selection.names,
@@ -54,7 +54,12 @@ module SecureKeys
           end
 
           targets.concat(container.project_inspector(project_path: project).targets(target_name: options[:target]))
-          diagnose.project(targets:, project: File.basename(project), defined_environments:, keychain: !selection.ci?)
+          diagnose.project(
+            targets:,
+            project: File.basename(project),
+            defined_environments:,
+            keychain: selection.backend != 'environment'
+          )
         rescue UsageError => e
           diagnose.project_skipped(reason: e.message, status: :fail)
         end
@@ -81,8 +86,10 @@ module SecureKeys
         end
 
         def heading(selection)
-          source = selection.ci? ? 'environment variables' : 'Keychain'
           scope = selection.environment_name ? "environment '#{selection.environment_name}', " : ''
+          return "secure-keys doctor (#{scope}command #{selection.source.program})" if selection.backend == 'command'
+
+          source = selection.ci? ? 'environment variables' : 'Keychain'
           "secure-keys doctor (#{scope}#{source}, identifier: #{selection.identifier})"
         end
 

@@ -37,7 +37,10 @@ module SecureKeys
         private
 
         def checks(names:, request:)
-          locations = (names - [request.identifier]).to_h { |name| [name, @source.locate(name:)] }
+          # With the Keychain or variables, the identifier's entry holds the name list; a command
+          # source has no such entry, so a secret may share the identifier's name
+          listed = request.backend == 'command' ? names : names - [request.identifier]
+          locations = listed.to_h { |name| [name, @source.locate(name:)] }
 
           [
             invalid_names(names:),
@@ -78,7 +81,7 @@ module SecureKeys
         # Left behind by a manual edit (or secure-keys 2.1.0 before the fix): the list entry
         # would be embedded as a secret holding the name list itself
         def identifier_listed(names:, request:)
-          return if request.ci || !names.include?(request.identifier)
+          return if !request.keychain? || !names.include?(request.identifier)
 
           Check.new(
             group: SECRETS,
@@ -92,7 +95,15 @@ module SecureKeys
         def secret(name:, location:, request:)
           return Check.new(group: SECRETS, status: :pass, label: name, detail: location.where) if location.found
 
-          if request.ci
+          if request.backend == 'command'
+            Check.new(
+              group: SECRETS,
+              status: :fail,
+              label: name,
+              detail: location.tried.join(', '),
+              fix: Fix.new(kind: :check_secret_command, details: { environment: request.environment })
+            )
+          elsif request.ci
             Check.new(
               group: SECRETS,
               status: :fail,

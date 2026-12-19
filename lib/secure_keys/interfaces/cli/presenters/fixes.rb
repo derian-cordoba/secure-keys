@@ -22,6 +22,9 @@ module SecureKeys
             id = details[:identifier]
             "Recreate the list: security delete-generic-password -s #{id} -a #{id}, then secure-keys keys add each secret"
           when :export_variable then "Export #{details[:variable]} in the CI job"
+          when :check_secret_command
+            "Run the environment's command: from .secure-keys.yml in a terminal with the secret's name to see why " \
+            '(signed in? the right vault or project? an absolute path, since Xcode build phases have a minimal PATH)'
           when :remove_server_only then 'Remove them from the name list; generation refuses them'
           when :keep_on_server then 'Keep them on a server, or pass --allow-production to embed them anyway'
           when :install_build_phase then install(details)
