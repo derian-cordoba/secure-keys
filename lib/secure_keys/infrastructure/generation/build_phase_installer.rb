@@ -141,11 +141,15 @@ module SecureKeys
           names
         end
 
-        # Drops a framework from the target's link phase, its FRAMEWORK_SEARCH_PATHS entries, and its
-        # file reference once only groups still point at it (another target may still link it)
+        # Drops a framework from the target's link phase and its Embed Frameworks (copy files) phases,
+        # its FRAMEWORK_SEARCH_PATHS entries, and its file reference once only groups still point at
+        # it (another target may still link it). Embedding is Xcode's default for an XCFramework; a
+        # left-over embed entry would fail the next build on a file that no longer exists.
         def unlink_framework(project:, target:, filename:)
-          target.frameworks_build_phase.files.to_a.each do |file|
-            file.remove_from_project if File.basename(file.file_ref&.path.to_s) == filename
+          [target.frameworks_build_phase, *target.copy_files_build_phases].each do |phase|
+            phase.files.to_a.each do |file|
+              file.remove_from_project if File.basename(file.file_ref&.path.to_s) == filename
+            end
           end
 
           project.files.select { |reference| File.basename(reference.path.to_s) == filename }.each do |reference|
