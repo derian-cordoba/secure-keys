@@ -1,4 +1,10 @@
-name: Generate SecureKeys
+name: Check secrets
+
+# Checks that each environment's secrets are set and generate, on every push to its branch.
+#
+# In an app repository, this is the step before `xcodebuild`: the build phase generates
+# .secure-keys/Generated/SecureKeys.swift during the build, in the same job. Never upload
+# that file as an artifact or cache it: anyone who can download it can decrypt the values.
 
 on:
   push:
@@ -6,81 +12,65 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: "Target environment (staging or production)"
+        description: Environment to check
         required: true
-        default: "staging"
+        default: staging
         type: choice
         options:
           - staging
           - production
 
 jobs:
-  # Staging
-  generate-staging:
-    name: Generate (staging)
+  staging:
+    name: Check (staging)
     runs-on: macos-latest
     if: github.ref == 'refs/heads/staging' || (github.event_name == 'workflow_dispatch' && inputs.environment == 'staging')
+    # The secrets below are the GitHub "staging" environment's, so its protection rules apply
     environment: staging
+    env:
+      # source: environment reads each name in keys: from a variable of the same name
+      apiKey: ${{ secrets.STAGING_API_KEY }}
+      analyticsKey: ${{ secrets.STAGING_ANALYTICS_KEY }}
+      featureFlagKey: ${{ secrets.STAGING_FEATURE_FLAG_KEY }}
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.3"
-          bundler-cache: true
 
       - name: Install secure-keys
         run: gem install secure-keys
 
-      - name: Generate staging SecureKeys.swift
-        # Secrets are injected as environment variables from the GitHub Actions
-        # "staging" environment. The .secure-keys.yml source: environment flag
-        # tells secure-keys to read from env vars instead of the Keychain.
-        env:
-          apiKey: ${{ secrets.STAGING_API_KEY }}
-          analyticsKey: ${{ secrets.STAGING_ANALYTICS_KEY }}
-          featureFlagKey: ${{ secrets.STAGING_FEATURE_FLAG_KEY }}
-        run: secure-keys source --env staging --output .secure-keys/staging/SecureKeys.swift
+      # Fails with the name of every missing secret, without printing any value
+      - name: Check the secrets
+        run: secure-keys doctor --env staging --ci
 
-      - name: Upload staging SecureKeys.swift
-        uses: actions/upload-artifact@v4
-        with:
-          name: SecureKeys-staging
-          path: .secure-keys/staging/SecureKeys.swift
-          retention-days: 7
+      - name: Generate (as the build phase would)
+        run: secure-keys source --env staging --output "$RUNNER_TEMP/SecureKeys.swift"
 
-  # MARK: Production
-  generate-production:
-    name: Generate (production)
+  production:
+    name: Check (production)
     runs-on: macos-latest
     if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.environment == 'production')
     environment: production
+    env:
+      apiKey: ${{ secrets.PROD_API_KEY }}
+      analyticsKey: ${{ secrets.PROD_ANALYTICS_KEY }}
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.3"
-          bundler-cache: true
 
       - name: Install secure-keys
         run: gem install secure-keys
 
-      - name: Generate production SecureKeys.swift
-        env:
-          apiKey: ${{ secrets.PROD_API_KEY }}
-          analyticsKey: ${{ secrets.PROD_ANALYTICS_KEY }}
-        run: secure-keys source --env production --output .secure-keys/production/SecureKeys.swift
+      - name: Check the secrets
+        run: secure-keys doctor --env production --ci
 
-      - name: Upload production SecureKeys.swift
-        uses: actions/upload-artifact@v4
-        with:
-          name: SecureKeys-production
-          path: .secure-keys/production/SecureKeys.swift
-          retention-days: 30
+      - name: Generate (as the build phase would)
+        run: secure-keys source --env production --output "$RUNNER_TEMP/SecureKeys.swift"

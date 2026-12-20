@@ -3,11 +3,11 @@
 //  MultiEnvironmentApp
 //
 //  Demonstrates reading secrets from the generated SecureKeys.swift.
-//  The framework is generated per-environment by secure-keys; the key names
-//  remain constant across environments — only their encrypted values differ.
+//  The build phase generates it for the environment the build configuration
+//  selects; names stay the same across environments, only the values differ.
 //
-//  WARNING: Never print secrets in a production build. The prints below exist
-//  solely for local verification during development.
+//  It shows which secrets were loaded, never their values: a log, a screen or a
+//  crash report should never carry a secret.
 //
 
 import SwiftUI
@@ -17,12 +17,11 @@ struct ContentView: View {
     // MARK: - Initialization
 
     init() {
-        // These key names map directly to the keys listed in .secure-keys.yml.
-        // In production builds, consume the values in your network layer or
-        // configuration objects — never display or log them.
+        // These names map to keys: in .secure-keys.yml. Consume the values in your
+        // network layer or SDK setup; print only whether they were loaded.
         #if DEBUG
-        print("[SecureKeys] apiKey       : \(key(for: \.apiKey))")
-        print("[SecureKeys] analyticsKey : \(key(for: \.analyticsKey))")
+        print("[SecureKeys] apiKey loaded: \(!AppConstants.apiKey.isEmpty)")
+        print("[SecureKeys] analyticsKey loaded: \(!AppConstants.analyticsKey.isEmpty)")
         #endif
     }
 

@@ -1,25 +1,20 @@
-#!/usr/bin/env bash
-# Setup script for the production environment.
-# Exports environment variables consumed by `secure-keys source --env production`.
-# Production secrets must never be stored in the Keychain on developer machines.
-# Always load them from your CI secrets store or a secrets manager (e.g. 1Password,
-# AWS Secrets Manager, GitHub Actions encrypted secrets).
+# shellcheck shell=bash
+# Exports the production secrets for `secure-keys source --env production`.
 #
-# Usage (CI — export these as masked secrets in your CI provider):
-#   export apiKey="…"
-#   export analyticsKey="…"
+# Production values never go into a developer's Keychain. In CI, map your masked secrets
+# to PROD_API_KEY and PROD_ANALYTICS_KEY, then source this file:
+#   source ./scripts/setup-production.sh
 #
-# DO NOT commit real values here. This file is a template only.
+# There are no placeholders: a missing value stops here instead of building with a fake one.
 
-set -euo pipefail
+if [ -z "${PROD_API_KEY:-}" ] || [ -z "${PROD_ANALYTICS_KEY:-}" ]; then
+  echo "Set PROD_API_KEY and PROD_ANALYTICS_KEY first (from your CI secrets)." >&2
+  # return when sourced; exit when someone runs the file instead
+  # shellcheck disable=SC2317
+  return 1 2>/dev/null || exit 1
+fi
 
-echo "→ Exporting production environment variables…"
+export apiKey="$PROD_API_KEY"
+export analyticsKey="$PROD_ANALYTICS_KEY"
 
-# These should come from your CI/CD secrets store — not hardcoded here.
-export apiKey="${PROD_API_KEY:?PROD_API_KEY must be set}"
-export analyticsKey="${PROD_ANALYTICS_KEY:?PROD_ANALYTICS_KEY must be set}"
-
-echo "✓ Production environment variables exported."
-echo ""
-echo "Now generate the Swift source (or build, with the build phase installed):"
-echo "  secure-keys source --env production"
+echo "Exported apiKey and analyticsKey for production."

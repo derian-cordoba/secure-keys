@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Stores the Firebase values from a GoogleService-Info.plist (downloaded from the Firebase
+# console) in your login Keychain with `secure-keys keys add`, under the names AppDelegate reads.
+#
+# The values go to secure-keys through stdin, never argv or the terminal. Delete the
+# downloaded plist afterwards: the app no longer needs it, and it shouldn't be committed.
+#
+# Usage:
+#   ./scripts/import-google-service-info ~/Downloads/GoogleService-Info.plist
+
+set -euo pipefail
+
+plist=${1:?Usage: $0 path/to/GoogleService-Info.plist}
+[ -f "$plist" ] || { echo "No such file: $plist" >&2; exit 1; }
+
+# plist key → secret name (the Swift property is the same name: key(for: \.firebaseApiKey))
+mappings=(
+  "API_KEY:firebaseApiKey"
+  "GCM_SENDER_ID:firebaseGcmSenderId"
+  "PROJECT_ID:firebaseProjectId"
+  "STORAGE_BUCKET:firebaseStorageBucket"
+  "GOOGLE_APP_ID:firebaseGoogleAppId"
+)
+
+for mapping in "${mappings[@]}"; do
+  field=${mapping%%:*}
+  name=${mapping#*:}
+  if ! /usr/libexec/PlistBuddy -c "Print :$field" "$plist" >/dev/null 2>&1; then
+    echo "$plist has no $field" >&2
+    exit 1
+  fi
+  # PlistBuddy ends the value with a newline; tr drops it before secure-keys reads stdin
+  /usr/libexec/PlistBuddy -c "Print :$field" "$plist" | tr -d '\n' | secure-keys keys add "$name" --update
+done
+
+secure-keys keys list

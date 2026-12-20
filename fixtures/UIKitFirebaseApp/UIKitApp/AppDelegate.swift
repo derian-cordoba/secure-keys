@@ -5,38 +5,32 @@
 //  Created by Derian Córdoba on 23/2/25.
 //
 
-// This is an example of how to use the SecureKeys framework to retrieve the keys
-// You can adjust this code to fit your needs
-
 import UIKit
 import FirebaseCore
-import SecureKeys // Import the SecureKeys framework
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
-    
+
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        
-        // Configure the Firebase service with the firebase api key confirgured
-        // in the SecureKeys framework
-        if let plistFile = Bundle.main.path(forResource: "GoogleService-Info",
-                                            ofType: "plist"),
-           let options = FirebaseOptions(contentsOfFile: plistFile) {
-            // Configure the firebase option keys
-            options.apiKey = .key(for: .firebaseApiKey)
-            options.gcmSenderID = key(for: .firebaseGcmSenderID)
-            options.bundleID = key(.firebaseBundleID)
-            options.projectID = "firebaseProjectID".secretKey.decryptedValue
-            options.storageBucket = SecureKey.firebaseStorageBucket.decryptedValue
-            options.googleAppID = .key(for: .firebaseGoogleAppID)
-            
-            // Initialize the firebase app
-            FirebaseApp.configure(options: options)
-            
-            // Print message
-            debugPrint("Firebase configured")
-        }
-        
+        configureFirebase()
         return true
+    }
+
+    /// Configures Firebase from the secrets compiled into the app, instead of the values
+    /// GoogleService-Info.plist would otherwise carry in plain text inside the bundle.
+    ///
+    /// `key(for:)` comes from .secure-keys/Generated/SecureKeys.swift, which the
+    /// "[secure-keys] Generate secrets" build phase writes before anything compiles.
+    private func configureFirebase() {
+        let options = FirebaseOptions(
+            googleAppID: key(for: \.firebaseGoogleAppId),
+            gcmSenderID: key(for: \.firebaseGcmSenderId)
+        )
+        options.apiKey = key(for: \.firebaseApiKey)
+        options.projectID = key(for: \.firebaseProjectId)
+        options.storageBucket = key(for: \.firebaseStorageBucket)
+        // The bundle ID isn't a secret: Firebase reads it from the app.
+
+        FirebaseApp.configure(options: options)
     }
 }

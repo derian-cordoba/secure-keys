@@ -1,104 +1,86 @@
-# UIKit app with Firebase + SecureKeys framework
+# UIKitFirebaseApp
 
-This is a simple UIKit app that uses Firebase and SecureKeys framework.
+A UIKit app that configures Firebase from secrets compiled into the app, instead of the `GoogleService-Info.plist` that would otherwise ship in plain text inside the bundle and often ends up committed.
 
-# Setup
-
-As first step, if you don't have a Firebase project, create one at [Firebase Console](https://console.firebase.google.com/).
-
-Then, download the `GoogleService-Info.plist` file and add it to the `UIKitApp` folder.
-
-Next, you need to remove the `API_KEY`, `GCM_SENDER_ID`, `BUNDLE_ID`, `PROJECT_ID`, `STORAGE_BUCKET` and `GOOGLE_APP_ID` keys from the `Info.plist` file and add them to the Keychain.
-
-> [!IMPORTANT]
-> These removed keys should be added to the Keychain using the `secure-keys` or any other service name defined by the `SECURE_KEYS_IDENTIFIER` environment variable, you can see more details about this in the [SecureKeys documentation](/README.md#from-keychain).
-
-```diff
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
--	<key>API_KEY</key>
--	<string>YOUR_API_KEY_VALUE</string>
--	<key>GCM_SENDER_ID</key>
--	<string>YOUR_GCM_SENDER_ID_VALUE</string>
-	<key>PLIST_VERSION</key>
-	<string>1</string>
--	<key>BUNDLE_ID</key>
--	<string>YOUR_BUNDLE_ID_VALUE</string>
--	<key>PROJECT_ID</key>
--	<string>YOUR_PROJECT_ID_VALUE</string>
--	<key>STORAGE_BUCKET</key>
--	<string>YOUR_STORAGE_BUCKET_VALUE</string>
-	<key>IS_ADS_ENABLED</key>
-	<false></false>
-	<key>IS_ANALYTICS_ENABLED</key>
-	<false></false>
-	<key>IS_APPINVITE_ENABLED</key>
-	<true></true>
-	<key>IS_GCM_ENABLED</key>
-	<true></true>
-	<key>IS_SIGNIN_ENABLED</key>
-	<true></true>
--	<key>GOOGLE_APP_ID</key>
--	<string>YOUR_GOOGLE_APP_ID_VALUE</string>
-</dict>
-</plist>
+```text
+GoogleService-Info.plist (downloaded, never committed)
+        │  ./scripts/import-google-service-info
+        ▼
+Keychain  ──"[secure-keys] Generate secrets" build phase──▶  SecureKeys.swift  ──▶  FirebaseOptions
 ```
 
-**If needed**, you can remove the existing keys from the Keychain using the `security` command.
+## Run it
+
+Requires Xcode and secure-keys (`brew install derian-cordoba/secure-keys/secure-keys`). Xcode resolves the Firebase package on the first build.
+
+1. **Download `GoogleService-Info.plist`** for an iOS app in the [Firebase console](https://console.firebase.google.com/) (Project settings → Your apps). Save it outside this folder, for example in `~/Downloads`.
+
+2. **Store its values in your Keychain:**
+
+   ```bash
+   ./scripts/import-google-service-info ~/Downloads/GoogleService-Info.plist
+   ```
+
+   | Plist key | Secret | Read in Swift as |
+   |---|---|---|
+   | `API_KEY` | `firebaseApiKey` | `key(for: \.firebaseApiKey)` |
+   | `GCM_SENDER_ID` | `firebaseGcmSenderId` | `key(for: \.firebaseGcmSenderId)` |
+   | `PROJECT_ID` | `firebaseProjectId` | `key(for: \.firebaseProjectId)` |
+   | `STORAGE_BUCKET` | `firebaseStorageBucket` | `key(for: \.firebaseStorageBucket)` |
+   | `GOOGLE_APP_ID` | `firebaseGoogleAppId` | `key(for: \.firebaseGoogleAppId)` |
+
+   The script runs `secure-keys keys add` for each one, passing the value through stdin. Delete the downloaded plist afterwards.
+
+3. **Build and run** `UIKitApp.xcodeproj` (`xed .` opens it). The first build phase, `[secure-keys] Generate secrets`, writes the git-ignored `.secure-keys/Generated/SecureKeys.swift` before anything compiles.
+
+To check everything without building:
 
 ```bash
-security delete-generic-password -a "secure-keys" -s "secure-keys"
+secure-keys doctor
 ```
 
-Now, you can add the key identifier to the Keychain using the `security` command.
+## How the app reads them
 
-This command will add the keys to the Keychain using the `secure-keys` service name.
+The project already has the build phase. It was added with `secure-keys source install --target UIKitApp`, which also unlinked and un-embedded the `SecureKeys.xcframework` this fixture used before 3.0.
 
-```bash
-security add-generic-password -a "secure-keys" -s "secure-keys" -w "firebaseApiKey,firebaseGcmSenderID,firebaseBundleID,firebaseProjectID,firebaseStorageBucket,firebaseGoogleAppID"
+`AppDelegate` builds the Firebase options from the secrets, with nothing to import:
+
+```swift
+let options = FirebaseOptions(
+    googleAppID: key(for: \.firebaseGoogleAppId),
+    gcmSenderID: key(for: \.firebaseGcmSenderId)
+)
+options.apiKey = key(for: \.firebaseApiKey)
+options.projectID = key(for: \.firebaseProjectId)
+options.storageBucket = key(for: \.firebaseStorageBucket)
+
+FirebaseApp.configure(options: options)
 ```
 
-Then, you can add the key values to the Keychain using the `security` command.
+The bundle ID isn't a secret: Firebase reads it from the app. The `GoogleService-Info.plist` in this folder only holds feature flags (`IS_ANALYTICS_ENABLED`…) and no values.
 
-```bash
-security add-generic-password -a "secure-keys" -s "firebaseApiKey" -w "your-api-key"
+## Names
 
-security add-generic-password -a "secure-keys" -s "firebaseGcmSenderID" -w "your-gcm-sender-id"
+secure-keys turns each name into a Swift property in camelCase, and treats an acronym as a word: `firebaseGoogleAppID` would become `firebaseGoogleAppId`. Use the camelCase name from the start, as here, so the stored name and the one you type are the same.
 
-security add-generic-password -a "secure-keys" -s "firebaseBundleID" -w "your-bundle-id"
+## In CI
 
-security add-generic-password -a "secure-keys" -s "firebaseProjectID" -w "your-project-id"
+Export the values from your CI's secret store, with their names in `SECURE_KEYS_IDENTIFIER`:
 
-security add-generic-password -a "secure-keys" -s "firebaseStorageBucket" -w "your-storage-bucket"
-
-security add-generic-password -a "secure-keys" -s "firebaseGoogleAppID" -w "your-google-app-id"
+```yaml
+env:
+  SECURE_KEYS_IDENTIFIER: firebaseApiKey,firebaseGcmSenderId,firebaseProjectId,firebaseStorageBucket,firebaseGoogleAppId
+  firebaseApiKey: ${{ secrets.FIREBASE_API_KEY }}
+  firebaseGcmSenderId: ${{ secrets.FIREBASE_GCM_SENDER_ID }}
+  firebaseProjectId: ${{ secrets.FIREBASE_PROJECT_ID }}
+  firebaseStorageBucket: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
+  firebaseGoogleAppId: ${{ secrets.FIREBASE_GOOGLE_APP_ID }}
 ```
 
-# Usage
+## What this protects, and what it doesn't
 
-Before running the app, you need to run the `secure-keys` command:
+A Firebase API key identifies your project; it isn't a password, and anyone with the app can recover it at runtime. Keeping it out of git and out of a plain plist stops it from leaking through the repository and from simple scraping of the `.ipa`. To limit what someone can do with it:
 
-```bash
-secure-keys --verbose
-```
-
-Now, you can open the `UIKitApp.xcodeproj` file and run the app.
-
-> [!IMPORTANT]
-> This command should be ran in the same directory where the `UIKitApp.xcodeproj` file is located.
-
-```bash
-xed .
-```
-
-You can visit the `AppDelegate.swift` file to see the Firebase initialization.
-
-![AppDelegate.swift file](/fixtures/UIKitFirebaseApp/docs/assets/app-delegate-swift-file.png)
-
-Later you can follow the steps described in the [SecureKeys quick start](/README.md#quick-start) to run the app.
-
-To ensure that the app is working properly, you can compile or run the app from the Xcode.
-
-![Example of the UIKit app running](/fixtures/UIKitFirebaseApp/docs/assets/run-xcode-app.gif)
+- **Restrict the key** in Google Cloud (APIs & Services → Credentials) to your iOS bundle ID and the APIs you use.
+- **Turn on [App Check](https://firebase.google.com/docs/app-check)**, so Firebase only serves requests from your genuine app.
+- **Write Firebase Security Rules** that don't rely on the key staying secret.

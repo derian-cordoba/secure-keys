@@ -1,86 +1,40 @@
 # MultiEnvironmentApp
 
-> [!WARNING]
-> For demonstration purposes, secrets are printed to the Xcode console in `DEBUG` builds only. In a real project, never log or display secret values.
+One app, three environments: **development** reads the Keychain, while **staging** and **production** read environment variables in CI. Each environment embeds only the secrets it needs, and Xcode build configurations choose the environment.
 
-This fixture shows how to use `secure-keys env` to manage distinct secret sets across **development**, **staging**, and **production** environments — each with its own identifier, key list, secret source, and output path.
+> [!NOTE]
+> This fixture has the configuration, scripts, workflow and Swift sources, not an `.xcodeproj`. Copy `MultiEnvironmentApp/*.swift` into a new SwiftUI app target named `MultiEnvironmentApp` (or adapt the target name below), then follow the steps.
 
----
+## Contents
 
-## Table of contents
-
-1. [How it works](#how-it-works)
+1. [The configuration](#the-configuration)
 2. [Project structure](#project-structure)
-3. [Configuration reference](#configuration-reference)
-4. [Local development setup](#local-development-setup)
-5. [CI/CD setup](#cicd-setup)
-6. [CLI command reference](#cli-command-reference)
-7. [Swift integration](#swift-integration)
-8. [Recommendations](#recommendations)
+3. [Local setup](#local-setup)
+4. [CI](#ci)
+5. [Reading the secrets in Swift](#reading-the-secrets-in-swift)
+6. [Commands](#commands)
+7. [Recommendations](#recommendations)
 
----
+## The configuration
 
-## How it works
-
-`secure-keys env` reads a YAML configuration file (`.secure-keys.yml`) that declares one block per environment. Each block specifies:
-
-| Field        | Purpose |
-|-------------|---------|
-| `identifier` | Keychain service name (local) or prefix for env-var lookup (CI) |
-| `delimiter`  | Character that separates key names in the Keychain value |
-| `source`     | `keychain` (local dev) or `environment` (CI/CD) |
-| `keys`       | List of secret names to encrypt into the generated Swift source |
-
-When the build phase runs `secure-keys source` with `SECURE_KEYS_ENV` set (or you run `secure-keys source --env <name>`), the tool:
-
-1. Reads the named environment block from `.secure-keys.yml`.
-2. Fetches each secret value from the Keychain or from environment variables (depending on `source`).
-3. Encrypts each value with its own AES-256-GCM key.
-4. Writes the git-ignored `.secure-keys/Generated/SecureKeys.swift`, which the app target compiles.
-
----
-
-## Project structure
-
-```
-MultiEnvironmentApp/
-├── .secure-keys.yml               # Multi-environment configuration
-├── Makefile                       # Convenience make targets
-├── scripts/
-│   ├── setup-development.sh       # Install dev secrets into the Keychain
-│   ├── setup-staging.sh           # Export staging env vars
-│   └── setup-production.sh        # Export production env vars (CI only)
-├── .github/
-│   └── workflows/
-│       └── generate-keys.yml      # GitHub Actions workflow
-└── MultiEnvironmentApp/           # iOS SwiftUI source
-    ├── MultiEnvironmentApp.swift  # @main entry point
-    ├── ContentView.swift          # Example SecureKeys usage
-    └── AppConstants.swift         # Centralised secrets accessor
-```
-
----
-
-## Configuration reference
-
-The `.secure-keys.yml` in this fixture configures three environments:
+`.secure-keys.yml` holds secret **names** only, so it's safe to commit:
 
 ```yaml
 environments:
   development:
-    identifier: multi-env-app-dev   # Keychain service name
+    identifier: multi-env-app-dev
     delimiter: ","
-    source: keychain                # Read from the macOS Keychain
+    source: keychain       # each developer's login Keychain
     keys:
       - apiKey
-      - debugToken                  # Dev-only key
+      - debugToken         # development only
       - analyticsKey
-      - featureFlagKey
+      - featureFlagKey     # development and staging
 
   staging:
     identifier: multi-env-app-staging
     delimiter: ","
-    source: environment             # Read from environment variables
+    source: environment    # CI variables
     keys:
       - apiKey
       - analyticsKey
@@ -89,209 +43,140 @@ environments:
   production:
     identifier: multi-env-app-prod
     delimiter: ","
-    source: environment             # Read from environment variables
+    source: environment
     keys:
       - apiKey
-      - analyticsKey               # Minimal surface area
+      - analyticsKey       # the smallest set
 ```
 
-Key design decisions:
+| Field | Purpose |
+|---|---|
+| `identifier` | The Keychain account that holds this environment's values, so environments never share an entry |
+| `source` | `keychain`, `environment`, `command` or `1password` |
+| `keys` | The names to embed. Only these are read, and a name missing a value stops the build |
 
-- **`debugToken`** exists only in `development` — it is never compiled into staging or production builds, minimising the risk of accidental exposure.
-- **`featureFlagKey`** is available in development and staging for testing feature flags before release, but excluded from production.
-- **`source: keychain`** is used in development so engineers can manage secrets locally without exporting environment variables.
-- **`source: environment`** is used in staging and production so CI/CD pipelines inject secrets without touching the Keychain.
+`secure-keys env list` shows the three environments, and `secure-keys env diff` compares two:
 
----
+```text
+$ secure-keys env diff staging production
 
-## Local development setup
+Comparing: staging → production
+----------------------------------------------------------------------
+	Configuration differences:
+	  identifier:
+	    staging: multi-env-app-staging
+	    production: multi-env-app-prod
 
-### Prerequisites
-
-- macOS 11.0 or later
-- Ruby 3.3+
-- `secure-keys` installed (`gem install secure-keys` or `brew install derian-cordoba/secure-keys/secure-keys`)
-
-### 1 — Install development secrets into the Keychain
-
-```bash
-./scripts/setup-development.sh
+	Keys (staging: 3, production: 2):
+		✓ apiKey
+		✓ analyticsKey
+		− featureFlagKey (only in staging)
+----------------------------------------------------------------------
 ```
 
-This script calls `security add-generic-password` to register the secret values under the `multi-env-app-dev` service. Edit the placeholder values in the script with your real secrets before running.
+## Project structure
 
-Alternatively, run the commands manually:
-
-```bash
-IDENTIFIER="multi-env-app-dev"
-
-security add-generic-password -a "$IDENTIFIER" -s "$IDENTIFIER" \
-  -w "apiKey,debugToken,analyticsKey,featureFlagKey" -U
-
-security add-generic-password -a "$IDENTIFIER" -s "apiKey"         -w "<your-api-key>"         -U
-security add-generic-password -a "$IDENTIFIER" -s "debugToken"     -w "<your-debug-token>"     -U
-security add-generic-password -a "$IDENTIFIER" -s "analyticsKey"   -w "<your-analytics-key>"   -U
-security add-generic-password -a "$IDENTIFIER" -s "featureFlagKey" -w "<your-feature-flag-key>" -U
+```text
+MultiEnvironmentApp/
+├── .secure-keys.yml               Environments and secret names (no values)
+├── Makefile                       Shortcuts for the commands below
+├── scripts/
+│   ├── setup-development.sh       Stores development values in your Keychain (hidden prompts)
+│   ├── setup-staging.sh           Exports staging variables (source it)
+│   └── setup-production.sh        Exports production variables from PROD_* (source it, CI only)
+├── .github/workflows/
+│   └── generate-keys.yml          Checks staging and production secrets in GitHub Actions
+└── MultiEnvironmentApp/
+    ├── MultiEnvironmentApp.swift  @main entry point
+    ├── ContentView.swift          Shows which secrets loaded, never their values
+    └── AppConstants.swift         The one place that reads secrets
 ```
 
-### 2 — Install the build phase
+## Local setup
 
-Map each build configuration to an environment; every build then generates the matching secrets:
+Requires macOS, Ruby 3.3+ and secure-keys (`brew install derian-cordoba/secure-keys/secure-keys` or `gem install secure-keys`).
 
-```bash
-secure-keys source install --target MultiEnvironmentApp --environments Debug=development,Release=production
-```
+1. **Store the development values** in your Keychain. The script asks for each one with a hidden prompt:
 
-To generate one environment by hand (for example to inspect it), run `make generate-dev`, which writes `.secure-keys/development/SecureKeys.swift`.
+   ```bash
+   ./scripts/setup-development.sh
+   ```
 
-### 3 — Check the setup
+   It runs `secure-keys keys add NAME --env development --update` for each name, so you can also add or replace one value at a time.
 
-```bash
-secure-keys doctor --env development
-```
+2. **Install the build phase** and map each build configuration to an environment:
 
----
+   ```bash
+   secure-keys source install --target MultiEnvironmentApp --environments Debug=development,Release=production
+   ```
 
-## CI/CD setup
+   Every build now generates `.secure-keys/Generated/SecureKeys.swift` for its configuration's environment. The file is git-ignored.
 
-This fixture includes a GitHub Actions workflow at `.github/workflows/generate-keys.yml`.
+3. **Check the setup** without building:
 
-### Required secrets
+   ```bash
+   secure-keys doctor --env development
+   ```
 
-Configure the following in your GitHub repository under **Settings → Environments**:
+To try staging locally, `source ./scripts/setup-staging.sh` exports placeholder values (or your `STAGING_*` variables), and `secure-keys doctor --env staging --ci` checks them.
 
-| Environment | Secret name              | Description |
-|-------------|--------------------------|-------------|
-| `staging`   | `STAGING_API_KEY`        | Staging API key |
-| `staging`   | `STAGING_ANALYTICS_KEY`  | Staging analytics key |
-| `staging`   | `STAGING_FEATURE_FLAG_KEY` | Staging feature flag key |
-| `production`| `PROD_API_KEY`           | Production API key |
-| `production`| `PROD_ANALYTICS_KEY`     | Production analytics key |
+## CI
 
-The workflow injects each secret as an environment variable. `secure-keys source --env staging` reads those variables because `source: environment` is set for staging and production.
+`.github/workflows/generate-keys.yml` checks an environment's secrets on every push to its branch: `staging` for staging, `main` for production. Create the secrets in **Settings → Environments**:
 
-### Workflow overview
+| GitHub environment | Secret | Exported as |
+|---|---|---|
+| `staging` | `STAGING_API_KEY` | `apiKey` |
+| `staging` | `STAGING_ANALYTICS_KEY` | `analyticsKey` |
+| `staging` | `STAGING_FEATURE_FLAG_KEY` | `featureFlagKey` |
+| `production` | `PROD_API_KEY` | `apiKey` |
+| `production` | `PROD_ANALYTICS_KEY` | `analyticsKey` |
 
-```
-push to staging branch  →  generate-staging job  →  upload artifact
-push to main branch     →  generate-production job → upload artifact
-workflow_dispatch       →  choose environment manually
-```
+With `source: environment`, secure-keys reads each name in `keys:` from a variable named like it, then the uppercased name, then the name with a `SECURE_KEYS_` prefix: `apiKey`, `APIKEY`, `SECURE_KEYS_APIKEY`.
 
-Artifacts are uploaded and retained for inspection. In a real pipeline the build phase generates the source during `xcodebuild`, so no artifact needs to be passed between jobs.
+The job runs `secure-keys doctor --env staging --ci`, which names every missing secret without printing a value, then generates the file the way the build phase would. In your app's pipeline, `xcodebuild` follows in the same job. **Never upload the generated file as an artifact:** anyone who can download it can decrypt the values.
 
----
+## Reading the secrets in Swift
 
-## CLI command reference
-
-All commands are run from the directory containing `.secure-keys.yml`.
-
-```bash
-# List all configured environments
-secure-keys env list
-
-# Compare two environments side by side
-secure-keys env diff development production
-
-# Generate the Swift source for a specific environment
-secure-keys source --env development --output .secure-keys/development/SecureKeys.swift
-secure-keys source --env staging --output .secure-keys/staging/SecureKeys.swift
-
-# Check an environment without building
-secure-keys doctor --env development
-
-# Show env subcommand help
-secure-keys env --help
-
-# Show generate subcommand help
-secure-keys source --help
-```
-
-### Make targets (convenience wrappers)
-
-```bash
-make init                          # Create .secure-keys.yml from default template
-make list                          # List environments
-make diff ENV_A=development ENV_B=production   # Diff two environments
-make setup-dev                     # Install dev Keychain secrets
-make generate-dev                  # Generate development SecureKeys.swift
-make generate-staging              # Generate staging SecureKeys.swift
-make generate-production           # Generate production SecureKeys.swift
-make generate-all                  # Generate all SecureKeys.swifts
-make clean                         # Delete all .secure-keys output directories
-```
-
----
-
-## Swift integration
-
-### Accessing secrets
-
-Import `SecureKeys` and call the `key(for:)` free function with a key name that matches one of the `keys` entries in `.secure-keys.yml`.
+`key(for:)` comes from the generated file, so there is nothing to import, and a misspelled name doesn't compile:
 
 ```swift
-import SecureKeys
+enum AppConstants {
+    static var apiKey: String {
+        key(for: \.apiKey)
+    }
 
-let apiKey = key(for: .apiKey)
+    #if DEBUG
+    /// Development only
+    static var debugToken: String {
+        key(for: \.debugToken)
+    }
+    #endif
+}
 ```
 
-### Centralising access with AppConstants
+- **`AppConstants` is the one place that reads secrets.** The rest of the app uses `AppConstants.apiKey`, so a secret's name appears once in your code.
+- **A secret an environment doesn't have is a compile error, not a crash.** `debugToken` exists only in development. A Release build uses production, which has no `debugToken`, so code reading it must stay inside `#if DEBUG`. If it doesn't, the build fails with `type 'SecureKeys' has no member 'debugToken'`.
+- **`ContentView` prints whether each secret loaded**, never its value.
 
-`AppConstants.swift` wraps all secret access in one place so that:
+## Commands
 
-- Only one file imports `SecureKeys`.
-- Key names are not scattered across the codebase.
-- Dev-only keys (`debugToken`, `featureFlagKey`) are wrapped in `#if DEBUG` so the compiler excludes them from Release builds automatically.
+Run them from this folder, next to `.secure-keys.yml`:
 
-```swift
-// Consuming code — no direct SecureKeys import needed
-let url  = AppConstants.apiBaseURL
-let key  = AppConstants.apiKey
+```bash
+secure-keys env list                                  # every environment
+secure-keys env diff development production           # names and settings that differ
+secure-keys keys list --env development               # which development values are stored
+secure-keys doctor --env development                  # check without building
+secure-keys source --env staging --output .secure-keys/staging/SecureKeys.swift   # generate by hand
 ```
 
----
+The `Makefile` wraps them: `make list`, `make diff ENV_A=staging ENV_B=production`, `make setup-dev`, `make generate-dev`, `make generate-staging`, `make generate-production`, `make generate-all` and `make clean`.
 
 ## Recommendations
 
-### Secret surface area
-Keep the key list in each environment as small as possible. Only include secrets that the environment genuinely needs. `production` in this fixture intentionally omits `debugToken` and `featureFlagKey`.
-
-### Never commit `.secure-keys/`
-`secure-keys` writes its own `.secure-keys/.gitignore`, but listing the folder in yours too is a good safety net. The generated source contains AES-256-GCM encrypted values; while encrypted, committing it is still poor practice.
-
-```gitignore
-# Generated SecureKeys sources
-.secure-keys/
-```
-
-### Separate identifiers per environment
-Use a unique `identifier` per environment (e.g., `my-app-dev`, `my-app-staging`, `my-app-prod`). This prevents accidental cross-contamination when Keychain lookups fall through.
-
-### Production secrets only in CI
-Never install production secrets on a developer machine. Use `source: environment` for production and inject values exclusively through your CI/CD secrets store (GitHub Actions, CircleCI contexts, Fastlane Match, etc.).
-
-### Build configuration per environment
-Map each build configuration to an environment once:
-
-```bash
-secure-keys source install --target MultiEnvironmentApp --environments Debug=development,Release=production
-```
-
-The build phase then regenerates the source on every build, so secrets stay in sync with the Keychain or CI variables, and an unchanged build leaves the file alone.
-
-### Diff before a release
-Run `secure-keys env diff staging production` before cutting a release to confirm the two environments share the expected keys and spot any configuration drift.
-
-```
-secure-keys env diff staging production
-
-Comparing: staging → production
-──────────────────────────────────────────────────────────────────────
-    Configuration: identical
-
-    Keys (staging: 3, production: 2):
-        ✓ apiKey
-        ✓ analyticsKey
-        − featureFlagKey (only in staging)
-──────────────────────────────────────────────────────────────────────
-```
+- **Give each environment only what it needs.** Production here embeds two secrets. A debug token in a release build is one more thing to extract.
+- **Use one identifier per environment.** Development values never mix with another environment's in the Keychain.
+- **Keep production values off developer machines.** Production reads CI variables, and `setup-production.sh` refuses to run without them rather than fall back to placeholders.
+- **Diff before a release.** `secure-keys env diff staging production` shows the names only one of them has.
+- **Check in CI before building.** `secure-keys doctor --env production --ci` fails with every missing name at once, instead of one at a time during the build.

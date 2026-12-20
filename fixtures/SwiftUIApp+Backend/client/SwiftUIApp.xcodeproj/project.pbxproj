@@ -7,11 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		2B68E3842919AAF41A9E4CB0 /* SecureKeys.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 09AAD5F1C874B8B11A3B20C6 /* SecureKeys.xcframework */; };
+		E1E56C72ECFFF3685FF44CF4 /* SecureKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98AB983652F3068285122591 /* SecureKeys.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		09AAD5F1C874B8B11A3B20C6 /* SecureKeys.xcframework */ = {isa = PBXFileReference; includeInIndex = 1; name = SecureKeys.xcframework; path = "../../../.secure-keys/SecureKeys.xcframework"; sourceTree = "<group>"; };
+		98AB983652F3068285122591 /* SecureKeys.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SecureKeys.swift; path = ".secure-keys/Generated/SecureKeys.swift"; sourceTree = "<group>"; };
 		E07CCD9E2D6FC82F005D4B4A /* SwiftUIApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SwiftUIApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -30,7 +30,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				2B68E3842919AAF41A9E4CB0 /* SecureKeys.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -40,7 +39,6 @@
 		182C6682F006D2E731490B0C /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
-				09AAD5F1C874B8B11A3B20C6 /* SecureKeys.xcframework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -51,6 +49,7 @@
 				E07CCDA02D6FC82F005D4B4A /* SwiftUIApp */,
 				E07CCD9F2D6FC82F005D4B4A /* Products */,
 				182C6682F006D2E731490B0C /* Frameworks */,
+				98AB983652F3068285122591 /* SecureKeys.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -69,6 +68,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = E07CCDAC2D6FC831005D4B4A /* Build configuration list for PBXNativeTarget "SwiftUIApp" */;
 			buildPhases = (
+				C09C2EE5FB1730647A31A5AC /* [secure-keys] Generate secrets */,
 				E07CCD9A2D6FC82F005D4B4A /* Sources */,
 				E07CCD9B2D6FC82F005D4B4A /* Frameworks */,
 				E07CCD9C2D6FC82F005D4B4A /* Resources */,
@@ -129,11 +129,36 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		C09C2EE5FB1730647A31A5AC /* [secure-keys] Generate secrets */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "[secure-keys] Generate secrets";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(SRCROOT)/.secure-keys/Generated/SecureKeys.swift",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\nexport PATH=\"$PATH:$HOME/.rbenv/shims:$HOME/.asdf/shims:$HOME/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin\"\ncd \"$SRCROOT\"\n# Set SECURE_KEYS_COMMAND (e.g. \"bundle exec secure-keys\") to override the command.\n# SECURE_KEYS_ENV selects an environment from .secure-keys.yml; set it per build configuration.\n${SECURE_KEYS_COMMAND:-secure-keys} source --output \"$SCRIPT_OUTPUT_FILE_0\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		E07CCD9A2D6FC82F005D4B4A /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E1E56C72ECFFF3685FF44CF4 /* SecureKeys.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -268,10 +293,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"SwiftUIApp/Preview Content\"";
 				ENABLE_PREVIEWS = YES;
-				FRAMEWORK_SEARCH_PATHS = (
-					"$(inherited)",
-					"$(SRCROOT)/../../../.secure-keys/SecureKeys.xcframework",
-				);
+				FRAMEWORK_SEARCH_PATHS = "$(inherited)";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -300,10 +322,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"SwiftUIApp/Preview Content\"";
 				ENABLE_PREVIEWS = YES;
-				FRAMEWORK_SEARCH_PATHS = (
-					"$(inherited)",
-					"$(SRCROOT)/../../../.secure-keys/SecureKeys.xcframework",
-				);
+				FRAMEWORK_SEARCH_PATHS = "$(inherited)";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
