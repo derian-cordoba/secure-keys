@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- **Projects in the Xcode 27 format get a clear message instead of a stack trace.** The xcodeproj gem only reads `project.pbxproj`, so `source install` and `source uninstall` crashed on a project that only has Xcode 27's `project.xcproj`. They now stop with a one-line error that links to the new README section, [Adding the build phase by hand](README.md#adding-the-build-phase-by-hand), and `doctor` skips the project checks with a warning. Generating the secrets never touched the project, so a phase added by hand works as before.
+- **Errors from the xcodeproj gem are one-line messages**, without its color codes or `[!]` prefix, like every other error. A missing or broken `project.pbxproj` used to print a stack trace.
+
 ## 3.2.0
 
 ### Features

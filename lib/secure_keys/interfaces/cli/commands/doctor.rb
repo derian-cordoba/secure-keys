@@ -60,6 +60,9 @@ module SecureKeys
             defined_environments:,
             keychain: selection.backend != 'environment'
           )
+        rescue Infrastructure::Generation::XcodeProject::UnsupportedFormat => e
+          # A phase added by hand still works; only the checks are skipped
+          diagnose.project_skipped(reason: e.message, status: :warn)
         rescue UsageError => e
           diagnose.project_skipped(reason: e.message, status: :fail)
         end

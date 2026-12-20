@@ -67,6 +67,17 @@ describe('secure-keys doctor') do
     expect(log).to(include('✓ apiKey   environment variable APIKEY', 'No .xcodeproj in this folder', 'All checks passed'))
   end
 
+  it('should warn, not fail, when the project uses the Xcode 27 format, since a phase added by hand still works') do
+    FileUtils.mkdir_p(File.join(dir, 'App.xcodeproj'))
+    File.write(File.join(dir, 'App.xcodeproj/project.xcproj'), "{}\n")
+
+    log, code = run
+
+    expect(code).to(eq(0), log)
+    expect(log).to(include('! App.xcodeproj uses the Xcode 27 project format (project.xcproj)'))
+    expect(log).not_to(include('from /'))
+  end
+
   it('should exit 1 and point at the variable to export when a secret is missing, without printing values') do
     log, code = run(env: ci_env.merge('MAPSKEY' => ''))
 

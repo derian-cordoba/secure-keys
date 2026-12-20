@@ -3,6 +3,7 @@ require 'fileutils'
 require 'pathname'
 require 'xcodeproj'
 require_relative 'build_phase_installer'
+require_relative 'xcode_project'
 
 module SecureKeys
   module Infrastructure
@@ -39,7 +40,7 @@ module SecureKeys
         # @return [Result]
         # @raise [SecureKeys::UsageError] when the target does not exist
         def uninstall
-          project = ::Xcodeproj::Project.open(@project_path)
+          project = XcodeProject.open(@project_path)
           target = project.targets.find { |candidate| candidate.name == @target_name }
           raise SecureKeys::UsageError, "Target '#{@target_name}' was not found in #{@project_path}" unless target
 
