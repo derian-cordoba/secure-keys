@@ -21,7 +21,7 @@ let apiKey = key(for: \.apiKey)
 > [!NOTE]
 > **3.0 removed the prebuilt XCFramework mode** (bare `secure-keys`, `--xcframework`, `env generate`). Anyone with the app binary could read the key and ciphertext out of a compiled framework. See [Migrating from the XCFramework](#migrating-from-the-xcframework), or stay on `~> 2.1` until you can.
 
-> For an interactive tour (build pipeline, generated file, redacted mode, lint playground), see the GitHub Pages site built from [`docs/index.html`](docs/index.html). The step-by-step guide is in [`docs/guide.md`](docs/guide.md).
+> For an interactive tour (build pipeline, generated file, redacted mode, lint playground), see the GitHub Pages site built from [`docs/index.html`](docs/index.html). The step-by-step guide is [`docs/guide.html`](docs/guide.html) on the same site.
 
 ## Contents
 

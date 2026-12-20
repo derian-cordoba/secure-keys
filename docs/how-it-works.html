@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en" data-root=".">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How it works · secure-keys</title>
+<meta name="description" content="What the secure-keys build phase does on every build, what the generated Swift file contains, and how redacted and strict modes stop leaks.">
+<meta property="og:title" content="How it works · secure-keys">
+<meta property="og:description" content="What the secure-keys build phase does on every build, what the generated Swift file contains, and how redacted and strict modes stop leaks.">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23121418'/%3E%3Cpath d='M14 10.5a5.5 5.5 0 0 0 0 11z' fill='%2319c39a'/%3E%3Cpath d='M15.4 10.5a5.5 5.5 0 0 1 0 11z' fill='%23f7f6f2'/%3E%3Crect x='20.6' y='15' width='6.4' height='2' rx='1' fill='%23f7f6f2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;family=Instrument+Serif:ital@0;1&amp;display=swap">
+<link rel="stylesheet" href="./assets/site.css">
+<script>try { var t = localStorage.getItem('sk-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body data-page="how-it-works.html">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <button class="icon-btn menu-btn" type="button" aria-label="Open the documentation menu" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <a class="brand" href="./index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M14 10.5a5.5 5.5 0 0 0 0 11z" fill="#19c39a"/><path d="M15.4 10.5a5.5 5.5 0 0 1 0 11z" fill="var(--paper)"/><rect x="20.6" y="15" width="6.4" height="2" rx="1" fill="var(--paper)"/><rect x="23.4" y="16" width="2" height="4" rx="1" fill="var(--paper)"/></svg><span>secure-keys</span><span class="pill" data-version></span></a>
+    <nav aria-label="Primary">
+      <a href="./how-it-works.html" data-section="docs">Docs</a>
+      <a href="./examples/index.html" data-section="examples">Examples</a>
+      <a href="./recipes.html">Recipes</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+    <button class="icon-btn theme-btn" type="button" aria-label="Switch color theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+  </div>
+</header>
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Documentation">
+    <noscript><a href="./index.html">Overview</a> · <a href="./how-it-works.html">How it works</a> · <a href="./examples/index.html">Examples</a> · <a href="./reference.html">Reference</a></noscript>
+  </aside>
+  <main id="main" class="content">
+    <article class="article">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">secure-keys</a><span aria-hidden="true">/</span><span>Start</span></nav>
+<span class="eyebrow">Start</span>
+<h1>How it <em>works</em></h1>
+<p class="lede">One Run Script phase, added once, runs before anything compiles. On every build it reads the current values, encrypts each one, and writes a Swift file that Xcode compiles with your app.</p>
+
+<div class="callout note">
+  <p><strong>In short</strong></p>
+  <p>Secrets live in your Keychain, CI or secret manager. The build turns them into an encrypted, git-ignored <code>SecureKeys.swift</code>. Your code reads <code>key(for: \.apiKey)</code>. Nothing generated is committed, and the binary has no secret names or plaintext.</p>
+</div>
+
+<h2 id="build">What happens when you press ⌘B</h2>
+<p>Step through a build, or press <strong>Run build</strong>.</p>
+<div class="pipeline" id="pipeline" aria-label="Build steps">
+  <button class="stage" type="button" data-i="0"><span class="dot">1</span><span><span class="label">Xcode starts the phase</span><span class="sub">First phase, every build</span></span></button>
+  <button class="stage" type="button" data-i="1"><span class="dot">2</span><span><span class="label">Read the secrets</span><span class="sub">Keychain, CI or manager</span></span></button>
+  <button class="stage" type="button" data-i="2"><span class="dot">3</span><span><span class="label">Check what's allowed</span><span class="sub">server_only, live keys</span></span></button>
+  <button class="stage" type="button" data-i="3"><span class="dot">4</span><span><span class="label">Encrypt</span><span class="sub">A new key per secret</span></span></button>
+  <button class="stage" type="button" data-i="4"><span class="dot">5</span><span><span class="label">Write and compile</span><span class="sub">Git-ignored, 0600</span></span></button>
+</div>
+<div class="stage-detail">
+  <div class="panel" aria-live="polite">
+    <h3 id="stage-title" style="margin:0">Xcode starts the phase</h3>
+    <p id="stage-text"></p>
+    <div class="row" style="margin-top:auto">
+      <button class="btn small" id="run-build" type="button">Run build</button>
+      <button class="btn small ghost" id="step-next" type="button">Next step</button>
+    </div>
+  </div>
+  <pre class="log" id="stage-log" aria-label="Build log"></pre>
+</div>
+
+<h3 id="installer">What the installer changes</h3>
+<p><code>secure-keys source install --target MyApp</code> edits your <code>.xcodeproj</code>, and running it again is safe. Review it with <code>git diff MyApp.xcodeproj</code>.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Change</th><th>Why</th></tr></thead>
+  <tbody>
+    <tr><td>Adds the <code>[secure-keys] Generate secrets</code> Run Script phase, first</td><td>The file must exist before Swift compiles. Xcode can't track the Keychain, so the phase always runs</td></tr>
+    <tr><td>Adds <code>.secure-keys/Generated/SecureKeys.swift</code> to Compile Sources</td><td>The generated file compiles with your code; there is no framework or import</td></tr>
+    <tr><td>Sets <code>SECURE_KEYS_ENV</code> per configuration (<code>--environments</code>)</td><td>Debug and Release can read different environments</td></tr>
+    <tr><td>Optionally: <code>ENABLE_USER_SCRIPT_SANDBOXING = NO</code>, <code>-Werror DeprecatedDeclaration</code></td><td>With <code>--disable-script-sandboxing</code> and <code>--strict</code></td></tr>
+    <tr><td>Removes a legacy <code>SecureKeys.xcframework</code>, linked or embedded</td><td>Migrating from 2.x</td></tr>
+  </tbody>
+</table></div>
+<p class="small muted">Xcode 27 projects saved in the new <code>project.xcproj</code> format can't be edited yet; <a href="https://github.com/derian-cordoba/secure-keys#adding-the-build-phase-by-hand">add the phase by hand</a>. <code>secure-keys source uninstall --target MyApp</code> reverses <code>install</code>.</p>
+
+<h2 id="generated-file">Inside the generated file</h2>
+<p>This is real output for two fake values, shortened. Pick a note to see which lines it explains.</p>
+<div class="anno" id="anno">
+  <div class="code" data-copy="no">
+    <div class="code-title"><span>.secure-keys/Generated/SecureKeys.swift (git-ignored)</span></div>
+<pre><code><span class="l" data-g="0"><span class="t-com">// Generated by secure-keys <span data-version>v</span>. Do not edit and do not commit this file.</span></span><span class="l" data-g="0"><span class="t-kw">import</span> CryptoKit</span><span class="l" data-g="0"><span class="t-kw">import</span> Foundation</span><span class="l" data-g="0"> </span><span class="l" data-g="1"><span class="t-kw">internal enum</span> <span class="t-ty">SecureKeys</span> {</span><span class="l" data-g="1">    <span class="t-kw">internal static var</span> `apiKey`: <span class="t-ty">String</span> {</span><span class="l" data-g="2">        _secureKeysOpen(</span><span class="l" data-g="2">            [<span class="t-num">0x8c</span>, <span class="t-num">0x39</span>, <span class="t-num">0xdf</span>, <span class="t-num">0x51</span>, <span class="t-com">/* … ciphertext */</span>],</span><span class="l" data-g="2">            [<span class="t-num">0x18</span>, <span class="t-num">0xc5</span>, <span class="t-num">0xc2</span>, <span class="t-num">0xeb</span>, <span class="t-com">/* … 12-byte nonce */</span>],</span><span class="l" data-g="2">            [<span class="t-num">0x3e</span>, <span class="t-num">0x00</span>, <span class="t-num">0x51</span>, <span class="t-num">0x6e</span>, <span class="t-com">/* … 16-byte tag */</span>],</span><span class="l" data-g="3">            _sk0a,</span><span class="l" data-g="3">            _sk0b</span><span class="l" data-g="2">        )</span><span class="l" data-g="1">    }</span><span class="l" data-g="1">}</span><span class="l" data-g="0"> </span><span class="l" data-g="5"><span class="t-kw">internal func</span> key(for keyPath: <span class="t-ty">KeyPath</span>&lt;<span class="t-ty">SecureKeys</span>.<span class="t-ty">Type</span>, <span class="t-ty">String</span>&gt;) -&gt; <span class="t-ty">String</span> {</span><span class="l" data-g="5">    <span class="t-ty">SecureKeys</span>.<span class="t-kw">self</span>[keyPath: keyPath]</span><span class="l" data-g="5">}</span><span class="l" data-g="0"> </span><span class="l" data-g="3"><span class="t-kw">private let</span> _sk0a: [<span class="t-ty">UInt8</span>] = [<span class="t-num">0x02</span>, <span class="t-num">0xb8</span>, <span class="t-com">/* … 32 random bytes */</span>]</span><span class="l" data-g="0"> </span><span class="l" data-g="4"><span class="t-attr">@inline</span>(never)</span><span class="l" data-g="4"><span class="t-kw">private func</span> _secureKeysOpen(<span class="t-com">/* sealed, nonce, tag, first, second */</span>) -&gt; <span class="t-ty">String</span> {</span><span class="l" data-g="4">    <span class="t-com">// key = first XOR second, then AES.GCM.open(…)</span></span><span class="l" data-g="4">}</span><span class="l" data-g="0"> </span><span class="l" data-g="3"><span class="t-kw">private let</span> _sk0b: [<span class="t-ty">UInt8</span>] = [<span class="t-num">0x90</span>, <span class="t-num">0x75</span>, <span class="t-com">/* … key XOR _sk0a */</span>]</span></code></pre>
+  </div>
+  <div class="notes">
+    <button class="anno-note" type="button" data-g="1" aria-pressed="false"><span class="n">1</span><span><strong>A caseless enum</strong><span>Secrets are static properties, never enum cases. Case names stay readable in a stripped binary; static property names don't.</span></span></button>
+    <button class="anno-note" type="button" data-g="2" aria-pressed="false"><span class="n">2</span><span><strong>Ciphertext, nonce and tag</strong><span>Each value is sealed with AES-256-GCM. A tampered byte fails to decrypt instead of producing garbage.</span></span></button>
+    <button class="anno-note" type="button" data-g="3" aria-pressed="false"><span class="n">3</span><span><strong>The key, in two halves</strong><span>Each secret has its own random key, stored as two XOR shares at opposite ends of the file.</span></span></button>
+    <button class="anno-note" type="button" data-g="4" aria-pressed="false"><span class="n">4</span><span><strong>Decrypted on every read</strong><span>One non-inlined function combines the shares and opens the box. Nothing keeps the plaintext around.</span></span></button>
+    <button class="anno-note" type="button" data-g="5" aria-pressed="false"><span class="n">5</span><span><strong>Key-path helper</strong><span><code>key(for: \.apiKey)</code> is checked and autocompleted by the compiler, with no lookup by string.</span></span></button>
+  </div>
+</div>
+
+<h3 id="key-split">Watch a key split</h3>
+<p>The first 8 of 32 bytes. Whenever a secret or an option changes, the file is regenerated with new random keys and nonces, so no two versions share a key. A build with nothing changed keeps the file, so Xcode has nothing to recompile.</p>
+<div class="panel" style="margin-bottom:24px">
+  <div class="bytes-demo" id="bytes" aria-live="polite"></div>
+  <div class="row"><button class="btn small ghost" id="rebuild" type="button">Rotate a secret</button><span class="tag" id="build-no">Version #1</span></div>
+</div>
+
+<h3 id="names">Names become Swift properties</h3>
+<p>Each name is turned into a camelCase identifier, and an acronym counts as a word. Use camelCase names from the start, so the name you store is the name you type.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Stored name</th><th>In Swift</th></tr></thead>
+  <tbody>
+    <tr><td><code>apiKey</code></td><td><code>key(for: \.apiKey)</code></td></tr>
+    <tr><td><code>github-token</code>, <code>github_token</code></td><td><code>key(for: \.githubToken)</code></td></tr>
+    <tr><td><code>firebaseGoogleAppID</code></td><td><code>key(for: \.firebaseGoogleAppId)</code></td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="modes">Make printing a secret a build error</h2>
+<p>Most leaks come from a debug print or a log line. <strong>Redacted mode</strong> turns each secret into a <code>SecureKeys.Secret</code> that prints as <code>&lt;redacted&gt;</code>; <strong>strict mode</strong> also stops the build. Pick a mode to see what the same code does.</p>
+<div id="modes">
+  <div class="tabs" role="group" aria-label="Mode">
+    <button type="button" data-mode="plain" aria-pressed="false">default</button>
+    <button type="button" data-mode="redacted" aria-pressed="false">--redacted</button>
+    <button type="button" data-mode="strict" aria-pressed="true">--strict</button>
+  </div>
+  <div class="modes">
+    <div class="code" data-copy="no">
+      <div class="code-title"><span id="mode-install">secure-keys source install --target MyApp --strict</span></div>
+      <pre><code id="mode-code"></code></pre>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <pre class="log" id="mode-log" aria-live="polite"></pre>
+      <div class="tags" id="mode-meta"></div>
+    </div>
+  </div>
+</div>
+<ul>
+  <li><strong>Read the value with <code>reveal()</code></strong>, at the point it's consumed: <code>request.setValue(apiKey.reveal(), forHTTPHeaderField: "X-Api-Key")</code>.</li>
+  <li><strong><code>SecureKeys.Secret</code> isn't <code>Codable</code>, <code>Equatable</code> or <code>Hashable</code></strong>, so it can't be encoded into a payload or a log by accident.</li>
+  <li><strong>Strict mode adds <code>-Werror DeprecatedDeclaration</code></strong> (Swift 6.1, Xcode 16.3+), which turns every deprecation in the target into an error. That's why it's opt-in.</li>
+</ul>
+
+<h2 id="analytics">See which secrets the app reads</h2>
+<p>Turn on <code>analytics</code> in <code>.secure-keys.yml</code>, and Debug builds (or the configurations you choose) report each secret read to Firebase, your logs or any platform. An event carries an opaque ID such as <code>sk_3f9a1c0e7b2d4a6f</code>: an HMAC of the name with a salt that never ships. Names never reach the app.</p>
+<div class="code"><div class="code-title"><span>App.swift</span></div><pre><code data-lang="swift">// Built in: Firebase (when linked) and a local os_log reporter
+SecureKeys.Analytics.configure(reporter: SecureKeys.Analytics.FirebaseReporter())
+
+// Any platform: one method
+struct MixpanelReporter: SecureKeys.Analytics.Reporter {
+    func report(_ event: SecureKeys.Analytics.Event) {
+        Mixpanel.mainInstance().track(event: SecureKeys.Analytics.eventName,
+                                      properties: ["secret_id": event.secretID])
+    }
+}</code></pre></div>
+<p>Release builds get the same API with <code>isActive == false</code>, no reporting calls and no IDs, so the same app code compiles everywhere. <code>secure-keys analytics names sk_3f9a1c0e7b2d4a6f</code> maps an ID back to its name on your machine. The <a href="recipes.html#analytics">analytics recipe</a> has the setup.</p>
+
+    </article>
+    <nav class="pager" id="pager" aria-label="Previous and next page"></nav>
+  </main>
+  <aside class="toc" id="toc" aria-label="On this page"></aside>
+</div>
+<footer class="site-footer">
+  <div class="bar">
+    <span>secure-keys <span data-version-plain></span> · MIT License</span>
+    <nav aria-label="Footer">
+      <a href="./how-it-works.html">Docs</a>
+      <a href="./examples/index.html">Examples</a>
+      <a href="./security.html">Security</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/SECURITY.md">Report a vulnerability</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+  </div>
+</footer>
+<script src="./assets/site.js"></script>
+<script src="./assets/widgets.js"></script>
+</body>
+</html>

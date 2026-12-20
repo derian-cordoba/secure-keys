@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en" data-root=".">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Recipes · secure-keys</title>
+<meta name="description" content="Copy-ready setups: GitHub Actions, 1Password, AWS, Vault, Doppler, pre-commit hooks, code scanning and access analytics.">
+<meta property="og:title" content="Recipes · secure-keys">
+<meta property="og:description" content="Copy-ready setups: GitHub Actions, 1Password, AWS, Vault, Doppler, pre-commit hooks, code scanning and access analytics.">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23121418'/%3E%3Cpath d='M14 10.5a5.5 5.5 0 0 0 0 11z' fill='%2319c39a'/%3E%3Cpath d='M15.4 10.5a5.5 5.5 0 0 1 0 11z' fill='%23f7f6f2'/%3E%3Crect x='20.6' y='15' width='6.4' height='2' rx='1' fill='%23f7f6f2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;family=Instrument+Serif:ital@0;1&amp;display=swap">
+<link rel="stylesheet" href="./assets/site.css">
+<script>try { var t = localStorage.getItem('sk-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body data-page="recipes.html">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <button class="icon-btn menu-btn" type="button" aria-label="Open the documentation menu" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <a class="brand" href="./index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M14 10.5a5.5 5.5 0 0 0 0 11z" fill="#19c39a"/><path d="M15.4 10.5a5.5 5.5 0 0 1 0 11z" fill="var(--paper)"/><rect x="20.6" y="15" width="6.4" height="2" rx="1" fill="var(--paper)"/><rect x="23.4" y="16" width="2" height="4" rx="1" fill="var(--paper)"/></svg><span>secure-keys</span><span class="pill" data-version></span></a>
+    <nav aria-label="Primary">
+      <a href="./how-it-works.html" data-section="docs">Docs</a>
+      <a href="./examples/index.html" data-section="examples">Examples</a>
+      <a href="./recipes.html">Recipes</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+    <button class="icon-btn theme-btn" type="button" aria-label="Switch color theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+  </div>
+</header>
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Documentation">
+    <noscript><a href="./index.html">Overview</a> · <a href="./how-it-works.html">How it works</a> · <a href="./examples/index.html">Examples</a> · <a href="./reference.html">Reference</a></noscript>
+  </aside>
+  <main id="main" class="content">
+    <article class="article">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">secure-keys</a><span aria-hidden="true">/</span><span>Guides</span></nav>
+<span class="eyebrow">Guides</span>
+<h1>Recipes</h1>
+<p class="lede">Copy-ready setups for the situations teams actually hit. Each one is complete: the configuration, the commands, and the CI job.</p>
+
+<div class="grid two">
+  <a class="card" href="#github-actions"><h3>Build in GitHub Actions</h3><p>Secrets from repository secrets, checked before <code>xcodebuild</code>.</p></a>
+  <a class="card" href="#secret-managers"><h3>Read from a secret manager</h3><p>1Password and AWS with no long-lived keys, plus the wrapper script.</p></a>
+  <a class="card" href="#hooks"><h3>Stop leaks before a commit</h3><p>A pre-commit hook that scans and lints staged changes.</p></a>
+  <a class="card" href="#code-scanning"><h3>Report to GitHub code scanning</h3><p>SARIF findings, masked, in the Security tab.</p></a>
+  <a class="card" href="#rotate"><h3>Rotate a key</h3><p>Replace a value everywhere it's stored, then rebuild.</p></a>
+  <a class="card" href="#analytics"><h3>See which secrets are read</h3><p>Opaque, salted IDs reported from Debug builds.</p></a>
+</div>
+
+<h2 id="github-actions">Build in GitHub Actions</h2>
+<p>CI is detected automatically, so secure-keys reads environment variables. Map each repository secret to the name the app uses, and run <code>doctor</code> first: it fails with every missing name at once, without printing values.</p>
+<div class="code"><div class="code-title"><span>.github/workflows/ios.yml</span></div><pre><code data-lang="yaml">name: iOS
+on: [push, pull_request]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      SECURE_KEYS_IDENTIFIER: apiKey,mapsKey   # the names to embed
+      APIKEY: ${{ secrets.APP_API_KEY }}
+      MAPSKEY: ${{ secrets.APP_MAPS_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true                  # with secure-keys in your Gemfile
+      - run: bundle exec secure-keys doctor
+      - run: xcodebuild -scheme MyApp -destination 'generic/platform=iOS Simulator' build
+        env:
+          SECURE_KEYS_COMMAND: bundle exec secure-keys   # what the build phase runs</code></pre></div>
+<ul>
+  <li><strong>Secrets from a fork's pull request are empty</strong> on GitHub. Skip the build for forks, or build with placeholder values for those runs.</li>
+  <li><strong>Never upload <code>.secure-keys/</code></strong> as an artifact or cache it: anyone who can download it can decrypt the values.</li>
+  <li>With environments, use <code>--env production</code>, or the <code>SECURE_KEYS_ENV</code> build setting that <code>--environments</code> installs.</li>
+</ul>
+
+<h2 id="secret-managers">Read from a secret manager</h2>
+<h3 id="wrapper">The wrapper script</h3>
+<p>A build started from Xcode runs with a minimal <code>PATH</code>, and CI installs CLIs somewhere else. A small committed script works in both places:</p>
+<div class="code"><div class="code-title"><span>scripts/read-secret</span></div><pre><code data-lang="bash">#!/bin/bash
+# scripts/read-secret &lt;name&gt;: prints one secret's value for secure-keys.
+set -euo pipefail
+
+# Homebrew on Apple silicon and Intel, then whatever the CI job put on PATH
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+exec op read "op://Mobile/iOS Production/$1"</code></pre></div>
+<div class="code"><div class="code-title"><span>.secure-keys.yml</span></div><pre><code data-lang="yaml">environments:
+  production:
+    source: command
+    command: scripts/read-secret {name}
+    keys: [apiKey, mapsKey]</code></pre></div>
+<p>A wrapper must print only the value, exit non-zero when the secret is missing (a placeholder like <code>null</code> with exit 0 would be embedded), never ask for input, and never echo the value to stderr.</p>
+
+<h3 id="onepassword-ci">1Password in CI</h3>
+<p>With <code>source: 1password</code>, the same configuration works on a Mac (Touch ID) and in CI (a service account token):</p>
+<div class="code"><div class="code-title"><span>.github/workflows/ios.yml</span></div><pre><code data-lang="yaml">jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: 1password/install-cli-action@v4
+      - run: gem install secure-keys
+      - run: secure-keys doctor --env production
+      - run: xcodebuild -scheme MyApp -configuration Release -destination 'generic/platform=iOS' build</code></pre></div>
+<p>Give the service account read access to that one vault. Service accounts can't read personal vaults.</p>
+
+<h3 id="aws-oidc">AWS with OIDC, no access keys</h3>
+<p>GitHub's OIDC token assumes a role that can read only these secrets:</p>
+<div class="code"><div class="code-title"><span>.github/workflows/ios.yml</span></div><pre><code data-lang="yaml">jobs:
+  build:
+    runs-on: macos-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::123456789012:role/ios-ci-secrets
+          aws-region: us-east-1
+      - run: gem install secure-keys
+      - run: secure-keys doctor --env production
+      - run: xcodebuild -scheme MyApp -configuration Release -destination 'generic/platform=iOS' build</code></pre></div>
+<div class="code"><div class="code-title"><span>IAM policy for the role</span></div><pre><code data-lang="json">{
+  "Effect": "Allow",
+  "Action": "secretsmanager:GetSecretValue",
+  "Resource": "arn:aws:secretsmanager:us-east-1:123456789012:secret:mobile/ios/production*"
+}</code></pre></div>
+<p>Vault (JWT), Doppler, Infisical, Google and Azure have their own recipes, each with a CI job, in <a href="https://github.com/derian-cordoba/secure-keys/blob/main/docs/secret-managers.md">secret-managers.md</a>.</p>
+
+<h2 id="hooks">Stop leaks before a commit</h2>
+<div class="cmd"><code>secure-keys hooks install</code></div>
+<p>The pre-commit hook runs <code>validate scan --staged</code> (hard-coded credentials) and <code>validate lint --staged</code> (secrets passed to <code>print</code> or a logger), so a commit that adds either is stopped before it exists. With Bundler: <code>secure-keys hooks install --command "bundle exec secure-keys"</code>. Skip it once with <code>git commit --no-verify</code>.</p>
+<p>Something flagged that's fine? Add <code>// secure-keys:ignore</code> to that line, or accept today's findings in a baseline so only new ones fail:</p>
+<div class="code"><div class="code-title"><span>Terminal</span></div><pre><code data-lang="bash">secure-keys validate scan --update-baseline   # writes .secure-keys-baseline.json; review and commit it
+secure-keys validate scan                     # uses it automatically</code></pre></div>
+<p>The baseline stores a fingerprint of the file, the type and the <em>masked</em> line, never a raw value.</p>
+
+<h2 id="code-scanning">Report to GitHub code scanning</h2>
+<div class="code"><div class="code-title"><span>.github/workflows/scan.yml (steps)</span></div><pre><code data-lang="yaml">- name: Scan for secrets
+  run: bundle exec secure-keys validate scan --output secure-keys.sarif   # .sarif implies --format sarif
+  continue-on-error: true
+- uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: secure-keys.sarif</code></pre></div>
+<p>Findings appear in the repository's Security tab. Messages carry only masked text.</p>
+
+<h2 id="rotate">Rotate a key</h2>
+<ol class="steps">
+  <li><strong>Create the new value</strong> with the provider, and keep the old one valid for now.</li>
+  <li><strong>Replace it where it's stored</strong>: your secret manager, CI secrets, and each developer's Keychain:<div class="cmd"><code>pbpaste | secure-keys keys add apiKey --update</code></div></li>
+  <li><strong>Rebuild.</strong> The build phase reads the new value and writes a fresh file with new keys and nonces. There's nothing to commit.</li>
+  <li><strong>Ship, then revoke the old value</strong> once the apps that used it are retired. A key compiled into a shipped app stays in that binary.</li>
+</ol>
+
+<h2 id="analytics">See which secrets are read</h2>
+<div class="code"><div class="code-title"><span>.secure-keys.yml</span></div><pre><code data-lang="yaml">analytics:
+  enabled: true
+  configurations: [Debug]        # builds that include the hook (default: Debug only)
+  report: first_per_launch       # each secret once per launch, or every_read
+  sample_rate: 1.0               # fraction of reads reported with every_read
+  event_name: secure_keys_access # what the built-in platform reporters log</code></pre></div>
+<div class="code"><div class="code-title"><span>Terminal</span></div><pre><code data-lang="bash">secure-keys analytics init                                              # create the salt (Keychain)
+secure-keys analytics salt | gh secret set SECURE_KEYS_ANALYTICS_SALT   # the same IDs in CI
+secure-keys analytics names sk_3f9a1c0e7b2d4a6f                         # which secret is that?</code></pre></div>
+<div class="code"><div class="code-title"><span>App.swift</span></div><pre><code data-lang="swift">// Logs each read with os_log (ID only) and counts events in memory
+let local = SecureKeys.Analytics.LocalReporter()
+SecureKeys.Analytics.configure(reporter: local)</code></pre></div>
+<p>An ID is an HMAC-SHA256 of the name, keyed with a salt that never goes into the app. The map from IDs to names stays in the git-ignored <code>.secure-keys/access-ids.json</code>.</p>
+
+    </article>
+    <nav class="pager" id="pager" aria-label="Previous and next page"></nav>
+  </main>
+  <aside class="toc" id="toc" aria-label="On this page"></aside>
+</div>
+<footer class="site-footer">
+  <div class="bar">
+    <span>secure-keys <span data-version-plain></span> · MIT License</span>
+    <nav aria-label="Footer">
+      <a href="./how-it-works.html">Docs</a>
+      <a href="./examples/index.html">Examples</a>
+      <a href="./security.html">Security</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/SECURITY.md">Report a vulnerability</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+  </div>
+</footer>
+<script src="./assets/site.js"></script>
+</body>
+</html>

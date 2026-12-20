@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en" data-root="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Examples · secure-keys</title>
+<meta name="description" content="Three real, tested projects that use secure-keys: a SwiftUI app with a team backend, several environments, and UIKit with Firebase.">
+<meta property="og:title" content="Examples · secure-keys">
+<meta property="og:description" content="Three real, tested projects that use secure-keys: a SwiftUI app with a team backend, several environments, and UIKit with Firebase.">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23121418'/%3E%3Cpath d='M14 10.5a5.5 5.5 0 0 0 0 11z' fill='%2319c39a'/%3E%3Cpath d='M15.4 10.5a5.5 5.5 0 0 1 0 11z' fill='%23f7f6f2'/%3E%3Crect x='20.6' y='15' width='6.4' height='2' rx='1' fill='%23f7f6f2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;family=Instrument+Serif:ital@0;1&amp;display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+<script>try { var t = localStorage.getItem('sk-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body data-page="examples/index.html">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <button class="icon-btn menu-btn" type="button" aria-label="Open the documentation menu" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <a class="brand" href="../index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M14 10.5a5.5 5.5 0 0 0 0 11z" fill="#19c39a"/><path d="M15.4 10.5a5.5 5.5 0 0 1 0 11z" fill="var(--paper)"/><rect x="20.6" y="15" width="6.4" height="2" rx="1" fill="var(--paper)"/><rect x="23.4" y="16" width="2" height="4" rx="1" fill="var(--paper)"/></svg><span>secure-keys</span><span class="pill" data-version></span></a>
+    <nav aria-label="Primary">
+      <a href="../how-it-works.html" data-section="docs">Docs</a>
+      <a href="../examples/index.html" data-section="examples">Examples</a>
+      <a href="../recipes.html">Recipes</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+    <button class="icon-btn theme-btn" type="button" aria-label="Switch color theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+  </div>
+</header>
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Documentation">
+    <noscript><a href="../index.html">Overview</a> · <a href="../how-it-works.html">How it works</a> · <a href="../examples/index.html">Examples</a> · <a href="../reference.html">Reference</a></noscript>
+  </aside>
+  <main id="main" class="content">
+    <article class="article">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">secure-keys</a><span aria-hidden="true">/</span><span>Examples</span></nav>
+<span class="eyebrow">Examples</span>
+<h1>Real projects, <em>built in CI</em></h1>
+<p class="lede">The repository's <a href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures"><code>fixtures/</code></a> folder holds three projects. CI builds the SwiftUI one with real Xcode on every pull request, in default and strict mode, and smoke-tests the other two twice a week. Each page walks through the setup, the code and the reasoning.</p>
+
+<div class="grid three">
+  <a class="card" href="swiftui-backend.html">
+    <div class="tags"><span class="tag">SwiftUI</span><span class="tag">Keychain</span><span class="tag">--strict</span></div>
+    <h3>SwiftUI + team backend</h3>
+    <p>A setup script signs in to a team service, fetches the secrets and stores them in each developer's Keychain.</p>
+    <span class="more">Open →</span>
+  </a>
+  <a class="card" href="multi-environment.html">
+    <div class="tags"><span class="tag">3 environments</span><span class="tag">GitHub Actions</span></div>
+    <h3>Several environments</h3>
+    <p>Development reads the Keychain; staging and production read CI variables. Each embeds only what it needs.</p>
+    <span class="more">Open →</span>
+  </a>
+  <a class="card" href="uikit-firebase.html">
+    <div class="tags"><span class="tag">UIKit</span><span class="tag">Firebase</span><span class="tag">migration</span></div>
+    <h3>UIKit + Firebase</h3>
+    <p>Firebase configured from compiled secrets instead of a <code>GoogleService-Info.plist</code> in the bundle.</p>
+    <span class="more">Open →</span>
+  </a>
+</div>
+
+<h2 id="compare">Which one fits your project</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th></th><th>SwiftUI + backend</th><th>Several environments</th><th>UIKit + Firebase</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">UI framework</th><td>SwiftUI</td><td>SwiftUI</td><td>UIKit</td></tr>
+    <tr><th scope="row">Where values come from</th><td>Team backend → Keychain</td><td>Keychain (dev), CI variables (staging, prod)</td><td>Downloaded plist → Keychain</td></tr>
+    <tr><th scope="row"><code>.secure-keys.yml</code></th><td>No</td><td>Yes, 3 environments</td><td>No</td></tr>
+    <tr><th scope="row">Shows</th><td>Setup scripts, strict mode</td><td>Per-environment secrets, CI checks</td><td>SDK configuration, migrating from 2.x</td></tr>
+    <tr><th scope="row">Xcode project</th><td>Yes, built in CI</td><td>Sources only</td><td>Yes</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="run">Run one locally</h2>
+<ol class="steps">
+  <li><strong>Clone the repository and install secure-keys</strong><div class="cmd"><code>git clone https://github.com/derian-cordoba/secure-keys.git &amp;&amp; cd secure-keys/fixtures</code></div></li>
+  <li><strong>Follow the example's page</strong> to store its values: a script or <code>secure-keys keys add</code>.</li>
+  <li><strong>Check, then build</strong><div class="cmd"><code>secure-keys doctor</code></div>Open the project in Xcode and run it. The first build phase generates the secrets.</li>
+</ol>
+
+<div class="callout note">
+  <p><strong>The values in the examples are placeholders</strong></p>
+  <p>None of them is a real credential. The apps show which secrets loaded and their length, never the values: that's the pattern to copy.</p>
+</div>
+
+    </article>
+    <nav class="pager" id="pager" aria-label="Previous and next page"></nav>
+  </main>
+  <aside class="toc" id="toc" aria-label="On this page"></aside>
+</div>
+<footer class="site-footer">
+  <div class="bar">
+    <span>secure-keys <span data-version-plain></span> · MIT License</span>
+    <nav aria-label="Footer">
+      <a href="../how-it-works.html">Docs</a>
+      <a href="../examples/index.html">Examples</a>
+      <a href="../security.html">Security</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/SECURITY.md">Report a vulnerability</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/site.js"></script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Instructions for coding agents working in this repository. For user-facing documentation see `README.md` (full reference), `docs/guide.md` (step by step) and `docs/index.html` (the GitHub Pages site).
+Instructions for coding agents working in this repository. For user-facing documentation see `README.md` (full reference), and `docs/*.html` (the GitHub Pages site, including the step-by-step `guide.html`).
 
 ## What this project is
 
@@ -39,7 +39,7 @@ spec/                           RSpec; mirrors lib/
 swift/SecureKeysMacros/         optional Swift macro package with its own tests
 script/test-xcode               builds fixtures/SwiftUIApp with real xcodebuild (needs full Xcode)
 script/test-docker              RuboCop + RSpec on Linux in an offline container
-docs/                           index.html (Pages site), guide.md, design notes
+docs/                           the GitHub Pages site (*.html, assets/, examples/), design notes
 ```
 
 ## Commands
@@ -110,13 +110,15 @@ Templates use `<#placeholder#>` markers filled by `infrastructure/generation/sou
 ## Documentation
 
 - `README.md` is the reference: update it with every CLI or behavior change.
-- `docs/index.html` is a standalone page served as-is by GitHub Pages. It has no Jekyll front matter, so `${{ }}` and Liquid-like text stay literal. Keep it dependency-free apart from Google Fonts. Its lint playground mirrors the `SinkRule` patterns, so update it when that rule changes.
-- `docs/guide.md` is the Markdown guide (published as `guide.html`).
+- **The GitHub Pages site** is static HTML in `docs/`, served as-is: `index.html` (landing), `guide.html` (step by step), `how-it-works.html`, `sources.html`, `examples/*.html` (one page per fixture), `recipes.html`, `best-practices.html`, `security.html` and `reference.html`. There is no build step and no dependency besides Google Fonts. The pages have no Jekyll front matter, so `${{ }}` and Liquid-like text stay literal.
+  - `docs/assets/site.css` holds the shared styles, and `docs/assets/site.js` the shell. Its `NAV` list is the only place pages are listed: the sidebar and the previous and next links come from it. Its `VERSION` is the only place the site states the version. Each page sets `<html data-root>` (`.` or `..`) and `<body data-page>` (its `NAV` path).
+  - `docs/assets/widgets.js` runs the interactive parts. Its lint playground mirrors the `SinkRule` patterns, so update it when that rule changes.
+  - The example pages describe `fixtures/` and quote their code. Update both together.
 - `CHANGELOG.md` gets a section for every release.
 
 ## Releases
 
-1. Bump `lib/version.rb`, the `secure-keys (x.y.z)` line in `Gemfile.lock`, the README version badge, and the three versions in `docs/index.html` (nav badge, sample file header, footer), and add a `CHANGELOG.md` section.
+1. Bump `lib/version.rb`, the `secure-keys (x.y.z)` line in `Gemfile.lock`, the README version badge, and `VERSION` in `docs/assets/site.js`, and add a `CHANGELOG.md` section.
 2. Push a `release/vX.Y.Z` branch and open a PR to `main`. `bump-version.yml` bumps the version itself if you did not.
 3. `main` requires a passing `tests` check, one code-owner approval and squash merges.
 4. Merging runs `publish-gem.yml` on the push to `main`. A `detect` job finds the merged `release/vX.Y.Z` pull request; the `publish` job runs in the `release` environment (deployments from `main` only) and:

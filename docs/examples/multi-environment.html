@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en" data-root="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Several environments · secure-keys</title>
+<meta name="description" content="Development reads the Keychain, staging and production read CI variables, and each embeds only the secrets it needs.">
+<meta property="og:title" content="Several environments · secure-keys">
+<meta property="og:description" content="Development reads the Keychain, staging and production read CI variables, and each embeds only the secrets it needs.">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23121418'/%3E%3Cpath d='M14 10.5a5.5 5.5 0 0 0 0 11z' fill='%2319c39a'/%3E%3Cpath d='M15.4 10.5a5.5 5.5 0 0 1 0 11z' fill='%23f7f6f2'/%3E%3Crect x='20.6' y='15' width='6.4' height='2' rx='1' fill='%23f7f6f2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;family=Instrument+Serif:ital@0;1&amp;display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+<script>try { var t = localStorage.getItem('sk-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body data-page="examples/multi-environment.html">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <button class="icon-btn menu-btn" type="button" aria-label="Open the documentation menu" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <a class="brand" href="../index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M14 10.5a5.5 5.5 0 0 0 0 11z" fill="#19c39a"/><path d="M15.4 10.5a5.5 5.5 0 0 1 0 11z" fill="var(--paper)"/><rect x="20.6" y="15" width="6.4" height="2" rx="1" fill="var(--paper)"/><rect x="23.4" y="16" width="2" height="4" rx="1" fill="var(--paper)"/></svg><span>secure-keys</span><span class="pill" data-version></span></a>
+    <nav aria-label="Primary">
+      <a href="../how-it-works.html" data-section="docs">Docs</a>
+      <a href="../examples/index.html" data-section="examples">Examples</a>
+      <a href="../recipes.html">Recipes</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+    <button class="icon-btn theme-btn" type="button" aria-label="Switch color theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+  </div>
+</header>
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Documentation">
+    <noscript><a href="../index.html">Overview</a> · <a href="../how-it-works.html">How it works</a> · <a href="../examples/index.html">Examples</a> · <a href="../reference.html">Reference</a></noscript>
+  </aside>
+  <main id="main" class="content">
+    <article class="article">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">secure-keys</a><span aria-hidden="true">/</span><a href="index.html">Examples</a><span aria-hidden="true">/</span><span>Several environments</span></nav>
+<span class="eyebrow">Example</span>
+<h1>Several <em>environments</em></h1>
+<p class="lede">One app, three environments. Development reads each developer's Keychain; staging and production read CI variables. Each environment embeds only the secrets it needs, and the build configuration picks the environment.</p>
+
+<dl class="facts-table">
+  <dt>Source</dt><dd><a href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures/MultiEnvironmentApp"><code>fixtures/MultiEnvironmentApp</code></a></dd>
+  <dt>Stack</dt><dd>SwiftUI sources, <code>.secure-keys.yml</code>, setup scripts, a GitHub Actions workflow</dd>
+  <dt>Environments</dt><dd><code>development</code> (4 secrets), <code>staging</code> (3), <code>production</code> (2)</dd>
+  <dt>Verified</dt><dd>Smoke-tested twice a week: <code>env list</code>, <code>env diff</code>, <code>source</code> and <code>doctor --ci</code></dd>
+</dl>
+
+<div class="callout note">
+  <p><strong>Sources only</strong></p>
+  <p>This fixture has the configuration, scripts, workflow and Swift files, not an <code>.xcodeproj</code>. Copy the Swift files into a new SwiftUI app target, then follow the steps.</p>
+</div>
+
+<h2 id="config">The configuration</h2>
+<p>Names only, so it's safe to commit. The production list is the shortest: a debug token in a release build would be one more thing to extract.</p>
+<div class="code"><div class="code-title"><span>.secure-keys.yml</span></div><pre><code data-lang="yaml">environments:
+  development:
+    identifier: multi-env-app-dev
+    source: keychain       # each developer's login Keychain
+    keys: [apiKey, debugToken, analyticsKey, featureFlagKey]
+
+  staging:
+    identifier: multi-env-app-staging
+    source: environment    # CI variables
+    keys: [apiKey, analyticsKey, featureFlagKey]
+
+  production:
+    identifier: multi-env-app-prod
+    source: environment
+    keys: [apiKey, analyticsKey]</code></pre></div>
+<div class="table-wrap"><table>
+  <thead><tr><th>Secret</th><th>development</th><th>staging</th><th>production</th></tr></thead>
+  <tbody>
+    <tr><td><code>apiKey</code></td><td>✓</td><td>✓</td><td>✓</td></tr>
+    <tr><td><code>analyticsKey</code></td><td>✓</td><td>✓</td><td>✓</td></tr>
+    <tr><td><code>featureFlagKey</code></td><td>✓</td><td>✓</td><td>—</td></tr>
+    <tr><td><code>debugToken</code></td><td>✓</td><td>—</td><td>—</td></tr>
+  </tbody>
+</table></div>
+<p>Compare two environments before a release. This is the real output:</p>
+<div class="code"><div class="code-title"><span>Terminal</span></div><pre class="out"><code><span class="dim">$</span> secure-keys env diff staging production
+
+Comparing: staging → production
+----------------------------------------------------------------------
+	Configuration differences:
+	  identifier:
+	    staging: multi-env-app-staging
+	    production: multi-env-app-prod
+
+	Keys (staging: 3, production: 2):
+		<span class="ok">✓ apiKey</span>
+		<span class="ok">✓ analyticsKey</span>
+		<span class="warn">− featureFlagKey (only in staging)</span>
+----------------------------------------------------------------------</code></pre></div>
+
+<h2 id="local">Local setup</h2>
+<ol class="steps">
+  <li><strong>Store the development values</strong>, each with a hidden prompt<div class="cmd"><code>./scripts/setup-development.sh</code></div>It runs <code>secure-keys keys add NAME --env development --update</code> for each name, so it's safe to run again.</li>
+  <li><strong>Map build configurations to environments</strong><div class="cmd"><code>secure-keys source install --target MultiEnvironmentApp --environments Debug=development,Release=production</code></div></li>
+  <li><strong>Check</strong> without building<div class="cmd"><code>secure-keys doctor --env development</code></div></li>
+</ol>
+<p>To try staging locally, <code>source ./scripts/setup-staging.sh</code> exports placeholders (or your <code>STAGING_*</code> variables), and <code>secure-keys doctor --env staging --ci</code> checks them.</p>
+
+<h2 id="swift">Reading the secrets</h2>
+<p>One file reads secrets; the rest of the app uses <code>AppConstants.apiKey</code>. Development-only secrets stay behind <code>#if DEBUG</code>:</p>
+<div class="code"><div class="code-title"><span>MultiEnvironmentApp/AppConstants.swift</span></div><pre><code data-lang="swift">enum AppConstants {
+    static var apiKey: String {
+        key(for: \.apiKey)
+    }
+
+    #if DEBUG
+    /// Development only
+    static var debugToken: String {
+        key(for: \.debugToken)
+    }
+    #endif
+}</code></pre></div>
+<div class="callout ok">
+  <p><strong>A missing secret is a compile error, not a crash</strong></p>
+  <p>Release builds use production, which has no <code>debugToken</code>. Reading it outside <code>#if DEBUG</code> fails the build with <code>type 'SecureKeys' has no member 'debugToken'</code>, long before a user could hit it.</p>
+</div>
+
+<h2 id="ci">In CI</h2>
+<p>The workflow checks an environment on every push to its branch. Secrets come from GitHub <strong>environments</strong>, so their protection rules apply:</p>
+<div class="code"><div class="code-title"><span>.github/workflows/generate-keys.yml (staging job)</span></div><pre><code data-lang="yaml">staging:
+  runs-on: macos-latest
+  environment: staging
+  env:
+    # source: environment reads each name in keys: from a variable of the same name
+    apiKey: ${{ secrets.STAGING_API_KEY }}
+    analyticsKey: ${{ secrets.STAGING_ANALYTICS_KEY }}
+    featureFlagKey: ${{ secrets.STAGING_FEATURE_FLAG_KEY }}
+  steps:
+    - uses: actions/checkout@v5
+    - uses: ruby/setup-ruby@v1
+      with:
+        ruby-version: "3.3"
+    - run: gem install secure-keys
+    # Fails with the name of every missing secret, without printing any value
+    - run: secure-keys doctor --env staging --ci
+    - run: secure-keys source --env staging --output "$RUNNER_TEMP/SecureKeys.swift"</code></pre></div>
+<p>In an app's pipeline, <code>xcodebuild</code> follows in the same job, and the build phase generates the file during the build.</p>
+
+<h2 id="lessons">Lessons from this example</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Before</th><th>Problem</th><th>Now</th></tr></thead>
+  <tbody>
+    <tr><td>Uploaded the generated <code>SecureKeys.swift</code> as a workflow artifact, kept 30 days</td><td>Anyone who can download it can decrypt every value</td><td>Generates in the job that builds; never uploads or caches the file</td></tr>
+    <tr><td>Development values written in the setup script</td><td>Real values end up in a committed file</td><td>Hidden prompts through <code>keys add</code></td></tr>
+    <tr><td><code>set -euo pipefail</code> in a script meant to be <code>source</code>d</td><td>The options leak into your shell; the next failing command closes it</td><td>Sourced scripts don't change shell options</td></tr>
+    <tr><td>Production script fell back to placeholders</td><td>A build could ship with fake values</td><td>Refuses to run without real values</td></tr>
+  </tbody>
+</table></div>
+
+    </article>
+    <nav class="pager" id="pager" aria-label="Previous and next page"></nav>
+  </main>
+  <aside class="toc" id="toc" aria-label="On this page"></aside>
+</div>
+<footer class="site-footer">
+  <div class="bar">
+    <span>secure-keys <span data-version-plain></span> · MIT License</span>
+    <nav aria-label="Footer">
+      <a href="../how-it-works.html">Docs</a>
+      <a href="../examples/index.html">Examples</a>
+      <a href="../security.html">Security</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/SECURITY.md">Report a vulnerability</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/site.js"></script>
+</body>
+</html>

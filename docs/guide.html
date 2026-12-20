@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en" data-root=".">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Step-by-step guide · secure-keys</title>
+<meta name="description" content="Set up secure-keys in an Xcode project, then add, share and rotate secrets, use several environments and build in CI.">
+<meta property="og:title" content="Step-by-step guide · secure-keys">
+<meta property="og:description" content="Set up secure-keys in an Xcode project, then add, share and rotate secrets, use several environments and build in CI.">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23121418'/%3E%3Cpath d='M14 10.5a5.5 5.5 0 0 0 0 11z' fill='%2319c39a'/%3E%3Cpath d='M15.4 10.5a5.5 5.5 0 0 1 0 11z' fill='%23f7f6f2'/%3E%3Crect x='20.6' y='15' width='6.4' height='2' rx='1' fill='%23f7f6f2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;family=Instrument+Serif:ital@0;1&amp;display=swap">
+<link rel="stylesheet" href="./assets/site.css">
+<script>try { var t = localStorage.getItem('sk-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body data-page="guide.html">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <button class="icon-btn menu-btn" type="button" aria-label="Open the documentation menu" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <a class="brand" href="./index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M14 10.5a5.5 5.5 0 0 0 0 11z" fill="#19c39a"/><path d="M15.4 10.5a5.5 5.5 0 0 1 0 11z" fill="var(--paper)"/><rect x="20.6" y="15" width="6.4" height="2" rx="1" fill="var(--paper)"/><rect x="23.4" y="16" width="2" height="4" rx="1" fill="var(--paper)"/></svg><span>secure-keys</span><span class="pill" data-version></span></a>
+    <nav aria-label="Primary">
+      <a href="./how-it-works.html" data-section="docs">Docs</a>
+      <a href="./examples/index.html" data-section="examples">Examples</a>
+      <a href="./recipes.html">Recipes</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+    <button class="icon-btn theme-btn" type="button" aria-label="Switch color theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+  </div>
+</header>
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Documentation">
+    <noscript><a href="./index.html">Overview</a> · <a href="./how-it-works.html">How it works</a> · <a href="./examples/index.html">Examples</a> · <a href="./reference.html">Reference</a></noscript>
+  </aside>
+  <main id="main" class="content">
+    <article class="article">
+<span class="eyebrow">Guide</span>
+<h1>From install to <em>your first build</em></h1>
+<p class="lede">Set up a project in five minutes, then learn the day-to-day work: adding and rotating secrets, onboarding a teammate, several environments and CI. Each part links to the page that goes deeper.</p>
+
+<div class="table-wrap"><table>
+  <tbody>
+    <tr><th scope="row">Use it for</th><td>Client-side keys an app must hold: analytics, maps, public API keys, feature-flag SDKs</td></tr>
+    <tr><th scope="row">Don't use it for</th><td>Live payment keys, admin tokens, signing keys. Keep those on a server</td></tr>
+    <tr><th scope="row">What you write</th><td><code>key(for: \.apiKey)</code></td></tr>
+    <tr><th scope="row">What's in git</th><td>A Run Script phase in the <code>.xcodeproj</code>, and optionally <code>.secure-keys.yml</code> with key <strong>names</strong> only</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="big-picture">The big picture</h2>
+<p>There are three ideas behind it:</p>
+<ol>
+  <li><strong>Values never reach the repository.</strong> They live in the Keychain, in CI secrets or in your secret manager. The repository only knows the names.</li>
+  <li><strong>The Swift file is generated, not committed.</strong> The phase checks it on every build. When a secret, a name or an option changes, the file is rewritten with new random keys. When nothing changed, it's left untouched, so incremental builds stay fast.</li>
+  <li><strong>Nothing has to be imported.</strong> The generated <code>SecureKeys</code> enum is part of your app target, like any other source file.</li>
+</ol>
+<p><a href="how-it-works.html">How it works</a> follows one build through the phase, step by step.</p>
+
+<h2 id="setup">Set up a project</h2>
+<ol class="steps">
+  <li><strong>Install the CLI</strong>
+    <div class="cmd"><code>brew install derian-cordoba/secure-keys/secure-keys</code></div>
+    Or <code>gem install secure-keys</code>, or <code>bundle add secure-keys</code> to pin it per project.</li>
+  <li><strong>Add your secrets to the Keychain</strong>
+    <div class="code" data-copy="no"><pre><code data-lang="bash">secure-keys keys add apiKey
+secure-keys keys add mapsKey
+secure-keys keys list        # apiKey, mapsKey</code></pre></div>
+    Each command asks for the value without showing it. Values are never passed as arguments, so they stay out of your shell history.</li>
+  <li><strong>Install the build phase</strong>, from the folder that contains your <code>.xcodeproj</code>
+    <div class="cmd"><code>secure-keys source install --target MyApp</code></div>
+    The target's <strong>Build Phases</strong> tab now starts with <code>[secure-keys] Generate secrets</code>, and Compile Sources includes <code>.secure-keys/Generated/SecureKeys.swift</code>.</li>
+  <li><strong>Use the secrets</strong>
+    <div class="code" data-copy="no"><pre><code data-lang="swift">struct WeatherClient {
+    func request(city: String) -&gt; URLRequest {
+        var request = URLRequest(url: URL(string: "https://api.example.com/weather?q=\(city)")!)
+        request.setValue(key(for: \.apiKey), forHTTPHeaderField: "X-Api-Key")
+        return request
+    }
+}</code></pre></div>
+    <code>\.apiKey</code> is checked by the compiler: a typo is a build error, and Xcode autocompletes the names. Key paths need Xcode 16.3 (Swift 6.1); on older versions, use <code>SecureKeys.apiKey</code>.</li>
+  <li><strong>Commit the project</strong>
+    <div class="code" data-copy="no"><pre><code data-lang="bash">git add MyApp.xcodeproj
+git commit -m "Add secure-keys build phase"
+git status --ignored .secure-keys   # the generated file is ignored</code></pre></div></li>
+</ol>
+
+<div class="callout note">
+  <p><strong>How the Keychain is laid out.</strong> The entry named after the identifier (default <code>secure-keys</code>) holds the <em>list of names</em>, and <code>keys add</code> keeps it up to date. Every other entry holds one value. That's why the identifier itself can't be a secret name.</p>
+</div>
+
+<h2 id="daily">Daily workflow</h2>
+
+<h3 id="add-secret">Add a new secret</h3>
+<div class="cmd"><code>secure-keys keys add searchKey</code></div>
+<p>Build, and <code>key(for: \.searchKey)</code> is available. With a <code>keys:</code> list in <code>.secure-keys.yml</code>, add the name there and commit it; <code>keys add searchKey --env development</code> then stores only the value.</p>
+
+<h3 id="onboard">Onboard a teammate</h3>
+<p>New developers need no file from you. They need the <strong>values</strong>, shared through a password manager, and then:</p>
+<div class="code"><pre><code data-lang="bash">brew install derian-cordoba/secure-keys/secure-keys
+secure-keys keys add apiKey
+secure-keys keys add mapsKey
+secure-keys doctor</code></pre></div>
+<p>If a value is missing, the build stops with <code>Missing secret: &lt;name&gt;</code> instead of producing an app with an empty key. To skip the copying and pasting, a setup script can fetch the values for them, as in the <a href="examples/swiftui-backend.html">SwiftUI + team backend</a> example.</p>
+
+<h3 id="rotate">Rotate a key</h3>
+<ol>
+  <li>Create the new key with the provider.</li>
+  <li>Update it in the Keychain (<code>secure-keys keys add apiKey --update</code>) and in your CI secrets.</li>
+  <li>Build and release.</li>
+  <li>Revoke the old key once the previous app versions no longer need it.</li>
+</ol>
+
+<h2 id="environments">Several environments</h2>
+<p>Use different keys for Debug and Release by mapping each <strong>build configuration</strong> to an <strong>environment</strong>:</p>
+<div class="code"><pre><code data-lang="bash">secure-keys env init     # creates .secure-keys.yml
+secure-keys source install --target MyApp --environments Debug=development,Release=production</code></pre></div>
+<div class="code"><div class="code-title"><span>.secure-keys.yml: names only, safe to commit</span></div><pre><code data-lang="yaml">environments:
+  development:
+    identifier: my-app-dev       # Keychain service holding the dev values
+    source: keychain
+    keys: [apiKey, mapsKey, debugMenuToken]
+
+  production:
+    identifier: my-app-prod
+    source: environment          # filled in by CI
+    keys: [apiKey, mapsKey]
+    server_only: [paymentsSecretKey]</code></pre></div>
+<p>Store the development values under that environment, and before a release check that nothing is missing:</p>
+<div class="code"><pre><code data-lang="bash">secure-keys keys add apiKey --env development
+secure-keys keys list --env development     # flags names with no stored value
+secure-keys env diff development production</code></pre></div>
+<p><a href="examples/multi-environment.html">Several environments</a> is a complete project built this way, and <a href="sources.html#environments">Where values come from</a> covers 1Password and other secret managers per environment.</p>
+
+<h2 id="ci">CI</h2>
+<p>CI has no Keychain. secure-keys detects CI (<code>CI=true</code>, <code>GITHUB_ACTIONS=true</code>…) and reads <strong>environment variables</strong> instead, trying for each name:</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Secret name</th><th>Variables tried, in order</th></tr></thead>
+  <tbody>
+    <tr><td><code>apiKey</code></td><td><code>apiKey</code> → <code>APIKEY</code> → <code>SECURE_KEYS_APIKEY</code></td></tr>
+    <tr><td><code>maps-key</code></td><td><code>maps-key</code> → <code>MAPS_KEY</code> → <code>SECURE_KEYS_MAPS_KEY</code></td></tr>
+  </tbody>
+</table></div>
+<div class="code"><div class="code-title"><span>.github/workflows/ios.yml</span></div><pre><code data-lang="yaml">jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+
+      - name: Build
+        env:
+          SECURE_KEYS_IDENTIFIER: apiKey,mapsKey       # list of names (not needed with .secure-keys.yml)
+          SECURE_KEYS_COMMAND: bundle exec secure-keys
+          APIKEY: ${{ secrets.APP_API_KEY }}
+          MAPSKEY: ${{ secrets.APP_MAPS_KEY }}
+        run: |
+          bundle exec secure-keys doctor   # fails fast if a variable is missing
+          xcodebuild -project MyApp.xcodeproj -scheme MyApp \
+            -destination 'generic/platform=iOS Simulator' build
+
+      - name: No secrets in code or logs
+        run: |
+          bundle exec secure-keys validate scan
+          bundle exec secure-keys validate lint</code></pre></div>
+<p>To keep values in a dotenv file instead, pass <code>--env-file .env.development</code> or set <code>SECURE_KEYS_ENV_FILE</code>; real environment variables still win. Since 3.0, a <code>.env</code> in the project folder is never loaded implicitly. <a href="recipes.html#github-actions">Recipes</a> has SARIF upload, OIDC and secret manager setups.</p>
+
+<h2 id="logs">Keep secrets out of logs</h2>
+<p>Secrets usually leak through <code>print</code>, <code>Logger</code> and crash reports rather than the binary. There are three safety nets, and each works on its own:</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>When</th><th>Tool</th><th>What it catches</th></tr></thead>
+  <tbody>
+    <tr><td>You compile</td><td><code>source install --redacted</code> or <code>--strict</code></td><td>Secrets print as <code>&lt;redacted&gt;</code>; printing, logging or interpolating one is a warning, or a build error with <code>--strict</code></td></tr>
+    <tr><td>You commit</td><td><code>secure-keys hooks install</code></td><td>Runs <code>validate scan</code> and <code>validate lint</code> on staged changes</td></tr>
+    <tr><td>You merge</td><td><code>validate scan</code>, <code>validate lint</code> in CI</td><td>Hard-coded credentials, and secrets passed to print or logging calls</td></tr>
+  </tbody>
+</table></div>
+<div class="code" data-copy="no"><div class="code-title"><span>With --strict</span></div><pre><code data-lang="swift">let apiKey = key(for: \.apiKey)
+
+request.setValue(apiKey.reveal(), forHTTPHeaderField: "X-Api-Key")   // explicit and easy to find in review
+apiKey.withValue { MapsSDK.configure(key: $0) }                      // scoped
+
+print(apiKey)                    // error: Secrets must not be printed
+logger.debug("key \(apiKey)")    // error: Secrets must not be logged</code></pre></div>
+<p>See <a href="how-it-works.html#modes">the modes side by side</a>, and try the lint rule in <a href="best-practices.html#lint">Best practices</a>. For tokens your app receives at runtime, the optional <code>swift/SecureKeysMacros</code> package adds <code>@Redacted</code> and <code>@Sensitive</code> to your own types.</p>
+
+<h2 id="analytics">See which secrets the app reads</h2>
+<p>Analytics tells you which secrets your Debug builds actually read, which helps find keys nobody uses before you rotate or remove them. Events carry an opaque ID such as <code>sk_3f9a1c0e7b2d4a6f</code>, never a name or a value.</p>
+<div class="code"><pre><code data-lang="bash"># After enabling analytics in .secure-keys.yml
+secure-keys analytics init
+
+# Give CI the same salt, so it computes the same IDs
+secure-keys analytics salt | gh secret set SECURE_KEYS_ANALYTICS_SALT
+
+# Read an ID back
+secure-keys analytics names sk_3f9a1c0e7b2d4a6f</code></pre></div>
+<p>The configuration and the reporter setup are in <a href="how-it-works.html#analytics">How it works</a> and <a href="recipes.html#analytics">Recipes</a>.</p>
+
+<h2 id="safety">How safe is it?</h2>
+<p>An app can always decrypt its own secrets, so a determined attacker with the app can too. secure-keys keeps them out of your repository and logs, and makes extracting them from the binary <strong>expensive</strong>, not impossible.</p>
+<ul>
+  <li><strong>High-value keys</strong> (payments, admin, signing): keep them on your backend and list them under <code>server_only</code>.</li>
+  <li><strong>Every key:</strong> restrict it at the provider (bundle ID, quotas), keep one per environment, and rotate it.</li>
+  <li><strong>Live credentials are refused by default</strong>, such as <code>sk_live_…</code> or AWS keys, unless you pass <code>--allow-production</code>.</li>
+</ul>
+<p>The <a href="security.html">security model</a> lists each adversary and how a release can be verified.</p>
+
+<h2 id="faq">FAQ</h2>
+<div class="faq">
+  <details>
+    <summary>Something's wrong. Where do I start?</summary>
+    <p>Run <code>secure-keys doctor</code> (add <code>--env development</code> if you use environments). Without building and without printing any value, it shows where each secret was found or what's missing, whether the build phase is installed correctly, and whether the phase can find <code>secure-keys</code>. Each problem comes with the command that fixes it.</p>
+  </details>
+  <details>
+    <summary>The build phase says <code>secure-keys: command not found</code></summary>
+    <p>Xcode doesn't load your shell profile. The phase already adds the rbenv, asdf, mise and Homebrew paths. With Bundler, reinstall with <code>--command "bundle exec secure-keys"</code>, or set the <code>SECURE_KEYS_COMMAND</code> build setting to an absolute path.</p>
+  </details>
+  <details>
+    <summary>The phase can't read my Keychain</summary>
+    <p>User script sandboxing can block it. Reinstall with <code>--disable-script-sandboxing</code>.</p>
+  </details>
+  <details>
+    <summary>Why does the phase run on every build?</summary>
+    <p>Xcode can't see changes in the Keychain or the environment. Generation is quick, and running every time means a rotated key is never left stale. When nothing changed, the generated file isn't touched, so Xcode doesn't recompile it or relink the app.</p>
+  </details>
+  <details>
+    <summary>How do I remove secure-keys from a target?</summary>
+    <p>Run <code>secure-keys source uninstall --target MyApp</code>, adding <code>--clean</code> to also delete the generated file. It removes the build phase, the file from Compile Sources, <code>SECURE_KEYS_ENV</code> and the <code>--strict</code> flags, and leaves your Keychain and <code>.secure-keys.yml</code> alone.</p>
+  </details>
+  <details>
+    <summary>Can I use it from a framework or a Swift package?</summary>
+    <p>Generate a <code>public</code> type in a framework target with <code>secure-keys source --access-level public --type-name AppSecrets</code>. SwiftPM packages have no Run Script phase, so run <code>secure-keys source --output …</code> in a script before the build.</p>
+  </details>
+  <details>
+    <summary>Does it work on macOS, tvOS and watchOS?</summary>
+    <p>Yes. The generated file only needs CryptoKit (macOS 10.15, iOS 13, tvOS 13, watchOS 6).</p>
+  </details>
+  <details>
+    <summary>I still use the XCFramework from 2.x</summary>
+    <p><code>source install</code> also unlinks the old <code>SecureKeys.xcframework</code>. The rest is a search and replace, described in <a href="reference.html#migrating">Migrating from the XCFramework</a>.</p>
+  </details>
+</div>
+
+<h2 id="further">Further reading</h2>
+<ul>
+  <li><a href="https://github.com/derian-cordoba/secure-keys#readme">README</a>: the full CLI and Ruby API reference</li>
+  <li><a href="https://github.com/derian-cordoba/secure-keys/blob/main/docs/ios-artifact-alternatives.md">Why the XCFramework was removed</a></li>
+  <li><a href="https://github.com/derian-cordoba/secure-keys/blob/main/docs/swift-safety-utilities.md">Design of the Swift safety utilities</a></li>
+  <li><a href="https://github.com/derian-cordoba/secure-keys/blob/main/docs/architecture-proposal.md">Architecture of the Ruby code</a></li>
+</ul>
+
+    </article>
+    <nav class="pager" id="pager" aria-label="Previous and next page"></nav>
+  </main>
+  <aside class="toc" id="toc" aria-label="On this page"></aside>
+</div>
+<footer class="site-footer">
+  <div class="bar">
+    <span>secure-keys <span data-version-plain></span> · MIT License</span>
+    <nav aria-label="Footer">
+      <a href="./how-it-works.html">Docs</a>
+      <a href="./examples/index.html">Examples</a>
+      <a href="./security.html">Security</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/SECURITY.md">Report a vulnerability</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+  </div>
+</footer>
+<script src="./assets/site.js"></script>
+</body>
+</html>
