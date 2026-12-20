@@ -127,6 +127,26 @@ describe(SecureKeys::Infrastructure::Generation::BuildPhaseInstaller) do
     expect(target.frameworks_build_phase.files_references.map { |ref| File.basename(ref.path) }).to(contain_exactly('Foundation.framework', 'Other.xcframework'))
   end
 
+  it('should also drop a legacy XCFramework from Embed Frameworks, and then its file reference') do
+    project = Xcodeproj::Project.open(project_path)
+    app = project.targets.first
+    legacy = project.frameworks_group.new_file('../.secure-keys/SecureKeys.xcframework')
+    other = project.frameworks_group.new_file('Other.xcframework')
+    app.frameworks_build_phase.add_file_reference(legacy)
+    # "Embed & Sign", Xcode's default for an XCFramework
+    embed = app.new_copy_files_build_phase('Embed Frameworks')
+    embed.symbol_dst_subfolder_spec = :frameworks
+    [legacy, other].each { |reference| embed.add_file_reference(reference).settings = { 'ATTRIBUTES' => %w[CodeSignOnCopy RemoveHeadersOnCopy] } }
+    project.save
+
+    expect(install).to(eq(['SecureKeys.xcframework']))
+
+    reopened = Xcodeproj::Project.open(project_path)
+    embedded = reopened.targets.first.copy_files_build_phases.find { |phase| phase.name == 'Embed Frameworks' }
+    expect(embedded.files_references.map { |reference| File.basename(reference.path) }).to(eq(['Other.xcframework']))
+    expect(reopened.files.map { |reference| File.basename(reference.path.to_s) }).not_to(include('SecureKeys.xcframework'))
+  end
+
   it('should append, not prepend, Ruby manager paths so the caller Ruby wins') do
     install
 

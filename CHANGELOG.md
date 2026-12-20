@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- **Migrating from the XCFramework also removes it from Embed Frameworks.** `source install` unlinked a legacy `SecureKeys.xcframework` from **Link Binary With Libraries** only. When the app also embedded it (**Embed & Sign**, Xcode's default for an XCFramework), the **Embed Frameworks** entry and the file reference stayed, and the next build failed on a framework that no longer exists. Both are now removed.
+
 ## 3.2.1
 
 ### Fixes
