@@ -27,10 +27,8 @@ workspace="$root/build-phase"
 fresh_fixture "$workspace"
 cd "$workspace"
 
+# The fixture already has the phase; installing again must leave a project that still builds
 bundle exec "$cli" source install --target SwiftUIApp
-
-# Migrate the app code from the XCFramework API: drop the import and turn `.name` into a key path `\.name`
-sed -i '' -e '/^import SecureKeys$/d' -e 's/key(for: \.\([A-Za-z]*\))/key(for: \\.\1)/g' SwiftUIApp/ContentView.swift
 
 # The phase runs this repo's CLI; the CI variables above provide the secrets
 export SECURE_KEYS_COMMAND="$cli"
@@ -54,15 +52,16 @@ cd "$workspace"
 bundle exec "$cli" source install --target SwiftUIApp --strict
 
 # Secrets are SecureKeys.Secret values; the plaintext is read with reveal()
-sed -i '' -e '/^import SecureKeys$/d' -e 's/key(for: \.\([A-Za-z]*\))/key(for: \\.\1).reveal()/g' SwiftUIApp/ContentView.swift
+sed -i '' -e 's/key(for: \\\.\([A-Za-z]*\))\.count/key(for: \\.\1).reveal().count/g' SwiftUIApp/ContentView.swift
+grep -q 'reveal().count' SwiftUIApp/ContentView.swift
 
 for sdk in iphoneos iphonesimulator; do
   xcodebuild -project SwiftUIApp.xcodeproj -scheme SwiftUIApp -configuration Debug -sdk "$sdk" \
     -derivedDataPath "$workspace/build-$sdk" CODE_SIGNING_ALLOWED=NO build
 done
 
-# The same code printing the Secret itself must not compile
-sed -i '' -e 's/key(for: \\.superSecret).reveal()/key(for: \\.superSecret)/' SwiftUIApp/ContentView.swift
+# The same code interpolating the Secret itself must not compile
+sed -i '' -e 's/key(for: \\\.superSecret)\.reveal()\.count/key(for: \\.superSecret)/' SwiftUIApp/ContentView.swift
 if xcodebuild -project SwiftUIApp.xcodeproj -scheme SwiftUIApp -configuration Debug -sdk iphonesimulator \
   -derivedDataPath "$workspace/build-iphonesimulator" CODE_SIGNING_ALLOWED=NO build >"$workspace/strict.log" 2>&1; then
   echo 'Expected the strict build to fail when a secret is interpolated' >&2

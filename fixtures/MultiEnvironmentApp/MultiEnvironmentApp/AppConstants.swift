@@ -2,8 +2,9 @@
 //  AppConstants.swift
 //  MultiEnvironmentApp
 //
-//  Centralises access to secrets so the rest of the app never imports
-//  SecureKeys directly — only this file does.
+//  Centralises access to secrets, so the rest of the app never names them
+//  directly. key(for:) comes from the generated SecureKeys.swift; there is
+//  nothing to import.
 //
 //  Usage:
 //      let url = AppConstants.apiBaseURL
@@ -35,14 +36,16 @@ enum AppConstants {
 
     // MARK: - Development only
 
+    // debugToken exists only in development, and featureFlagKey in development and
+    // staging. Debug builds use development (see the README), so these compile there;
+    // a Release build (production) has neither, so code reading them must stay in #if DEBUG.
     #if DEBUG
-    /// Debug token available in the development environment only.
-    /// Not present in staging or production `.secure-keys.yml`.
+    /// Debug token, development only
     static var debugToken: String {
         key(for: \.debugToken)
     }
 
-    /// Feature-flag service key — available in development and staging.
+    /// Feature-flag service key, development and staging
     static var featureFlagKey: String {
         key(for: \.featureFlagKey)
     }

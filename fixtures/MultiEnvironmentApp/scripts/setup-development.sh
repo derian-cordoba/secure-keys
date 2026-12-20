@@ -1,34 +1,18 @@
 #!/usr/bin/env bash
-# Setup script for the development environment.
-# Installs placeholder secret values into the macOS Keychain under the
-# "multi-env-app-dev" service name so that `secure-keys source --env development`
-# can read them locally.
+# Stores the development secrets in your login Keychain, in the layout that
+# `secure-keys source --env development` reads (the names come from keys: in .secure-keys.yml).
+#
+# Each value is asked with a hidden prompt, so it never lands in this file, your shell
+# history or the terminal. Running it again replaces the values.
 #
 # Usage:
 #   ./scripts/setup-development.sh
-#
-# Tip: Replace the placeholder values below with your real secrets before running.
 
 set -euo pipefail
+cd "$(dirname "$0")/.."
 
-IDENTIFIER="multi-env-app-dev"
+for name in apiKey debugToken analyticsKey featureFlagKey; do
+  secure-keys keys add "$name" --env development --update
+done
 
-echo "→ Installing development secrets into the Keychain…"
-
-# Register which keys belong to this environment
-security add-generic-password \
-  -a "$IDENTIFIER" \
-  -s "$IDENTIFIER" \
-  -w "apiKey,debugToken,analyticsKey,featureFlagKey" \
-  -U
-
-# Individual secret values (replace with real values)
-security add-generic-password -a "$IDENTIFIER" -s "apiKey"         -w "dev-api-key-replace-me"       -U
-security add-generic-password -a "$IDENTIFIER" -s "debugToken"     -w "dev-debug-token-replace-me"   -U
-security add-generic-password -a "$IDENTIFIER" -s "analyticsKey"   -w "dev-analytics-key-replace-me" -U
-security add-generic-password -a "$IDENTIFIER" -s "featureFlagKey" -w "dev-feature-flag-replace-me"  -U
-
-echo "✓ Development secrets installed."
-echo ""
-echo "Now generate the Swift source (or build, with the build phase installed):"
-echo "  secure-keys source --env development"
+secure-keys keys list --env development

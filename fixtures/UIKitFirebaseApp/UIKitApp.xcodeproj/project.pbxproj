@@ -7,8 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		E03C1A192D6C07A200B7EF48 /* SecureKeys.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = E0F68F382D6BFFB0007B55BC /* SecureKeys.xcframework */; };
-		E03C1A1A2D6C07A200B7EF48 /* SecureKeys.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = E0F68F382D6BFFB0007B55BC /* SecureKeys.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		DB820E53195C76056B1AD701 /* SecureKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2CB6F54640BEA8F4CF1AB3F /* SecureKeys.swift */; };
 		E0E91F282D6BFE6D003DCD3B /* FirebaseAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = E0E91F272D6BFE6D003DCD3B /* FirebaseAnalytics */; };
 /* End PBXBuildFile section */
 
@@ -19,7 +18,6 @@
 			dstPath = "";
 			dstSubfolderSpec = 10;
 			files = (
-				E03C1A1A2D6C07A200B7EF48 /* SecureKeys.xcframework in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -27,8 +25,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		C2CB6F54640BEA8F4CF1AB3F /* SecureKeys.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SecureKeys.swift; path = ".secure-keys/Generated/SecureKeys.swift"; sourceTree = "<group>"; };
 		E0E91F0E2D6BFD00003DCD3B /* UIKitApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = UIKitApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		E0F68F382D6BFFB0007B55BC /* SecureKeys.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = SecureKeys.xcframework; path = "../../.secure-keys/SecureKeys.xcframework"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -57,7 +55,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				E03C1A192D6C07A200B7EF48 /* SecureKeys.xcframework in Frameworks */,
 				E0E91F282D6BFE6D003DCD3B /* FirebaseAnalytics in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -71,6 +68,7 @@
 				E0E91F102D6BFD00003DCD3B /* UIKitApp */,
 				E0F68F372D6BFFAF007B55BC /* Frameworks */,
 				E0E91F0F2D6BFD00003DCD3B /* Products */,
+				C2CB6F54640BEA8F4CF1AB3F /* SecureKeys.swift */,
 			);
 			sourceTree = "<group>";
 		};
@@ -85,7 +83,6 @@
 		E0F68F372D6BFFAF007B55BC /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
-				E0F68F382D6BFFB0007B55BC /* SecureKeys.xcframework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -97,6 +94,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = E0E91F212D6BFD02003DCD3B /* Build configuration list for PBXNativeTarget "UIKitApp" */;
 			buildPhases = (
+				DC06CEA9483079D16940B6B3 /* [secure-keys] Generate secrets */,
 				E0E91F0A2D6BFD00003DCD3B /* Sources */,
 				E0E91F0B2D6BFD00003DCD3B /* Frameworks */,
 				E0E91F0C2D6BFD00003DCD3B /* Resources */,
@@ -164,11 +162,36 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		DC06CEA9483079D16940B6B3 /* [secure-keys] Generate secrets */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "[secure-keys] Generate secrets";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(SRCROOT)/.secure-keys/Generated/SecureKeys.swift",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -e\nexport PATH=\"$PATH:$HOME/.rbenv/shims:$HOME/.asdf/shims:$HOME/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin\"\ncd \"$SRCROOT\"\n# Set SECURE_KEYS_COMMAND (e.g. \"bundle exec secure-keys\") to override the command.\n# SECURE_KEYS_ENV selects an environment from .secure-keys.yml; set it per build configuration.\n${SECURE_KEYS_COMMAND:-secure-keys} source --output \"$SCRIPT_OUTPUT_FILE_0\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		E0E91F0A2D6BFD00003DCD3B /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DB820E53195C76056B1AD701 /* SecureKeys.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
