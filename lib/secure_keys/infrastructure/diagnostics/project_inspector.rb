@@ -3,6 +3,7 @@ require 'open3'
 require 'pathname'
 require 'xcodeproj'
 require_relative '../generation/build_phase_installer'
+require_relative '../generation/xcode_project'
 
 module SecureKeys
   module Infrastructure
@@ -47,7 +48,7 @@ module SecureKeys
         # @return [Array<TargetFacts>]
         # @raise [SecureKeys::UsageError] when +target_name+ is not in the project
         def targets(target_name: nil)
-          project = ::Xcodeproj::Project.open(@project_path)
+          project = Generation::XcodeProject.open(@project_path)
           candidates = if target_name
                          [project.targets.find { |target| target.name == target_name } ||
                            raise(SecureKeys::UsageError, "Target '#{target_name}' was not found in #{@project_path}")]

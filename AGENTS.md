@@ -96,6 +96,7 @@ Templates use `<#placeholder#>` markers filled by `infrastructure/generation/sou
 - **Diagnostics return fixes as data.** A failed `Domain::Diagnostics::Check` carries a `Fix` (`kind`, `details`); `CLI::Presenters::Fixes` turns it into the command to run. Keep CLI strings out of `application/`.
 - **CI detection counts any non-empty value** of the CI variables (Jenkins sets URLs, TeamCity a version), unless it is explicitly false (`CI=false`, `0`).
 - **Logger:** information goes to stdout; errors, warnings and deprecations go to stderr. Colors only on a terminal, and never with `NO_COLOR`.
+- **Open projects through `Infrastructure::Generation::XcodeProject.open`, never `Xcodeproj::Project.open`.** It turns the gem's errors into one-line `UsageError`s and refuses Xcode 27 projects that only have `project.xcproj`, which the gem can't read (`UnsupportedFormat`, a warning in `doctor`).
 - **Xcodeproj's `PBXFileReference#build_files` forgets the remaining build files after one is removed.** Check every target's build phases before deleting a file reference (see `BuildPhaseUninstaller`).
 - **`validate scan` / `lint` read `.secure-keys-baseline.json` automatically when it exists**, and skip lines containing `secure-keys:ignore` (in `ScanSource`, so both rules honour it).
 - **`uninstall` leaves `ENABLE_USER_SCRIPT_SANDBOXING` alone**, because `install` doesn't record whether it or the user set it to `NO`.

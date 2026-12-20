@@ -3,6 +3,7 @@ require 'pathname'
 require 'xcodeproj'
 require_relative 'paths'
 require_relative 'source_file'
+require_relative 'xcode_project'
 
 module SecureKeys
   module Infrastructure
@@ -57,7 +58,7 @@ module SecureKeys
         end
 
         def install
-          project = ::Xcodeproj::Project.open(@project_path)
+          project = XcodeProject.open(@project_path)
           target = project.targets.find { |candidate| candidate.name == @target_name }
           raise SecureKeys::UsageError, "Target '#{@target_name}' was not found in #{@project_path}" unless target
 

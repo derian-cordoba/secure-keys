@@ -192,6 +192,21 @@ describe('secure-keys source') do
       expect(log).to(include("Target 'Nope' was not found"))
     end
 
+    it('should explain, without a stack trace, that an Xcode 27 project can not be edited yet') do
+      FileUtils.rm_rf(File.join(dir, 'App.xcodeproj'))
+      FileUtils.mkdir_p(File.join(dir, 'App.xcodeproj'))
+      File.write(File.join(dir, 'App.xcodeproj/project.xcproj'), "{}\n")
+
+      %w[install uninstall].each do |subcommand|
+        log, code = run(subcommand, '--target', 'App')
+
+        expect(code).to(eq(1), log)
+        expect(log).to(include('App.xcodeproj uses the Xcode 27 project format (project.xcproj)', '#adding-the-build-phase-by-hand'))
+        expect(log).not_to(include('from /', 'Xcodeproj::Informative'))
+        expect(log.lines.count).to(eq(1), log)
+      end
+    end
+
     it('should exit 1 for a malformed --environments map') do
       log, code = run('install', '--target', 'App', '--environments', 'Debug')
 

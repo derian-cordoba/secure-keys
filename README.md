@@ -248,6 +248,35 @@ secure-keys source uninstall --target YourApp --clean   # also delete it (and .s
 
 Remove the code that reads `SecureKeys` before the next build.
 
+### Adding the build phase by hand
+
+`install`, `uninstall` and `doctor`'s project checks edit or read `project.pbxproj` through the [xcodeproj](https://github.com/CocoaPods/Xcodeproj) gem. **Projects saved in the Xcode 27 project format** (a `project.xcproj` instead of `project.pbxproj`) can't be opened by it yet, so `install` and `uninstall` stop with a message, and `doctor` skips the project checks with a warning. Generation itself doesn't touch the project, so a phase added by hand works the same way:
+
+1. **Add the phase.** Select the app target, open **Build Phases**, click **+** → **New Run Script Phase**, name it `[secure-keys] Generate secrets`, and drag it to the top, before **Compile Sources**.
+2. **Paste the script.** Keep **Shell** as `/bin/sh`:
+
+   ```sh
+   set -e
+   export PATH="$PATH:$HOME/.rbenv/shims:$HOME/.asdf/shims:$HOME/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin"
+   cd "$SRCROOT"
+   # Set SECURE_KEYS_COMMAND (e.g. "bundle exec secure-keys") to override the command.
+   # SECURE_KEYS_ENV selects an environment from .secure-keys.yml; set it per build configuration.
+   ${SECURE_KEYS_COMMAND:-secure-keys} source --output "$SCRIPT_OUTPUT_FILE_0"
+   ```
+
+   Add `--redacted` at the end of the last line for [redacted mode](#redacted-mode).
+3. **Set the phase's options:**
+   - **Output Files:** `$(SRCROOT)/.secure-keys/Generated/SecureKeys.swift`
+   - **Input Files:** `$(SRCROOT)/.secure-keys.yml`, when you have one.
+   - Uncheck **Based on dependency analysis**, so the phase runs on every build, and **Show environment variables in build log**.
+4. **Compile the generated file.** Run `secure-keys source` once in the project folder to create it, then add `.secure-keys/Generated/SecureKeys.swift` to the target (**File → Add Files**, with the target checked). It stays git-ignored.
+5. **Optional build settings** on the target:
+   - `SECURE_KEYS_ENV` per configuration, to pick an environment from `.secure-keys.yml`;
+   - `ENABLE_USER_SCRIPT_SANDBOXING = NO`, if the sandboxed script can't reach the Keychain or your secret manager;
+   - `-Werror DeprecatedDeclaration` in **Other Swift Flags**, for `--strict`.
+
+To remove it, delete the phase and the file reference, and the settings you added.
+
 ### The Swift API
 
 ```swift
