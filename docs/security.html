@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en" data-root=".">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Security · secure-keys</title>
+<meta name="description" content="What secure-keys protects against, what it does not, how it is tested, and how to verify a release.">
+<meta property="og:title" content="Security · secure-keys">
+<meta property="og:description" content="What secure-keys protects against, what it does not, how it is tested, and how to verify a release.">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23121418'/%3E%3Cpath d='M14 10.5a5.5 5.5 0 0 0 0 11z' fill='%2319c39a'/%3E%3Cpath d='M15.4 10.5a5.5 5.5 0 0 1 0 11z' fill='%23f7f6f2'/%3E%3Crect x='20.6' y='15' width='6.4' height='2' rx='1' fill='%23f7f6f2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;family=Instrument+Serif:ital@0;1&amp;display=swap">
+<link rel="stylesheet" href="./assets/site.css">
+<script>try { var t = localStorage.getItem('sk-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body data-page="security.html">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <button class="icon-btn menu-btn" type="button" aria-label="Open the documentation menu" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <a class="brand" href="./index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M14 10.5a5.5 5.5 0 0 0 0 11z" fill="#19c39a"/><path d="M15.4 10.5a5.5 5.5 0 0 1 0 11z" fill="var(--paper)"/><rect x="20.6" y="15" width="6.4" height="2" rx="1" fill="var(--paper)"/><rect x="23.4" y="16" width="2" height="4" rx="1" fill="var(--paper)"/></svg><span>secure-keys</span><span class="pill" data-version></span></a>
+    <nav aria-label="Primary">
+      <a href="./how-it-works.html" data-section="docs">Docs</a>
+      <a href="./examples/index.html" data-section="examples">Examples</a>
+      <a href="./recipes.html">Recipes</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+    <button class="icon-btn theme-btn" type="button" aria-label="Switch color theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+  </div>
+</header>
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Documentation">
+    <noscript><a href="./index.html">Overview</a> · <a href="./how-it-works.html">How it works</a> · <a href="./examples/index.html">Examples</a> · <a href="./reference.html">Reference</a></noscript>
+  </aside>
+  <main id="main" class="content">
+    <article class="article">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">secure-keys</a><span aria-hidden="true">/</span><span>Reference</span></nav>
+<span class="eyebrow">Reference</span>
+<h1>Security</h1>
+<p class="lede">An app can always decrypt its own secrets, so someone with the app can too. secure-keys keeps secrets out of your repository, CI logs and reports, and makes extracting them from the binary slow and annoying. This page says exactly where that line is.</p>
+
+<div class="threats">
+  <div class="threat ok"><span class="tag ok">Protected</span><h3>Repository, PRs, CI logs, reports</h3><p>The generated file is git-ignored, values are never printed, and scan reports are masked.</p></div>
+  <div class="threat warn"><span class="tag warn">Raises the cost</span><h3>Reverse-engineering the binary</h3><p>No names, plaintext or whole key in it. An attacker must understand the decoder first.</p></div>
+  <div class="threat err"><span class="tag err">Not protected</span><h3>Someone running the app</h3><p>A debugger, Frida or a jailbroken device can hook decryption. Keep high-value keys on a server.</p></div>
+</div>
+
+<h2 id="adversaries">Who gets what</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Someone who…</th><th>Gets</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>Reads the repository, PRs, forks or history</td><td>Nothing: no values, no generated file, no salt, no ID map</td><td><span class="tag ok">Protected</span></td></tr>
+    <tr><td>Reads CI or build logs</td><td>Nothing: values are never printed, including in errors</td><td><span class="tag ok">Protected</span></td></tr>
+    <tr><td>Reads scan or lint reports, or the baseline</td><td>Masked matches only; fingerprints never hash a raw value</td><td><span class="tag ok">Protected</span></td></tr>
+    <tr><td>Operates your analytics provider</td><td>Opaque salted IDs, the configuration and a date. No names, no values</td><td><span class="tag ok">Protected</span></td></tr>
+    <tr><td>Runs <code>strings</code>, class dumps or reflection on the binary</td><td>Ciphertext only</td><td><span class="tag ok">Protected</span></td></tr>
+    <tr><td>Reverse-engineers the decoder</td><td>Eventually the plaintext</td><td><span class="tag warn">Raises cost</span></td></tr>
+    <tr><td>Runs the app under a debugger or on a jailbroken device</td><td>The plaintext, by hooking decryption</td><td><span class="tag err">Not protected</span></td></tr>
+    <tr><td>Controls your Mac session or the CI runner</td><td>Everything the Keychain, variables or secret manager hold</td><td><span class="tag">Out of scope</span></td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="controls">What enforces it</h2>
+<p>Each control is checked by a spec, and breaking one is treated as a security bug.</p>
+<ul>
+  <li><strong>The binary is inspected.</strong> <code>binary_leak_spec.rb</code> compiles a generated file with <code>swiftc -O</code>, strips the binary, and fails if any secret name, plaintext value or whole AES key appears in it.</li>
+  <li><strong>Secrets are static properties of a caseless enum, never enum cases.</strong> Case names survive in a stripped binary's reflection metadata.</li>
+  <li><strong>One random AES-256-GCM key per secret,</strong> stored as two XOR shares at opposite ends of the file.</li>
+  <li><strong>No lookup by string name.</strong> It would require keeping every name in the binary.</li>
+  <li><strong>No nonce reuse.</strong> An unchanged build keeps the old file; any change writes new keys and nonces.</li>
+  <li><strong>Secret manager CLIs run without a shell,</strong> with stdin closed and a 30-second timeout, and their errors never include the full command or a value.</li>
+  <li><strong>Redacted mode</strong> makes <code>SecureKeys.Secret</code> print as <code>&lt;redacted&gt;</code> and not <code>Codable</code>; <code>script/test-xcode</code> checks in CI that strict mode fails a build that interpolates one.</li>
+</ul>
+<p>The full list, with the spec for each control, is in the <a href="https://github.com/derian-cordoba/secure-keys/blob/main/docs/threat-model.md">threat model</a>.</p>
+
+<h2 id="your-part">What you still have to do</h2>
+<p>secure-keys can't decide which secrets are safe to ship. That is the most important decision, and it's yours.</p>
+<ul>
+  <li><strong>Classify every secret.</strong> Keys that only identify the app can go in it; keys to money, user data or admin actions stay on a server, listed under <code>server_only</code>.</li>
+  <li><strong>Put a backend in front of high-value APIs</strong>, and verify callers with App Attest or Firebase App Check.</li>
+  <li><strong>Restrict each key on the provider's side</strong>, and rotate. Assume a shipped key leaks eventually, and know how you'd revoke it.</li>
+  <li><strong>Treat the build as trusted code.</strong> The phase can read your Keychain or CI secrets; review changes to build phases like any other code.</li>
+</ul>
+<p>The <a href="best-practices.html">best practices</a> turn these into habits.</p>
+
+<h2 id="verify">Verify a release</h2>
+<p>Starting with 3.2.0, releases are built and published by GitHub Actions with RubyGems trusted publishing: no stored API key exists. Each release comes with a Sigstore attestation on RubyGems.org, SLSA build provenance and an SBOM attestation on GitHub, and a CycloneDX SBOM, <code>SHA256SUMS</code> and the Sigstore bundle on the GitHub Release. The build is reproducible from the commit date.</p>
+<div class="code"><div class="code-title"><span>Terminal</span></div><pre><code data-lang="bash">gem fetch secure-keys --version {{VERSION}}
+gh attestation verify secure-keys-{{VERSION}}.gem --repo derian-cordoba/secure-keys
+gh attestation verify secure-keys-{{VERSION}}.gem --repo derian-cordoba/secure-keys --predicate-type https://cyclonedx.org/bom</code></pre></div>
+
+<h2 id="limits">Known limitations</h2>
+<ul>
+  <li><strong>The decoder is the same in every app.</strong> A tool written against one app built with secure-keys works on others; the random keys only stop reuse of extracted <em>keys</em>.</li>
+  <li><strong>Keychain items use default access settings.</strong> The Ruby that created them can read them without a prompt; other apps get the macOS prompt.</li>
+  <li><strong>Debug builds keep more symbols</strong> and are easier to analyze. Don't distribute them.</li>
+</ul>
+
+<h2 id="report">Report a vulnerability</h2>
+<p>Please don't open a public issue. Follow <a href="https://github.com/derian-cordoba/secure-keys/blob/main/SECURITY.md">SECURITY.md</a> to report it privately.</p>
+
+    </article>
+    <nav class="pager" id="pager" aria-label="Previous and next page"></nav>
+  </main>
+  <aside class="toc" id="toc" aria-label="On this page"></aside>
+</div>
+<footer class="site-footer">
+  <div class="bar">
+    <span>secure-keys <span data-version-plain></span> · MIT License</span>
+    <nav aria-label="Footer">
+      <a href="./how-it-works.html">Docs</a>
+      <a href="./examples/index.html">Examples</a>
+      <a href="./security.html">Security</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/SECURITY.md">Report a vulnerability</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+  </div>
+</footer>
+<script src="./assets/site.js"></script>
+</body>
+</html>

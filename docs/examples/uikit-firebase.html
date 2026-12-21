@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en" data-root="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>UIKit + Firebase · secure-keys</title>
+<meta name="description" content="Configure Firebase from compiled secrets instead of a plain GoogleService-Info.plist.">
+<meta property="og:title" content="UIKit + Firebase · secure-keys">
+<meta property="og:description" content="Configure Firebase from compiled secrets instead of a plain GoogleService-Info.plist.">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23121418'/%3E%3Cpath d='M14 10.5a5.5 5.5 0 0 0 0 11z' fill='%2319c39a'/%3E%3Cpath d='M15.4 10.5a5.5 5.5 0 0 1 0 11z' fill='%23f7f6f2'/%3E%3Crect x='20.6' y='15' width='6.4' height='2' rx='1' fill='%23f7f6f2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;family=Instrument+Serif:ital@0;1&amp;display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+<script>try { var t = localStorage.getItem('sk-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body data-page="examples/uikit-firebase.html">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <button class="icon-btn menu-btn" type="button" aria-label="Open the documentation menu" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <a class="brand" href="../index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M14 10.5a5.5 5.5 0 0 0 0 11z" fill="#19c39a"/><path d="M15.4 10.5a5.5 5.5 0 0 1 0 11z" fill="var(--paper)"/><rect x="20.6" y="15" width="6.4" height="2" rx="1" fill="var(--paper)"/><rect x="23.4" y="16" width="2" height="4" rx="1" fill="var(--paper)"/></svg><span>secure-keys</span><span class="pill" data-version></span></a>
+    <nav aria-label="Primary">
+      <a href="../how-it-works.html" data-section="docs">Docs</a>
+      <a href="../examples/index.html" data-section="examples">Examples</a>
+      <a href="../recipes.html">Recipes</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+    <button class="icon-btn theme-btn" type="button" aria-label="Switch color theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+  </div>
+</header>
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Documentation">
+    <noscript><a href="../index.html">Overview</a> · <a href="../how-it-works.html">How it works</a> · <a href="../examples/index.html">Examples</a> · <a href="../reference.html">Reference</a></noscript>
+  </aside>
+  <main id="main" class="content">
+    <article class="article">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">secure-keys</a><span aria-hidden="true">/</span><a href="index.html">Examples</a><span aria-hidden="true">/</span><span>UIKit + Firebase</span></nav>
+<span class="eyebrow">Example</span>
+<h1>UIKit + <em>Firebase</em></h1>
+<p class="lede">Firebase usually reads its configuration from a <code>GoogleService-Info.plist</code> that ships in plain text inside the bundle, and often ends up committed. Here the values are compiled in by the build phase, and the plist never reaches git.</p>
+
+<dl class="facts-table">
+  <dt>Source</dt><dd><a href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures/UIKitFirebaseApp"><code>fixtures/UIKitFirebaseApp</code></a></dd>
+  <dt>Stack</dt><dd>UIKit (iOS 18), Firebase iOS SDK via Swift Package Manager, Keychain</dd>
+  <dt>Secrets</dt><dd>5 Firebase values: API key, sender ID, project ID, storage bucket, app ID</dd>
+  <dt>Also shows</dt><dd>Migrating a project off the 2.x XCFramework, linked and embedded</dd>
+</dl>
+
+<h2 id="run">Run it</h2>
+<ol class="steps">
+  <li><strong>Download <code>GoogleService-Info.plist</code></strong> for an iOS app in the <a href="https://console.firebase.google.com/">Firebase console</a> (Project settings → Your apps). Save it outside the project, for example in <code>~/Downloads</code>.</li>
+  <li><strong>Move its values into your Keychain</strong><div class="cmd"><code>./scripts/import-google-service-info ~/Downloads/GoogleService-Info.plist</code></div>Then delete the downloaded file: the app no longer needs it.</li>
+  <li><strong>Build and run</strong> <code>UIKitApp.xcodeproj</code> (<code>xed .</code>). To check first: <code>secure-keys doctor</code>.</li>
+</ol>
+
+<h2 id="import">From plist to Keychain</h2>
+<p>The script reads each field with <code>PlistBuddy</code> and pipes it to secure-keys, so no value passes through an argument or the terminal:</p>
+<div class="code"><div class="code-title"><span>scripts/import-google-service-info (excerpt)</span></div><pre><code data-lang="bash">mappings=(
+  "API_KEY:firebaseApiKey"
+  "GCM_SENDER_ID:firebaseGcmSenderId"
+  "PROJECT_ID:firebaseProjectId"
+  "STORAGE_BUCKET:firebaseStorageBucket"
+  "GOOGLE_APP_ID:firebaseGoogleAppId"
+)
+
+for mapping in "${mappings[@]}"; do
+  field=${mapping%%:*}
+  name=${mapping#*:}
+  /usr/libexec/PlistBuddy -c "Print :$field" "$plist" | tr -d '\n' | secure-keys keys add "$name" --update
+done</code></pre></div>
+
+<h2 id="swift">Configuring Firebase</h2>
+<p>Firebase's designated initializer takes the two required values; the rest are properties. The bundle ID isn't a secret, and Firebase reads it from the app:</p>
+<div class="code"><div class="code-title"><span>UIKitApp/AppDelegate.swift</span></div><pre><code data-lang="swift">private func configureFirebase() {
+    let options = FirebaseOptions(
+        googleAppID: key(for: \.firebaseGoogleAppId),
+        gcmSenderID: key(for: \.firebaseGcmSenderId)
+    )
+    options.apiKey = key(for: \.firebaseApiKey)
+    options.projectID = key(for: \.firebaseProjectId)
+    options.storageBucket = key(for: \.firebaseStorageBucket)
+
+    FirebaseApp.configure(options: options)
+}</code></pre></div>
+<div class="callout warn">
+  <p><strong>Mind the acronyms</strong></p>
+  <p>secure-keys turns names into camelCase Swift properties, and an acronym counts as a word: a secret stored as <code>firebaseGoogleAppID</code> is read as <code>key(for: \.firebaseGoogleAppId)</code>. Store camelCase names from the start, as here.</p>
+</div>
+
+<h2 id="migration">Migrating from the XCFramework</h2>
+<p>This project used the 2.x XCFramework, linked <em>and</em> embedded (Xcode's default for an XCFramework). One command migrated it:</p>
+<div class="cmd"><code>secure-keys source install --target UIKitApp</code></div>
+<p>It added the build phase, and unlinked and un-embedded the framework. Then every accessor moved to one form:</p>
+<div class="code"><div class="code-title"><span>AppDelegate.swift</span></div><pre><code data-lang="diff">- import SecureKeys
+- options.apiKey = .key(for: .firebaseApiKey)
+- options.bundleID = key(.firebaseBundleID)
+- options.projectID = "firebaseProjectID".secretKey.decryptedValue
+- options.storageBucket = SecureKey.firebaseStorageBucket.decryptedValue
++ options.apiKey = key(for: \.firebaseApiKey)
++ options.projectID = key(for: \.firebaseProjectId)
++ options.storageBucket = key(for: \.firebaseStorageBucket)</code></pre></div>
+<p class="small muted">Up to 3.2.1, <code>source install</code> left an embedded framework in Embed Frameworks, and the next build failed. Migrating this project found that bug, and the next release fixes it.</p>
+
+<h2 id="limits">What this protects, and what it doesn't</h2>
+<p>A Firebase API key identifies your project; it isn't a password, and anyone with the app can recover it at runtime. Keeping it out of git and out of a plain plist stops leaks through the repository and simple scraping of the <code>.ipa</code>. To limit what someone can do with it:</p>
+<ul>
+  <li><strong>Restrict the key</strong> in Google Cloud (APIs &amp; Services → Credentials) to your bundle ID and the APIs you use.</li>
+  <li><strong>Turn on <a href="https://firebase.google.com/docs/app-check">App Check</a></strong>, so Firebase serves only your genuine app.</li>
+  <li><strong>Write Security Rules</strong> that don't rely on the key staying secret.</li>
+</ul>
+
+    </article>
+    <nav class="pager" id="pager" aria-label="Previous and next page"></nav>
+  </main>
+  <aside class="toc" id="toc" aria-label="On this page"></aside>
+</div>
+<footer class="site-footer">
+  <div class="bar">
+    <span>secure-keys <span data-version-plain></span> · MIT License</span>
+    <nav aria-label="Footer">
+      <a href="../how-it-works.html">Docs</a>
+      <a href="../examples/index.html">Examples</a>
+      <a href="../security.html">Security</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/SECURITY.md">Report a vulnerability</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en" data-root="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SwiftUI + team backend · secure-keys</title>
+<meta name="description" content="A SwiftUI app whose secrets come from a team backend, stored in each Keychain and compiled in by the build phase.">
+<meta property="og:title" content="SwiftUI + team backend · secure-keys">
+<meta property="og:description" content="A SwiftUI app whose secrets come from a team backend, stored in each Keychain and compiled in by the build phase.">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23121418'/%3E%3Cpath d='M14 10.5a5.5 5.5 0 0 0 0 11z' fill='%2319c39a'/%3E%3Cpath d='M15.4 10.5a5.5 5.5 0 0 1 0 11z' fill='%23f7f6f2'/%3E%3Crect x='20.6' y='15' width='6.4' height='2' rx='1' fill='%23f7f6f2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;family=Instrument+Serif:ital@0;1&amp;display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+<script>try { var t = localStorage.getItem('sk-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body data-page="examples/swiftui-backend.html">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <button class="icon-btn menu-btn" type="button" aria-label="Open the documentation menu" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <a class="brand" href="../index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M14 10.5a5.5 5.5 0 0 0 0 11z" fill="#19c39a"/><path d="M15.4 10.5a5.5 5.5 0 0 1 0 11z" fill="var(--paper)"/><rect x="20.6" y="15" width="6.4" height="2" rx="1" fill="var(--paper)"/><rect x="23.4" y="16" width="2" height="4" rx="1" fill="var(--paper)"/></svg><span>secure-keys</span><span class="pill" data-version></span></a>
+    <nav aria-label="Primary">
+      <a href="../how-it-works.html" data-section="docs">Docs</a>
+      <a href="../examples/index.html" data-section="examples">Examples</a>
+      <a href="../recipes.html">Recipes</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+    <button class="icon-btn theme-btn" type="button" aria-label="Switch color theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+  </div>
+</header>
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Documentation">
+    <noscript><a href="../index.html">Overview</a> · <a href="../how-it-works.html">How it works</a> · <a href="../examples/index.html">Examples</a> · <a href="../reference.html">Reference</a></noscript>
+  </aside>
+  <main id="main" class="content">
+    <article class="article">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">secure-keys</a><span aria-hidden="true">/</span><a href="index.html">Examples</a><span aria-hidden="true">/</span><span>SwiftUI + team backend</span></nav>
+<span class="eyebrow">Example</span>
+<h1>SwiftUI + <em>team backend</em></h1>
+<p class="lede">Many teams hand out keys from an internal service or a secret manager. Here a setup script signs in, fetches the secrets, and stores them in each developer's Keychain; the build phase does the rest.</p>
+
+<dl class="facts-table">
+  <dt>Source</dt><dd><a href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures/SwiftUIApp%2BBackend"><code>fixtures/SwiftUIApp+Backend</code></a></dd>
+  <dt>Stack</dt><dd>SwiftUI (iOS 18), an Express mock backend, Keychain</dd>
+  <dt>Secrets</dt><dd><code>superSecret</code>, <code>firebaseApiKey</code>, <code>stripeApiKey</code></dd>
+  <dt>Verified</dt><dd>Built with Xcode on every pull request, in default and <code>--strict</code> mode (<code>script/test-xcode</code>)</dd>
+</dl>
+
+<h2 id="flow">How the values travel</h2>
+<div class="diagram">
+  <svg viewBox="0 0 760 190" role="img" aria-label="The backend serves secrets to the setup script, which stores them in the Keychain; the build phase reads the Keychain and writes SecureKeys.swift, which the app compiles.">
+    <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z"/></marker></defs>
+    <g class="node"><rect x="10" y="20" width="150" height="56" rx="10"/><text x="85" y="44" text-anchor="middle">Team backend</text><text class="sub" x="85" y="62" text-anchor="middle">/super-secrets</text></g>
+    <g class="node accent"><rect x="305" y="20" width="150" height="56" rx="10"/><text x="380" y="44" text-anchor="middle">./setup</text><text class="sub" x="380" y="62" text-anchor="middle">values via stdin</text></g>
+    <g class="node"><rect x="600" y="20" width="150" height="56" rx="10"/><text x="675" y="44" text-anchor="middle">Keychain</text><text class="sub" x="675" y="62" text-anchor="middle">per developer</text></g>
+    <g class="node accent"><rect x="600" y="118" width="150" height="56" rx="10"/><text x="675" y="142" text-anchor="middle">Build phase</text><text class="sub" x="675" y="160" text-anchor="middle">every ⌘B</text></g>
+    <g class="node dark"><rect x="305" y="118" width="150" height="56" rx="10"/><text x="380" y="150" text-anchor="middle">SecureKeys.swift</text></g>
+    <g class="node"><rect x="10" y="118" width="150" height="56" rx="10"/><text x="85" y="142" text-anchor="middle">SwiftUIApp</text><text class="sub" x="85" y="160" text-anchor="middle">key(for:)</text></g>
+    <path class="edge" d="M160 48h141"/><text class="edge-label" x="230" y="40" text-anchor="middle">JSON</text>
+    <path class="edge" d="M455 48h141"/><text class="edge-label" x="525" y="40" text-anchor="middle">keys add</text>
+    <path class="edge" d="M675 76v38"/>
+    <path class="edge" d="M600 146H459"/><text class="edge-label" x="530" y="138" text-anchor="middle">encrypt</text>
+    <path class="edge" d="M305 146H164"/><text class="edge-label" x="235" y="138" text-anchor="middle">compile</text>
+  </svg>
+</div>
+
+<h2 id="run">Run it</h2>
+<ol class="steps">
+  <li><strong>Start the backend</strong><div class="cmd"><code>cd backend &amp;&amp; npm install &amp;&amp; npm start</code></div>It serves the fixture user's secrets on <code>http://localhost:8080</code>.</li>
+  <li><strong>Fetch the secrets into your Keychain</strong>, from the fixture folder in another terminal (needs <code>jq</code>)<div class="cmd"><code>./setup</code></div></li>
+  <li><strong>Build and run</strong> <code>client/SwiftUIApp.xcodeproj</code>. To check first without building: <code>cd client &amp;&amp; secure-keys doctor</code>.</li>
+</ol>
+
+<h2 id="setup-script">The setup script</h2>
+<p>The interesting part is how the values move. They go to secure-keys through <strong>stdin</strong>, so they never appear in the terminal, a log, or the process list:</p>
+<div class="code"><div class="code-title"><span>setup (excerpt)</span></div><pre><code data-lang="bash"># Sign in. jq builds the body, so a password with quotes can't break the JSON.
+token=$(
+  jq -n --arg id "$user_id" --arg password "$password" '{id: $id, password: $password}' |
+    curl -sSf -X POST "$server/login" -H "Content-Type: application/json" --data @- |
+    jq -r '.data.user.token'
+)
+
+# Fetch the secrets, one "name&lt;TAB&gt;value" line each
+secrets=$(
+  curl -sSf "$server/super-secrets?id=$user_id" -H "Authorization: Bearer $token" |
+    jq -r '.data.secrets[] | [.name, .value] | @tsv'
+)
+
+while IFS=$'\t' read -r name value; do
+  printf '%s' "$value" | secure-keys keys add "$name" --identifier "$identifier" --update
+done <<< "$secrets"</code></pre></div>
+<p><code>--update</code> makes it safe to run again after a rotation. In CI the script refuses to run and explains what to export instead.</p>
+
+<h2 id="swift">The Swift side</h2>
+<p>The app lists the secrets it was built with and their <em>length</em>. A screen, a log or a crash report should never carry a value:</p>
+<div class="code"><div class="code-title"><span>client/SwiftUIApp/ContentView.swift</span></div><pre><code data-lang="swift">private let secrets = [
+    CompiledSecret(name: "superSecret", summary: "\(key(for: \.superSecret).count) characters"),
+    CompiledSecret(name: "firebaseApiKey", summary: "\(key(for: \.firebaseApiKey).count) characters"),
+    CompiledSecret(name: "stripeApiKey", summary: "\(key(for: \.stripeApiKey).count) characters"),
+]</code></pre></div>
+<p><code>key(for:)</code> comes from the generated file, so there's nothing to import, and a misspelled name doesn't compile.</p>
+
+<h3 id="strict">With <code>--strict</code></h3>
+<div class="cmd"><code>cd client &amp;&amp; secure-keys source install --target SwiftUIApp --strict</code></div>
+<p>Each secret becomes a <code>SecureKeys.Secret</code>, read with <code>reveal()</code> where it's used. Interpolating the secret itself fails the build, and CI checks exactly that:</p>
+<div class="dodont">
+  <div class="do"><span class="label">✓ Builds</span><div class="code" data-copy="no"><pre><code data-lang="swift">"\(key(for: \.superSecret).reveal().count) characters"</code></pre></div></div>
+  <div class="dont"><span class="label">✕ Build error</span><div class="code" data-copy="no"><pre><code data-lang="swift">"\(key(for: \.superSecret)) characters"
+// 'appendInterpolation' is deprecated:
+// Secrets must not be interpolated</code></pre></div></div>
+</div>
+
+<h2 id="lessons">Lessons from this example</h2>
+<p>An earlier version of this fixture made mistakes that are common in real projects:</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Before</th><th>Problem</th><th>Now</th></tr></thead>
+  <tbody>
+    <tr><td><code>security add-generic-password -w "$value"</code></td><td>The value is an argument, visible to any process through <code>ps</code></td><td><code>printf '%s' "$value" | secure-keys keys add</code></td></tr>
+    <tr><td>In CI, printed <code>export name="value"</code> lines</td><td>Every value ends up in the CI log</td><td>Refuses to run in CI; values come from the CI's secret store</td></tr>
+    <tr><td><code>print("key: \(key(for: .superSecret))")</code></td><td>Values in the console, screenshots and crash reports</td><td>Shows the length only</td></tr>
+    <tr><td>A Stripe key in the app</td><td>A secret key (<code>sk_live_…</code>) can't be protected on a device</td><td>Use the publishable key (<code>pk_…</code>); secure-keys refuses a secret key</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="ci">In CI</h2>
+<p>Export the values from your CI's secret store, with their names in <code>SECURE_KEYS_IDENTIFIER</code>:</p>
+<div class="code"><div class="code-title"><span>.github/workflows/ios.yml (env)</span></div><pre><code data-lang="yaml">env:
+  SECURE_KEYS_IDENTIFIER: superSecret,firebaseApiKey,stripeApiKey
+  superSecret: ${{ secrets.SUPER_SECRET }}
+  firebaseApiKey: ${{ secrets.FIREBASE_API_KEY }}
+  stripeApiKey: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}</code></pre></div>
+
+    </article>
+    <nav class="pager" id="pager" aria-label="Previous and next page"></nav>
+  </main>
+  <aside class="toc" id="toc" aria-label="On this page"></aside>
+</div>
+<footer class="site-footer">
+  <div class="bar">
+    <span>secure-keys <span data-version-plain></span> · MIT License</span>
+    <nav aria-label="Footer">
+      <a href="../how-it-works.html">Docs</a>
+      <a href="../examples/index.html">Examples</a>
+      <a href="../security.html">Security</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/SECURITY.md">Report a vulnerability</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/site.js"></script>
+</body>
+</html>

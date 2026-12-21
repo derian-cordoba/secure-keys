@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en" data-root=".">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Where values come from · secure-keys</title>
+<meta name="description" content="Read secrets from the macOS Keychain, CI environment variables, 1Password or any secret manager CLI, per environment.">
+<meta property="og:title" content="Where values come from · secure-keys">
+<meta property="og:description" content="Read secrets from the macOS Keychain, CI environment variables, 1Password or any secret manager CLI, per environment.">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23121418'/%3E%3Cpath d='M14 10.5a5.5 5.5 0 0 0 0 11z' fill='%2319c39a'/%3E%3Cpath d='M15.4 10.5a5.5 5.5 0 0 1 0 11z' fill='%23f7f6f2'/%3E%3Crect x='20.6' y='15' width='6.4' height='2' rx='1' fill='%23f7f6f2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;family=Instrument+Serif:ital@0;1&amp;display=swap">
+<link rel="stylesheet" href="./assets/site.css">
+<script>try { var t = localStorage.getItem('sk-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body data-page="sources.html">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <button class="icon-btn menu-btn" type="button" aria-label="Open the documentation menu" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <a class="brand" href="./index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M14 10.5a5.5 5.5 0 0 0 0 11z" fill="#19c39a"/><path d="M15.4 10.5a5.5 5.5 0 0 1 0 11z" fill="var(--paper)"/><rect x="20.6" y="15" width="6.4" height="2" rx="1" fill="var(--paper)"/><rect x="23.4" y="16" width="2" height="4" rx="1" fill="var(--paper)"/></svg><span>secure-keys</span><span class="pill" data-version></span></a>
+    <nav aria-label="Primary">
+      <a href="./how-it-works.html" data-section="docs">Docs</a>
+      <a href="./examples/index.html" data-section="examples">Examples</a>
+      <a href="./recipes.html">Recipes</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+    <button class="icon-btn theme-btn" type="button" aria-label="Switch color theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+  </div>
+</header>
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Documentation">
+    <noscript><a href="./index.html">Overview</a> · <a href="./how-it-works.html">How it works</a> · <a href="./examples/index.html">Examples</a> · <a href="./reference.html">Reference</a></noscript>
+  </aside>
+  <main id="main" class="content">
+    <article class="article">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">secure-keys</a><span aria-hidden="true">/</span><span>Start</span></nav>
+<span class="eyebrow">Start</span>
+<h1>Where values <em>come from</em></h1>
+<p class="lede">Values are read at build time from one of four sources. Choose one per environment in <code>.secure-keys.yml</code>; your Swift code doesn't change.</p>
+
+<div class="table-wrap"><table>
+  <thead><tr><th>Source</th><th>Best for</th><th>Set with</th></tr></thead>
+  <tbody>
+    <tr><th scope="row"><a href="#keychain">Keychain</a></th><td>Each developer's machine</td><td>Default, or <code>source: keychain</code></td></tr>
+    <tr><th scope="row"><a href="#ci">Environment variables</a></th><td>CI jobs</td><td>Detected automatically, or <code>source: environment</code></td></tr>
+    <tr><th scope="row"><a href="#1password">1Password</a></th><td>Teams on 1Password, locally and in CI</td><td><code>source: 1password</code></td></tr>
+    <tr><th scope="row"><a href="#command">Any secret manager</a></th><td>AWS, Vault, Doppler, Infisical, Google, Azure…</td><td><code>source: command</code></td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="keychain">Keychain</h2>
+<p>Each developer keeps the values in their own login Keychain. <code>keys add</code> asks for the value with a hidden prompt, or reads it from stdin, so it never lands in your shell history.</p>
+<div class="code"><div class="code-title"><span>Terminal</span></div><pre><code data-lang="bash"># Prompts for each value without showing it
+secure-keys keys add apiKey
+secure-keys keys add mapsKey
+
+# From the clipboard or another tool, through stdin
+pbpaste | secure-keys keys add apiKey --update
+
+# What's stored, and which names have no value yet
+secure-keys keys list
+secure-keys keys remove mapsKey</code></pre></div>
+<p>The names are kept in one Keychain entry named after the <strong>identifier</strong> (<code>secure-keys</code> by default), and each value in an entry whose service is the name and whose account is the identifier. Use one identifier per app or environment so values never mix.</p>
+<div class="callout ok">
+  <p><strong>Onboarding a teammate</strong></p>
+  <p>Share the values through your password manager, then they run <code>secure-keys keys add</code> for each one, or a setup script like the <a href="examples/swiftui-backend.html">team backend example</a>. <code>secure-keys doctor</code> checks everything without building.</p>
+</div>
+
+<h2 id="ci">CI: environment variables</h2>
+<p>When secure-keys sees a CI variable (<code>CI</code>, <code>GITHUB_ACTIONS</code>, and those of other CI systems), it reads environment variables instead of the Keychain. Force it with <code>--ci</code> or <code>SECURE_KEYS_CI=true</code>.</p>
+<div class="lookup">
+  <div class="code"><div class="code-title"><span>.github/workflows/ios.yml</span></div><pre><code data-lang="yaml">- name: Build
+  env:
+    SECURE_KEYS_IDENTIFIER: apiKey,mapsKey
+    SECURE_KEYS_COMMAND: bundle exec secure-keys
+    APIKEY: ${{ secrets.APP_API_KEY }}
+    MAPSKEY: ${{ secrets.APP_MAPS_KEY }}
+  run: |
+    bundle exec secure-keys doctor
+    xcodebuild -project MyApp.xcodeproj -scheme MyApp \
+      -destination 'generic/platform=iOS Simulator' build</code></pre></div>
+  <div class="panel" style="display:flex;flex-direction:column;gap:10px">
+    <div class="field"><label for="lookup-name">Which variable does CI read?</label><input type="text" id="lookup-name" value="github-token" autocomplete="off" spellcheck="false"></div>
+    <ol class="tried" id="lookup-out" aria-live="polite"></ol>
+    <p class="small muted" style="margin:0">Tried in this order; the first one that is set wins.</p>
+  </div>
+</div>
+<ul>
+  <li><strong>The names</strong> come from <code>SECURE_KEYS_IDENTIFIER</code> (two or more names), from the variable it names (one name), or from <code>keys:</code> in <code>.secure-keys.yml</code>.</li>
+  <li><strong>camelCase names are uppercased, not snake_cased:</strong> <code>apiKey</code> is read from <code>apiKey</code>, then <code>APIKEY</code>, then <code>SECURE_KEYS_APIKEY</code>.</li>
+  <li><strong>A missing value stops the build</strong> with every name it tried, and no value is ever printed.</li>
+</ul>
+
+<h2 id="environments">Several environments</h2>
+<p><code>.secure-keys.yml</code> holds secret <strong>names</strong> only, so it's safe to commit. Each environment picks a source and its own set of names, and each build configuration picks an environment.</p>
+<div class="lookup">
+  <div class="code"><div class="code-title"><span>.secure-keys.yml</span></div><pre><code data-lang="yaml">environments:
+  development:
+    identifier: my-app-dev
+    source: keychain
+    keys: [apiKey, mapsKey, debugMenuToken]
+
+  production:
+    identifier: my-app-prod
+    source: environment
+    keys: [apiKey, mapsKey]
+    server_only: [paymentsSecretKey]</code></pre></div>
+  <div class="panel" style="display:flex;flex-direction:column;gap:10px">
+    <div class="field"><label for="env-config">Build configuration</label><select id="env-config"><option value="Debug">Debug</option><option value="Release">Release</option></select></div>
+    <div class="table-wrap" style="margin:0"><table><tbody id="env-out"></tbody></table></div>
+  </div>
+</div>
+<div class="cmd"><code>secure-keys source install --target MyApp --environments Debug=development,Release=production</code></div>
+<div class="cmd"><code>secure-keys keys add apiKey --env development</code></div>
+<p><code>secure-keys env init</code> writes a commented template, <code>env list</code> shows every environment, and <code>env diff staging production</code> shows what differs. The <a href="examples/multi-environment.html">several environments example</a> puts it all together.</p>
+
+<h2 id="1password">1Password</h2>
+<p>Read every secret from one 1Password item, with one field per secret labeled like its name. secure-keys runs <code>op item get</code> <strong>once per build</strong> for all of them, and finds <code>op</code> on <code>PATH</code> or in Homebrew's folders, so builds started from Xcode work too.</p>
+<div class="code"><div class="code-title"><span>.secure-keys.yml</span></div><pre><code data-lang="yaml">environments:
+  production:
+    source: 1password
+    1password:
+      vault: Mobile
+      item: iOS Production
+      section: Keys                    # optional: only fields in this section
+      account: my-team.1password.com   # optional: when op is signed in to several accounts
+    keys: [apiKey, mapsKey]</code></pre></div>
+<ul>
+  <li><strong>On a Mac,</strong> turn on <em>Integrate with 1Password CLI</em> in the 1Password app (Settings → Developer), and <code>op</code> unlocks with Touch ID during the build.</li>
+  <li><strong>In CI,</strong> set <code>OP_SERVICE_ACCOUNT_TOKEN</code> for a service account that can only read that vault.</li>
+  <li><strong>Errors name the item and the field</strong>, never a value: a missing field, or a label used in several sections (set <code>section:</code>).</li>
+</ul>
+
+<h2 id="command">Any secret manager: <code>source: command</code></h2>
+<p>Run your secret manager's CLI to print each value, with <code>{name}</code> where the name goes. Each developer and CI job uses the sign-in they already have: SSO, Touch ID, an AWS profile, an OIDC role.</p>
+<div class="code"><div class="code-title"><span>.secure-keys.yml</span></div><pre><code data-lang="yaml">environments:
+  production:
+    source: command
+    command: aws secretsmanager get-secret-value --secret-id mobile/ios/{name} --query SecretString --output text
+    keys: [apiKey, mapsKey]</code></pre></div>
+<div class="table-wrap"><table>
+  <thead><tr><th>Manager</th><th><code>command:</code></th></tr></thead>
+  <tbody>
+    <tr><td>1Password</td><td><code>op read "op://Mobile/iOS Production/{name}"</code></td></tr>
+    <tr><td>AWS Secrets Manager</td><td><code>aws secretsmanager get-secret-value --secret-id mobile/ios/{name} --query SecretString --output text</code></td></tr>
+    <tr><td>AWS Parameter Store</td><td><code>aws ssm get-parameter --name /mobile/ios/{name} --with-decryption --query Parameter.Value --output text</code></td></tr>
+    <tr><td>HashiCorp Vault (KV v2)</td><td><code>vault kv get -mount=secret -field={name} mobile/ios</code></td></tr>
+    <tr><td>Doppler</td><td><code>doppler secrets get {name} --plain --project ios --config prd</code></td></tr>
+    <tr><td>Infisical</td><td><code>infisical secrets get {name} --plain --env=prod --path=/ios --projectId=&lt;id&gt;</code></td></tr>
+    <tr><td>Google Secret Manager</td><td><code>gcloud secrets versions access latest --secret={name} --project=my-project</code></td></tr>
+    <tr><td>Azure Key Vault</td><td><code>az keyvault secret show --vault-name my-vault --name {name} --query value -o tsv</code></td></tr>
+  </tbody>
+</table></div>
+<ul>
+  <li><strong>No shell is involved.</strong> The command is split into arguments, <code>{name}</code> is replaced in each one, and the program runs directly, so a name can't inject anything. Use a wrapper script for pipes or variables.</li>
+  <li><strong>Nothing waits for input.</strong> Standard input is closed, and the command is stopped after 30 seconds. Sign in beforehand.</li>
+  <li><strong><code>keys:</code> is required.</strong> Only the names you list are embedded, never whatever the vault happens to hold.</li>
+  <li><strong>Errors show the program's name, exit status and first error line</strong>, never the full command, which may carry a token.</li>
+</ul>
+<p>Builds started from Xcode run with a minimal <code>PATH</code>, so teams usually commit a small wrapper script. The <a href="recipes.html#secret-managers">recipes</a> have one, with a GitHub Actions job per manager.</p>
+
+    </article>
+    <nav class="pager" id="pager" aria-label="Previous and next page"></nav>
+  </main>
+  <aside class="toc" id="toc" aria-label="On this page"></aside>
+</div>
+<footer class="site-footer">
+  <div class="bar">
+    <span>secure-keys <span data-version-plain></span> · MIT License</span>
+    <nav aria-label="Footer">
+      <a href="./how-it-works.html">Docs</a>
+      <a href="./examples/index.html">Examples</a>
+      <a href="./security.html">Security</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/SECURITY.md">Report a vulnerability</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+  </div>
+</footer>
+<script src="./assets/site.js"></script>
+<script src="./assets/widgets.js"></script>
+</body>
+</html>

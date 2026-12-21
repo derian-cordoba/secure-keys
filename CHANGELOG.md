@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Documentation
+
+- **A new documentation site,** with a new design. The single page is now a site with a sidebar, an "On this page" list and previous/next links, in light and dark themes:
+  - a step-by-step guide, now part of the site instead of a separate Markdown page;
+  - how it works;
+  - where values come from;
+  - a page for each example project;
+  - recipes (GitHub Actions, 1Password and AWS with OIDC, pre-commit hooks, code scanning, key rotation, analytics);
+  - best practices;
+  - security;
+  - a CLI and configuration reference.
+
+  Links to the old page's sections redirect to their new pages.
+- **The example projects** (`fixtures/`) use build-phase mode and safe setup scripts, and each one's README walks through it.
+
 ### Fixes
 
 - **Migrating from the XCFramework also removes it from Embed Frameworks.** `source install` unlinked a legacy `SecureKeys.xcframework` from **Link Binary With Libraries** only. When the app also embedded it (**Embed & Sign**, Xcode's default for an XCFramework), the **Embed Frameworks** entry and the file reference stayed, and the next build failed on a framework that no longer exists. Both are now removed.

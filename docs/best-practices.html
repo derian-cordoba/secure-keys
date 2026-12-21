@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en" data-root=".">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Best practices · secure-keys</title>
+<meta name="description" content="What to embed and what to keep on a server, how to handle values safely, and the mistakes that leak secrets.">
+<meta property="og:title" content="Best practices · secure-keys">
+<meta property="og:description" content="What to embed and what to keep on a server, how to handle values safely, and the mistakes that leak secrets.">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23121418'/%3E%3Cpath d='M14 10.5a5.5 5.5 0 0 0 0 11z' fill='%2319c39a'/%3E%3Cpath d='M15.4 10.5a5.5 5.5 0 0 1 0 11z' fill='%23f7f6f2'/%3E%3Crect x='20.6' y='15' width='6.4' height='2' rx='1' fill='%23f7f6f2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;family=Instrument+Serif:ital@0;1&amp;display=swap">
+<link rel="stylesheet" href="./assets/site.css">
+<script>try { var t = localStorage.getItem('sk-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body data-page="best-practices.html">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <button class="icon-btn menu-btn" type="button" aria-label="Open the documentation menu" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <a class="brand" href="./index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M14 10.5a5.5 5.5 0 0 0 0 11z" fill="#19c39a"/><path d="M15.4 10.5a5.5 5.5 0 0 1 0 11z" fill="var(--paper)"/><rect x="20.6" y="15" width="6.4" height="2" rx="1" fill="var(--paper)"/><rect x="23.4" y="16" width="2" height="4" rx="1" fill="var(--paper)"/></svg><span>secure-keys</span><span class="pill" data-version></span></a>
+    <nav aria-label="Primary">
+      <a href="./how-it-works.html" data-section="docs">Docs</a>
+      <a href="./examples/index.html" data-section="examples">Examples</a>
+      <a href="./recipes.html">Recipes</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+    <button class="icon-btn theme-btn" type="button" aria-label="Switch color theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+  </div>
+</header>
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Documentation">
+    <noscript><a href="./index.html">Overview</a> · <a href="./how-it-works.html">How it works</a> · <a href="./examples/index.html">Examples</a> · <a href="./reference.html">Reference</a></noscript>
+  </aside>
+  <main id="main" class="content">
+    <article class="article">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">secure-keys</a><span aria-hidden="true">/</span><span>Guides</span></nav>
+<span class="eyebrow">Guides</span>
+<h1>Best <em>practices</em></h1>
+<p class="lede">secure-keys removes the most common ways secrets leak from an app's codebase. These habits cover the rest. Most of them come from mistakes found in real projects, including this repository's own examples.</p>
+
+<h2 id="what-to-embed">Decide what belongs in the app</h2>
+<p>Anything compiled into an app can be recovered by someone who has the app and enough time. Embed only what the app must hold to work, and keep the rest on a server.</p>
+<div class="dodont">
+  <div class="do"><span class="label">✓ Fine to embed</span>
+    <p>Keys that identify your app to a service and are limited on that service's side: analytics and crash-reporting keys, maps keys restricted to your bundle ID, Firebase configuration, publishable keys (<code>pk_…</code>), feature-flag SDK keys.</p>
+  </div>
+  <div class="dont"><span class="label">✕ Keep on a server</span>
+    <p>Anything that spends money or grants admin access: payment secret keys (<code>sk_live_…</code>), cloud credentials, admin or signing keys, other users' tokens. Call your backend instead, behind <a href="https://developer.apple.com/documentation/devicecheck/establishing-your-app-s-integrity">App Attest</a> or <a href="https://firebase.google.com/docs/app-check">App Check</a>.</p>
+  </div>
+</div>
+<p>List server-side names under <code>server_only</code> in <code>.secure-keys.yml</code>, and the build refuses to embed them. Values that look like live credentials (Stripe secret keys, AWS access keys…) are refused too, unless you pass <code>--allow-production</code>.</p>
+<div class="code"><div class="code-title"><span>.secure-keys.yml</span></div><pre><code data-lang="yaml">environments:
+  production:
+    keys: [apiKey, mapsKey]
+    server_only: [paymentsSecretKey, adminToken]</code></pre></div>
+
+<h2 id="handling">Handle values without exposing them</h2>
+<h3 id="never-argv">Pass values through stdin, never arguments</h3>
+<p>Arguments are visible to every process on the machine through <code>ps</code>, and they end up in shell history.</p>
+<div class="dodont">
+  <div class="do"><span class="label">✓ Do</span><div class="code" data-copy="no"><pre><code data-lang="bash">secure-keys keys add apiKey            # hidden prompt
+pbpaste | secure-keys keys add apiKey --update
+printf '%s' "$value" | secure-keys keys add apiKey --update</code></pre></div></div>
+  <div class="dont"><span class="label">✕ Don't</span><div class="code" data-copy="no"><pre><code data-lang="bash">security add-generic-password -s apiKey -w "$value"
+echo "apiKey=$value" &gt;&gt; .env.ci</code></pre></div></div>
+</div>
+
+<h3 id="never-print">Never print a value, even in Debug</h3>
+<p>A debug print ends up in screenshots, screen recordings, bug reports and crash logs. If you need to check that a secret loaded, print that fact, not the value:</p>
+<div class="dodont">
+  <div class="do"><span class="label">✓ Do</span><div class="code" data-copy="no"><pre><code data-lang="swift">print("apiKey loaded: \(!AppConstants.apiKey.isEmpty)")
+Text("\(key(for: \.apiKey).count) characters")</code></pre></div></div>
+  <div class="dont"><span class="label">✕ Don't</span><div class="code" data-copy="no"><pre><code data-lang="swift">print("apiKey: \(key(for: \.apiKey))")
+logger.debug("token \(SecureKeys.githubToken)")</code></pre></div></div>
+</div>
+<p>Make it impossible rather than discouraged: <a href="how-it-works.html#modes"><code>--strict</code></a> turns printing or interpolating a secret into a build error.</p>
+
+<h3 id="ci-artifacts">Never upload or cache the generated file</h3>
+<p><code>.secure-keys/Generated/SecureKeys.swift</code> holds every value, encrypted next to its key. Anyone who can download it can decrypt it. Generate it in the job that builds, which the build phase does by itself, and keep <code>.secure-keys/</code> out of artifacts and caches.</p>
+
+<h3 id="sourced-scripts">Keep setup scripts boring</h3>
+<ul>
+  <li><strong>Don't write values in scripts.</strong> Ask with a hidden prompt (<code>secure-keys keys add</code>), or read them from the secret manager.</li>
+  <li><strong>Scripts meant to be <code>source</code>d must not run <code>set -euo pipefail</code>.</strong> The options stay in the caller's shell, and the next failing command closes it.</li>
+  <li><strong>Production scripts should fail without values</strong>, instead of falling back to placeholders that could ship.</li>
+  <li><strong>Don't print values in CI</strong>, not even as <code>export</code> lines to copy. CI logs are kept and shared.</li>
+</ul>
+
+<h2 id="environments">Keep environments small and separate</h2>
+<ul>
+  <li><strong>Give each environment only what it needs.</strong> A debug token in a release build is one more thing to extract.</li>
+  <li><strong>Use one identifier per environment</strong>, so development values never mix with another environment's in the Keychain.</li>
+  <li><strong>Keep production values off developer machines.</strong> Read them from CI or a secret manager.</li>
+  <li><strong>Diff before a release:</strong> <code>secure-keys env diff staging production</code>.</li>
+  <li><strong>Gate development-only secrets with <code>#if DEBUG</code>.</strong> When a configuration's environment lacks a secret, the build fails instead of the app.</li>
+</ul>
+
+<h2 id="code">Write code that's hard to misuse</h2>
+<ul>
+  <li><strong>Read secrets in one place</strong>, such as an <code>AppConstants</code> or <code>APIConfiguration</code> type, and pass the values where they're needed.</li>
+  <li><strong>Read a secret where it's used</strong>, and don't keep it in a long-lived property or a singleton. Each read decrypts it on demand.</li>
+  <li><strong>Use camelCase names</strong>: <code>firebaseGoogleAppId</code>, not <code>firebaseGoogleAppID</code>. Swift sees an acronym as a word.</li>
+  <li><strong>Restrict keys on the provider's side</strong>: bundle ID, allowed APIs, quotas. That limits the damage if a key is extracted.</li>
+</ul>
+
+<h2 id="lint">Catch leaks before review</h2>
+<p><code>secure-keys validate lint</code> flags secrets passed to <code>print</code>, <code>NSLog</code>, <code>os_log</code>, assertions and <code>Logger</code> calls. Edit the code below; this page runs the same rule as the CLI.</p>
+<div class="lint">
+  <div class="field">
+    <label for="lint-src">Sources/Client.swift</label>
+    <textarea id="lint-src" spellcheck="false" autocomplete="off"></textarea>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <div class="row" style="justify-content:space-between"><strong>Report</strong><span class="tag" id="lint-count"></span></div>
+    <ul class="findings" id="lint-out" aria-live="polite"></ul>
+    <div class="cmd"><code>secure-keys validate lint --staged</code></div>
+    <p class="small muted" style="margin:0">Lint reads one line at a time and only sees the generated API, so it misses a call split across lines and a value passed through your own type. Redacted mode catches the split calls at compile time; a value already turned into a <code>String</code> with <code>reveal()</code> is an ordinary string again.</p>
+  </div>
+</div>
+<p>Run it on every commit with <a href="recipes.html#hooks"><code>secure-keys hooks install</code></a>, and in CI with <a href="recipes.html#code-scanning">code scanning</a>.</p>
+
+<h2 id="checklist">Checklist</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Before you ship</th><th>How</th></tr></thead>
+  <tbody>
+    <tr><td>No server-side secret is embedded</td><td><code>server_only</code> in <code>.secure-keys.yml</code></td></tr>
+    <tr><td>No value is printed or logged</td><td><code>--strict</code>, and <code>validate lint</code></td></tr>
+    <tr><td>Nothing secret is committed</td><td><code>secure-keys hooks install</code></td></tr>
+    <tr><td>CI never uploads <code>.secure-keys/</code></td><td>Review artifact and cache paths</td></tr>
+    <tr><td>Every secret resolves</td><td><code>secure-keys doctor --env production --ci</code> before <code>xcodebuild</code></td></tr>
+    <tr><td>Keys are restricted on the provider</td><td>Bundle ID, APIs, quotas; App Check or App Attest</td></tr>
+  </tbody>
+</table></div>
+
+    </article>
+    <nav class="pager" id="pager" aria-label="Previous and next page"></nav>
+  </main>
+  <aside class="toc" id="toc" aria-label="On this page"></aside>
+</div>
+<footer class="site-footer">
+  <div class="bar">
+    <span>secure-keys <span data-version-plain></span> · MIT License</span>
+    <nav aria-label="Footer">
+      <a href="./how-it-works.html">Docs</a>
+      <a href="./examples/index.html">Examples</a>
+      <a href="./security.html">Security</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/SECURITY.md">Report a vulnerability</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+  </div>
+</footer>
+<script src="./assets/site.js"></script>
+<script src="./assets/widgets.js"></script>
+</body>
+</html>
