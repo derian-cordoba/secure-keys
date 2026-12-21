@@ -1,0 +1,96 @@
+name: Action
+
+# Runs the GitHub Action in action.yml against a fixture, the way a project would use it
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - action.yml
+      - .github/workflows/action.yml
+
+  pull_request:
+    paths:
+      - action.yml
+      - .github/workflows/action.yml
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SECURE_KEYS_IDENTIFIER: superSecret,firebaseApiKey,stripeApiKey
+  superSecret: fixture-only
+  firebaseApiKey: fixture-only
+  stripeApiKey: fixture-only
+
+jobs:
+  gem:
+    name: Installed gem (latest release)
+    runs-on: ${{ vars.RUNS_ON || 'macos-latest' }}
+
+    defaults:
+      run:
+        working-directory: fixtures/SwiftUIApp+Backend/client
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run the action
+        id: secure-keys
+        uses: ./
+        with:
+          working-directory: fixtures/SwiftUIApp+Backend/client
+          target: SwiftUIApp
+
+      - name: Check the outputs
+        env:
+          COMMAND: ${{ steps.secure-keys.outputs.command }}
+          VERSION: ${{ steps.secure-keys.outputs.version }}
+        run: |
+          test -x "$COMMAND"
+          test "$SECURE_KEYS_COMMAND" = "$COMMAND"
+          test "$SECURE_KEYS_CI" = true
+          test "$("$COMMAND" --version)" = "secure-keys version: v${VERSION}"
+
+      - name: Build
+        run: |
+          rm -rf .secure-keys
+          xcodebuild -project SwiftUIApp.xcodeproj \
+            -scheme SwiftUIApp \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO build
+
+          test -f .secure-keys/Generated/SecureKeys.swift
+
+  bundler:
+    name: Bundler (this branch)
+    runs-on: ${{ vars.RUNS_ON || 'macos-latest' }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # The repository's Gemfile.lock lists secure-keys, so the action runs this checkout
+      - name: Run the action
+        id: secure-keys
+        uses: ./
+        with:
+          doctor: false
+
+      - name: Check the outputs
+        env:
+          COMMAND: ${{ steps.secure-keys.outputs.command }}
+        run: |
+          test "$COMMAND" = "bundle exec secure-keys"
+          test "$BUNDLE_GEMFILE" = "$GITHUB_WORKSPACE/Gemfile"
+
+      - name: Check and build the fixture
+        working-directory: fixtures/SwiftUIApp+Backend/client
+        run: |
+          rm -rf .secure-keys
+          $SECURE_KEYS_COMMAND doctor --target SwiftUIApp
+          xcodebuild -project SwiftUIApp.xcodeproj -scheme SwiftUIApp -configuration Debug -sdk iphonesimulator \
+            -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO build
+          test -f .secure-keys/Generated/SecureKeys.swift

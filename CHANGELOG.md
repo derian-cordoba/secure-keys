@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- **A GitHub Action.** `uses: derian-cordoba/secure-keys@v3` sets up Ruby, installs secure-keys (through Bundler when your `Gemfile.lock` lists it), sets `SECURE_KEYS_COMMAND` so the build phase runs that copy, and runs `secure-keys doctor`, which fails before the build with every missing secret. `@v3` follows the newest 3.x release, and `@v3.4.0` installs exactly that version. The README lists its inputs.
+
 ## 3.3.0
 
 ### Features

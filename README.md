@@ -430,26 +430,51 @@ CI mode turns on automatically when common CI variables are present (`CI=true`, 
 | `apiKey` | `apiKey` → `APIKEY` → `SECURE_KEYS_APIKEY` |
 | `github-token` | `github-token` → `GITHUB_TOKEN` → `SECURE_KEYS_GITHUB_TOKEN` |
 
-**GitHub Actions example.** `xcodebuild` passes the job's environment through to the build phase:
+**GitHub Actions example.** The `derian-cordoba/secure-keys` action sets up Ruby, installs secure-keys (through Bundler when your `Gemfile.lock` lists it), points the build phase at it with `SECURE_KEYS_COMMAND`, and runs `secure-keys doctor`. `xcodebuild` passes the job's environment through to the build phase:
 
 ```yaml
 jobs:
   build:
     runs-on: macos-latest
+    env:
+      SECURE_KEYS_IDENTIFIER: apiKey,githubToken
+      APIKEY: ${{ secrets.APP_API_KEY }}
+      GITHUBTOKEN: ${{ secrets.APP_GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+      - uses: derian-cordoba/secure-keys@v3   # fails fast, before a long build
+        with:
+          target: YourApp
+      - run: |
+          xcodebuild -project YourApp.xcodeproj -scheme YourApp \
+            -destination 'generic/platform=iOS Simulator' build
+```
+
+Set the secrets on the job, as above, so `doctor` sees them too. The action's inputs:
+
+| Input | Default | |
+|---|---|---|
+| `version` | follows the action's ref | The gem version: `@v3.4.0` installs 3.4.0, `@v3` the newest 3.x. Ignored when the gem comes from your `Gemfile.lock` |
+| `install` | `auto` | `bundler` or `gem` to force one; `auto` uses Bundler when `Gemfile.lock` lists secure-keys |
+| `ruby-version` | `.ruby-version`, `.tool-versions`, or 3.3 | Any Ruby 3.3 or later |
+| `setup-ruby` | `true` | `false` when an earlier step already set up Ruby |
+| `doctor` | `true` | Run `secure-keys doctor` |
+| `target`, `environment` | | Passed to `doctor` as `--target` and `--env` |
+| `working-directory` | `.` | The folder with your `.xcodeproj` (and `Gemfile`) |
+
+Its outputs are `command` (also exported as `SECURE_KEYS_COMMAND`) and `version`. For the strictest supply chain, pin the action to a commit SHA, as you would any third-party action.
+
+Without the action, set up Ruby yourself and set `SECURE_KEYS_COMMAND` for the build:
+
+```yaml
       - uses: ruby/setup-ruby@v1
         with:
           bundler-cache: true
-
       - name: Build
         env:
-          SECURE_KEYS_IDENTIFIER: apiKey,githubToken
           SECURE_KEYS_COMMAND: bundle exec secure-keys
-          APIKEY: ${{ secrets.APP_API_KEY }}
-          GITHUBTOKEN: ${{ secrets.APP_GITHUB_TOKEN }}
         run: |
-          bundle exec secure-keys doctor   # fails fast, before a long build
+          bundle exec secure-keys doctor
           xcodebuild -project YourApp.xcodeproj -scheme YourApp \
             -destination 'generic/platform=iOS Simulator' build
 ```

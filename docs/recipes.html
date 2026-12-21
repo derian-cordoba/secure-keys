@@ -43,7 +43,7 @@
 <p class="lede">Copy-ready setups for the situations teams actually hit. Each one is complete: the configuration, the commands, and the CI job.</p>
 
 <div class="grid two">
-  <a class="card" href="#github-actions"><h3>Build in GitHub Actions</h3><p>Secrets from repository secrets, checked before <code>xcodebuild</code>.</p></a>
+  <a class="card" href="#github-actions"><h3>Build in GitHub Actions</h3><p>The official action: install, point the build phase at it, check the secrets.</p></a>
   <a class="card" href="#secret-managers"><h3>Read from a secret manager</h3><p>1Password and AWS with no long-lived keys, plus the wrapper script.</p></a>
   <a class="card" href="#hooks"><h3>Stop leaks before a commit</h3><p>A pre-commit hook that scans and lints staged changes.</p></a>
   <a class="card" href="#code-scanning"><h3>Report to GitHub code scanning</h3><p>SARIF findings, masked, in the Security tab.</p></a>
@@ -52,7 +52,7 @@
 </div>
 
 <h2 id="github-actions">Build in GitHub Actions</h2>
-<p>CI is detected automatically, so secure-keys reads environment variables. Map each repository secret to the name the app uses, and run <code>doctor</code> first: it fails with every missing name at once, without printing values.</p>
+<p>CI is detected automatically, so secure-keys reads environment variables. Map each repository secret to the name the app uses. The <code>derian-cordoba/secure-keys</code> action sets up Ruby, installs secure-keys (through Bundler when your <code>Gemfile.lock</code> lists it), points the build phase at it, and runs <code>doctor</code>: it fails with every missing name at once, without printing values.</p>
 <div class="code"><div class="code-title"><span>.github/workflows/ios.yml</span></div><pre><code data-lang="yaml">name: iOS
 on: [push, pull_request]
 
@@ -65,13 +65,11 @@ jobs:
       MAPSKEY: ${{ secrets.APP_MAPS_KEY }}
     steps:
       - uses: actions/checkout@v5
-      - uses: ruby/setup-ruby@v1
+      - uses: derian-cordoba/secure-keys@v3    # installs, sets SECURE_KEYS_COMMAND, runs doctor
         with:
-          bundler-cache: true                  # with secure-keys in your Gemfile
-      - run: bundle exec secure-keys doctor
-      - run: xcodebuild -scheme MyApp -destination 'generic/platform=iOS Simulator' build
-        env:
-          SECURE_KEYS_COMMAND: bundle exec secure-keys   # what the build phase runs</code></pre></div>
+          target: MyApp
+      - run: xcodebuild -scheme MyApp -destination 'generic/platform=iOS Simulator' build</code></pre></div>
+<p><code>@v3</code> installs the newest 3.x, and <code>@v3.4.0</code> exactly that version. The <a href="https://github.com/derian-cordoba/secure-keys#ci-environment-variables">README</a> lists every input, and how to do the same without the action.</p>
 <ul>
   <li><strong>Secrets from a fork's pull request are empty</strong> on GitHub. Skip the build for forks, or build with placeholder values for those runs.</li>
   <li><strong>Never upload <code>.secure-keys/</code></strong> as an artifact or cache it: anyone who can download it can decrypt the values.</li>
