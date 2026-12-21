@@ -1,6 +1,6 @@
-require 'fileutils'
 require 'json'
-require 'tempfile'
+require_relative '../files/atomic_file'
+require_relative '../generation/keys_directory'
 require_relative '../generation/paths'
 
 module SecureKeys
@@ -20,18 +20,11 @@ module SecureKeys
         attr_reader :path
 
         # @param ids [Hash{String => String}] name => ID
-        def write(ids:)
-          directory = File.dirname(File.expand_path(@path))
-          FileUtils.mkdir_p(directory)
-          ignore_keys_directory
+        # @param env [Hash] the build phase's environment, to know whether it runs sandboxed
+        def write(ids:, env: ENV)
+          Generation::KeysDirectory.ignore(@path, env:)
           content = "#{JSON.pretty_generate(version: VERSION, ids: ids.invert.sort.to_h)}\n"
-          Tempfile.create(['.access-ids', '.json'], directory) do |file|
-            file.write(content)
-            file.close
-            File.chmod(0o600, file.path)
-            File.rename(file.path, @path)
-          end
-          @path
+          Files::AtomicFile.write(path: @path, content:, mode: 0o600)
         end
 
         # @return [Hash{String => String}, nil] ID => name, or nil when there is no map yet
@@ -41,16 +34,6 @@ module SecureKeys
           JSON.parse(File.read(@path)).fetch('ids')
         rescue JSON::ParserError, KeyError
           nil
-        end
-
-        private
-
-        def ignore_keys_directory
-          keys_directory = File.expand_path(Generation::KEYS_DIRECTORY)
-          return unless File.expand_path(@path).start_with?("#{keys_directory}#{File::SEPARATOR}")
-
-          ignore = File.join(keys_directory, '.gitignore')
-          File.write(ignore, "*\n") unless File.exist?(ignore)
         end
       end
     end

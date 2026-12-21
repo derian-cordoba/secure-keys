@@ -97,13 +97,20 @@ module SecureKeys
             environments: environments(options),
             disable_sandboxing: options.flag?(:disable_script_sandboxing),
             redacted:,
-            strict:
+            strict:,
+            analytics: analytics_enabled?
           ).install
 
           logger.success(message: "Installed the secure-keys build phase in target '#{target_name}' (#{project})")
           logger.warning(message: "Unlinked legacy #{removed.join(', ')} from '#{target_name}'") unless removed.empty?
           logger.message(message: next_step(redacted:))
           0
+        end
+
+        # Whether .secure-keys.yml turns analytics on, so the phase must be allowed to write the ID map
+        def analytics_enabled?
+          repository = container.environment_repository
+          repository.exists? && repository.analytics.enabled
         end
 
         def uninstall(options)

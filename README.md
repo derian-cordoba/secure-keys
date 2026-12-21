@@ -166,6 +166,8 @@ flowchart TD
 
 `secure-keys source install` edits your `.xcodeproj` and is safe to run again. You can review the result with `git diff YourApp.xcodeproj`.
 
+**Both project formats are supported.** A classic `project.pbxproj` is edited with the [xcodeproj](https://github.com/CocoaPods/Xcodeproj) gem. A project saved in **Xcode 27's format** (a JSON `project.xcproj`) is edited directly: secure-keys changes only its own phase, file entry and settings, and keeps everything else in the file as it was. It then asks Xcode (`xcodebuild -convert-project`, Xcode 27.2 or later) to format the file, so `git diff` shows only those lines. Without Xcode 27.2, the file is still valid, and a warning says that Xcode will reformat it the next time it saves the project. `uninstall` and `doctor` read both formats too.
+
 ```mermaid
 flowchart LR
     subgraph target["Target YourApp: Build Phases (in order)"]
@@ -181,6 +183,8 @@ flowchart LR
 - **The phase runs on every build.** Xcode can't track changes in the Keychain or the environment, so the phase can't be skipped as up to date. It runs `secure-keys source --output "$SCRIPT_OUTPUT_FILE_0"` and adds the usual Ruby version-manager shims (rbenv, asdf, mise, Homebrew) to `PATH`.
 - **An unchanged build leaves the file alone.** Before writing, `source` renders the current values with the existing file's keys and nonces. When the result is byte-for-byte the same, the file isn't touched, so Xcode doesn't recompile it or relink the app. Any change (a value, a name, their order, `--redacted`, the access level, the type name or the secure-keys version) writes a new file with fresh random keys and nonces.
 - **The generated file stays local.** `.secure-keys/Generated/SecureKeys.swift` is git-ignored through `.secure-keys/.gitignore`, written with `0600` permissions, and replaced atomically.
+- **It works with Xcode's script sandbox** (`ENABLE_USER_SCRIPT_SANDBOXING`, on by default), which lets a phase create only the files it declares. The phase declares the generated file, `.secure-keys/.gitignore`, and `.secure-keys/access-ids.json` when analytics is on.
+- **A placeholder until the first build.** `install` writes a `SecureKeys.swift` with only a comment, so Xcode doesn't show the file as missing (in red) before you build. The first build replaces it.
 - **Build settings:**
   - `SECURE_KEYS_ENV` is set per configuration when you pass `--environments`.
   - `ENABLE_USER_SCRIPT_SANDBOXING = NO` is set when you pass `--disable-script-sandboxing`.
@@ -250,7 +254,7 @@ Remove the code that reads `SecureKeys` before the next build.
 
 ### Adding the build phase by hand
 
-`install`, `uninstall` and `doctor`'s project checks edit or read `project.pbxproj` through the [xcodeproj](https://github.com/CocoaPods/Xcodeproj) gem. **Projects saved in the Xcode 27 project format** (a `project.xcproj` instead of `project.pbxproj`) can't be opened by it yet, so `install` and `uninstall` stop with a message, and `doctor` skips the project checks with a warning. Generation itself doesn't touch the project, so a phase added by hand works the same way:
+`install` is the easy way, but generation itself doesn't touch the project, so a phase added by hand works the same way, in either project format:
 
 1. **Add the phase.** Select the app target, open **Build Phases**, click **+** → **New Run Script Phase**, name it `[secure-keys] Generate secrets`, and drag it to the top, before **Compile Sources**.
 2. **Paste the script.** Keep **Shell** as `/bin/sh`:

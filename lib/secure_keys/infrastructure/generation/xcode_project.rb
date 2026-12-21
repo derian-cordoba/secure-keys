@@ -1,42 +1,35 @@
 require 'xcodeproj'
 require_relative '../../errors'
+require_relative 'projects/pbxproj_project'
+require_relative 'projects/json_project'
 
 module SecureKeys
   module Infrastructure
     module Generation
-      # Opens an .xcodeproj with the xcodeproj gem, turning its failures into one-line errors
-      # instead of a stack trace. Every command that reads or edits a project goes through here.
+      # Opens an .xcodeproj in either project format, behind the same operations (see Projects).
+      # Every command that reads or edits a project goes through here.
       module XcodeProject
         LEGACY_FILE = 'project.pbxproj'.freeze
-        # The project file of Xcode 27's new format, which the xcodeproj gem can't read
-        NEW_FILE = 'project.xcproj'.freeze
-        MANUAL_SETUP = 'https://github.com/derian-cordoba/secure-keys#adding-the-build-phase-by-hand'.freeze
-
-        # The project only has the Xcode 27 format, so it can't be read or edited
-        class UnsupportedFormat < SecureKeys::UsageError; end
+        NEW_FILE = Projects::JSONProject::FILE_NAME
 
         module_function
 
         # @param path [String] the .xcodeproj folder
-        # @return [Xcodeproj::Project]
-        # @raise [UnsupportedFormat] when the project only has a project.xcproj
-        # @raise [SecureKeys::UsageError] when the xcodeproj gem can't open it
-        def open(path)
-          name = File.basename(path.to_s)
-          if new_format?(path)
-            raise UnsupportedFormat,
-                  "#{name} uses the Xcode 27 project format (#{NEW_FILE}), which secure-keys can't read or edit yet. " \
-                  "Add the build phase by hand: #{MANUAL_SETUP}"
-          end
+        # @param formatter [#call] formats an Xcode 27 project like Xcode (see Projects::XcodebuildFormatter)
+        # @return [Projects::PbxprojProject, Projects::JSONProject]
+        # @raise [SecureKeys::UsageError] when the project can't be read
+        def open(path, formatter: Projects::XcodebuildFormatter)
+          return Projects::JSONProject.open(path, formatter:) if json_format?(path)
 
-          ::Xcodeproj::Project.open(path)
+          Projects::PbxprojProject.new(::Xcodeproj::Project.open(path))
         rescue ::Xcodeproj::Informative => e
           # The gem colors its messages and prefixes them with [!]
-          raise SecureKeys::UsageError, "Can't open #{name}: #{e.message.gsub(/\e\[[\d;]*m/, '').strip.delete_prefix('[!]').strip}"
+          raise SecureKeys::UsageError, "Can't open #{File.basename(path.to_s)}: #{e.message.gsub(/\e\[[\d;]*m/, '').strip.delete_prefix('[!]').strip}"
         end
 
-        # @return [Boolean] whether +path+ has a project.xcproj and no project.pbxproj
-        def new_format?(path)
+        # @return [Boolean] whether +path+ has a project.xcproj and no project.pbxproj. Xcode treats a
+        #   project with both as invalid; secure-keys then keeps reading project.pbxproj, as before 3.3.
+        def json_format?(path)
           !File.exist?(File.join(path.to_s, LEGACY_FILE)) && File.exist?(File.join(path.to_s, NEW_FILE))
         end
       end

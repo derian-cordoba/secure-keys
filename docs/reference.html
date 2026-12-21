@@ -156,7 +156,7 @@ secure-keys doctor (environment 'development', Keychain, identifier: my-app-dev)
     <tr><td><code>type 'SecureKeys' has no member 'x'</code></td><td>The environment of this configuration doesn't list <code>x</code>, or the stored name differs (an acronym becomes <code>Id</code>)</td></tr>
     <tr><td><code>Secret 'x' looks like a …</code></td><td>Move that key to your server and list it under <code>server_only</code>, or pass <code>--allow-production</code> if embedding it is intended</td></tr>
     <tr><td>Unrelated deprecations fail the build after <code>--strict</code></td><td>Strict mode covers the whole target. Fix them, or use <code>--redacted</code></td></tr>
-    <tr><td><code>… uses the Xcode 27 project format (project.xcproj)</code></td><td><a href="https://github.com/derian-cordoba/secure-keys#adding-the-build-phase-by-hand">Add the build phase by hand</a>; generation works as usual</td></tr>
+    <tr><td><code>Couldn't run Xcode 27.2 or later to format …</code></td><td>The <code>project.xcproj</code> is valid but not in Xcode's layout, so the diff is larger. Select Xcode 27.2 or later with <code>xcode-select</code> and run <code>install</code> again, or let Xcode reformat it when it next saves the project</td></tr>
     <tr><td><code>xcodebuild</code> fails with a Command Line Tools error</td><td><code>sudo xcode-select -s /Applications/Xcode.app</code></td></tr>
   </tbody>
 </table></div>

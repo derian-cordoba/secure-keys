@@ -67,15 +67,14 @@ describe('secure-keys doctor') do
     expect(log).to(include('✓ apiKey   environment variable APIKEY', 'No .xcodeproj in this folder', 'All checks passed'))
   end
 
-  it('should warn, not fail, when the project uses the Xcode 27 format, since a phase added by hand still works') do
-    FileUtils.mkdir_p(File.join(dir, 'App.xcodeproj'))
-    File.write(File.join(dir, 'App.xcodeproj/project.xcproj'), "{}\n")
+  it('should check a project in the Xcode 27 format') do
+    FileUtils.cp_r(File.expand_path('../../../fixtures/xcode27/Sample.xcodeproj', __dir__), dir)
 
     log, code = run
 
-    expect(code).to(eq(0), log)
-    expect(log).to(include('! App.xcodeproj uses the Xcode 27 project format (project.xcproj)'))
-    expect(log).not_to(include('from /'))
+    expect(code).to(eq(1), log)
+    expect(log).to(include('Sample.xcodeproj', 'No target has the secure-keys build phase'))
+    expect(log).not_to(include('project.xcproj', 'from /'))
   end
 
   it('should exit 1 and point at the variable to export when a secret is missing, without printing values') do

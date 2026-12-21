@@ -46,6 +46,24 @@ describe(SecureKeys::Infrastructure::Generation::SourceFile) do
     expect(File.read('.secure-keys/.gitignore')).to(eq("custom\n"))
   end
 
+  it('should warn, not fail, when a sandboxed phase may not create .secure-keys/.gitignore') do
+    allow(SecureKeys::Support::Logger).to(receive(:warning))
+    env = { 'ENABLE_USER_SCRIPT_SANDBOXING' => 'YES', 'SCRIPT_OUTPUT_FILE_COUNT' => '1', 'SCRIPT_OUTPUT_FILE_0' => File.expand_path(described_class::DEFAULT_PATH) }
+
+    writer.write(path: described_class::DEFAULT_PATH, content: 'swift', env:)
+
+    expect(File.read(described_class::DEFAULT_PATH)).to(eq('swift'))
+    expect(File.exist?('.secure-keys/.gitignore')).to(be(false))
+    expect(SecureKeys::Support::Logger).to(have_received(:warning).with(message: %r{can't create \.secure-keys/\.gitignore.+source install}))
+  end
+
+  it('should write a placeholder only when there is no file yet') do
+    expect(writer.write_placeholder(path: described_class::DEFAULT_PATH)).to(be(true))
+    expect(writer.write_placeholder(path: described_class::DEFAULT_PATH)).to(be(false))
+    expect(File.read(described_class::DEFAULT_PATH)).to(eq(described_class::PLACEHOLDER))
+    expect(writer.read(path: described_class::DEFAULT_PATH)).to(be_nil)
+  end
+
   it('should not add a .gitignore when writing outside .secure-keys') do
     writer.write(path: 'Sources/SecureKeys.swift', content: 'swift')
 

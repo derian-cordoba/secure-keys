@@ -1,8 +1,10 @@
 require_relative '../../errors'
+require_relative '../../support/logger'
 require 'pathname'
-require 'xcodeproj'
+require_relative '../analytics/id_map'
 require_relative 'paths'
 require_relative 'source_file'
+require_relative 'strict_flags'
 require_relative 'xcode_project'
 
 module SecureKeys
@@ -11,14 +13,19 @@ module SecureKeys
       # Adds (or updates) a Run Script phase that regenerates the encrypted Swift
       # source on every build, and adds that file to the target's Compile Sources.
       # Running it again is safe: the phase and the file reference are reused.
+      # Works on both project formats through XcodeProject.
       class BuildPhaseInstaller
         PHASE_NAME = '[secure-keys] Generate secrets'.freeze
         CONFIG_FILE = '.secure-keys.yml'.freeze
         DEFAULT_COMMAND = 'secure-keys'.freeze
+        STRICT_FLAGS = StrictFlags::FLAGS
 
-        # Turns the deprecation guards of redacted mode into build errors (SE-0443, Swift 6.1)
-        STRICT_FLAGS = '-Werror DeprecatedDeclaration'.freeze
+        # Other files the phase writes. Xcode's user script sandbox (on by default) lets a phase
+        # create only the files it declares as outputs; SCRIPT_OUTPUT_FILE_0 stays the generated file.
+        IGNORE_OUTPUT = "$(SRCROOT)/#{KEYS_DIRECTORY}/.gitignore".freeze
+        ANALYTICS_OUTPUT = "$(SRCROOT)/#{Analytics::IdMap::DEFAULT_PATH}".freeze
 
+        # The generated `SecureKeys` type would clash with the legacy framework module
         LEGACY_FRAMEWORK = /\ASecureKeys(?:-.+)?\.xcframework\z/
 
         # Xcode does not load the user's shell profile, so make common Ruby version
@@ -37,6 +44,8 @@ module SecureKeys
         # @param disable_sandboxing [Boolean] turn off ENABLE_USER_SCRIPT_SANDBOXING for the target
         # @param redacted [Boolean] generate `SecureKeys.Secret` values (`source --redacted`)
         # @param strict [Boolean] add STRICT_FLAGS to OTHER_SWIFT_FLAGS
+        # @param analytics [Boolean] analytics is on in .secure-keys.yml, so the phase writes the ID map
+        # @param formatter [#call] formats an Xcode 27 project like Xcode (see Projects::XcodebuildFormatter)
         def initialize(
           project_path:,
           target_name:,
@@ -45,7 +54,9 @@ module SecureKeys
           environments: {},
           disable_sandboxing: false,
           redacted: false,
-          strict: false
+          strict: false,
+          analytics: false,
+          formatter: Projects::XcodebuildFormatter
         )
           @project_path = project_path
           @target_name = target_name
@@ -55,39 +66,37 @@ module SecureKeys
           @disable_sandboxing = disable_sandboxing
           @redacted = redacted
           @strict = strict
+          @analytics = analytics
+          @formatter = formatter
         end
 
+        # @return [Array<String>] the legacy framework names that were unlinked
+        # @raise [SecureKeys::UsageError] when the target does not exist
         def install
-          project = XcodeProject.open(@project_path)
-          target = project.targets.find { |candidate| candidate.name == @target_name }
-          raise SecureKeys::UsageError, "Target '#{@target_name}' was not found in #{@project_path}" unless target
+          project = XcodeProject.open(@project_path, formatter: @formatter)
+          raise SecureKeys::UsageError, "Target '#{@target_name}' was not found in #{@project_path}" unless project.target?(@target_name)
 
-          configure_phase(target:)
-          add_source(project:, target:)
-          configure_settings(target:)
-          removed = remove_legacy_frameworks(project:, target:)
-          project.save
+          # Generate before anything is compiled
+          project.put_script_phase_first(@target_name, phase)
+          project.add_compiled_file(@target_name, relative_output) unless project.compiled?(@target_name, relative_output)
+
+          configure_settings(project)
+          removed = project.unlink_frameworks(@target_name, LEGACY_FRAMEWORK)
+          warn_unformatted if project.save == :unformatted
+          # Until the first build, Xcode would show the generated file as missing
+          SourceFile.new.write_placeholder(path: File.join(project_directory, relative_output))
           removed
         end
 
         private
 
-        def configure_phase(target:)
-          phase = target.shell_script_build_phases.find { |candidate| candidate.name == PHASE_NAME } ||
-                  target.new_shell_script_build_phase(PHASE_NAME)
-
-          phase.shell_path = '/bin/sh'
-          phase.shell_script = script
-          phase.input_paths = input_paths
-          phase.output_paths = ["$(SRCROOT)/#{@output}"]
-          # Secrets live in the Keychain or the environment, which Xcode cannot track,
-          # so the phase runs on every build.
-          phase.always_out_of_date = '1'
-          phase.show_env_vars_in_log = '0'
-
-          # Generate before anything is compiled.
-          target.build_phases.delete(phase)
-          target.build_phases.unshift(phase)
+        def phase
+          Projects::ScriptPhase.new(
+            name: PHASE_NAME,
+            script:,
+            input_paths:,
+            output_paths: ["$(SRCROOT)/#{@output}", IGNORE_OUTPUT, (ANALYTICS_OUTPUT if @analytics)].compact
+          )
         end
 
         def input_paths
@@ -105,62 +114,23 @@ module SecureKeys
           SH
         end
 
-        def add_source(project:, target:)
-          absolute = Pathname.new(File.join(project_directory, @output)).expand_path
-          return if target.source_build_phase.files_references.compact.any? { |ref| ref.real_path.expand_path == absolute }
-
-          reference = project.files.find { |ref| ref.real_path.expand_path == absolute }
-          reference ||= project.main_group.new_reference(absolute.relative_path_from(Pathname.new(project_directory).expand_path).to_s)
-          target.source_build_phase.add_file_reference(reference, true)
+        def configure_settings(project)
+          project.update_target_setting(@target_name, 'SECURE_KEYS_ENV') { |configuration, value| @environments.fetch(configuration, value) }
+          project.update_target_setting(@target_name, 'ENABLE_USER_SCRIPT_SANDBOXING') { |_, value| @disable_sandboxing ? 'NO' : value }
+          project.update_target_setting(@target_name, 'OTHER_SWIFT_FLAGS') { |_, value| @strict ? StrictFlags.add(value) : value }
         end
 
-        def configure_settings(target:)
-          target.build_configurations.each do |configuration|
-            settings = configuration.build_settings
-            environment = @environments[configuration.name]
-            settings['SECURE_KEYS_ENV'] = environment if environment
-            settings['ENABLE_USER_SCRIPT_SANDBOXING'] = 'NO' if @disable_sandboxing
-            settings['OTHER_SWIFT_FLAGS'] = strict_flags(settings['OTHER_SWIFT_FLAGS']) if @strict
-          end
+        def warn_unformatted
+          Support::Logger.warning(
+            message: "Couldn't run Xcode 27.2 or later to format #{File.basename(@project_path)}; " \
+                     'the project is valid, and Xcode reformats it the next time it saves'
+          )
         end
 
-        # Append STRICT_FLAGS once, keeping existing flags (string or array form)
-        def strict_flags(current)
-          flags = Array(current).join(' ').strip
-          flags = '$(inherited)' if flags.empty?
-          flags.include?(STRICT_FLAGS) ? flags : "#{flags} #{STRICT_FLAGS}"
-        end
-
-        # The generated `SecureKeys` type would clash with the legacy framework module.
-        # @return [Array<String>] the framework names that were unlinked
-        def remove_legacy_frameworks(project:, target:)
-          names = target.frameworks_build_phase.files_references.compact
-                        .map { |reference| File.basename(reference.path.to_s) }
-                        .grep(LEGACY_FRAMEWORK).uniq
-          names.each { |name| unlink_framework(project:, target:, filename: name) }
-          names
-        end
-
-        # Drops a framework from the target's link phase and its Embed Frameworks (copy files) phases,
-        # its FRAMEWORK_SEARCH_PATHS entries, and its file reference once only groups still point at
-        # it (another target may still link it). Embedding is Xcode's default for an XCFramework; a
-        # left-over embed entry would fail the next build on a file that no longer exists.
-        def unlink_framework(project:, target:, filename:)
-          [target.frameworks_build_phase, *target.copy_files_build_phases].each do |phase|
-            phase.files.to_a.each do |file|
-              file.remove_from_project if File.basename(file.file_ref&.path.to_s) == filename
-            end
-          end
-
-          project.files.select { |reference| File.basename(reference.path.to_s) == filename }.each do |reference|
-            reference.remove_from_project if reference.referrers.all? { |owner| owner.isa == 'PBXGroup' }
-          end
-
-          target.build_configurations.each do |configuration|
-            paths = configuration.build_settings['FRAMEWORK_SEARCH_PATHS']
-            retained = Array(paths).reject { |path| File.basename(path.delete('"')) == filename }
-            configuration.build_settings['FRAMEWORK_SEARCH_PATHS'] = retained if retained != Array(paths)
-          end
+        # The generated file, relative to the project folder
+        def relative_output
+          directory = Pathname.new(project_directory).expand_path
+          directory.join(@output).expand_path.relative_path_from(directory).to_s
         end
 
         def project_directory

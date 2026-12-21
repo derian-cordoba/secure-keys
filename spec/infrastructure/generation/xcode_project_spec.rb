@@ -13,33 +13,33 @@ describe(SecureKeys::Infrastructure::Generation::XcodeProject) do
   # What Xcode 27 leaves in a project saved in its new format: no project.pbxproj
   def xcode27_project
     FileUtils.mkdir_p(project_path)
-    File.write(File.join(project_path, 'project.xcproj'), "{}\n")
+    File.write(File.join(project_path, 'project.xcproj'), %({ "targets": [ { "name": "App", }, ], }\n))
   end
 
-  it('should open a project.pbxproj project') do
+  it('should open a project.pbxproj project with the xcodeproj gem') do
     Xcodeproj::Project.new(project_path).tap { |project| project.new_target(:application, 'App', :ios, '16.0') }.save
 
-    expect(described_class.open(project_path).targets.map(&:name)).to(eq(['App']))
+    project = described_class.open(project_path)
+
+    expect(project).to(be_a(SecureKeys::Infrastructure::Generation::Projects::PbxprojProject))
+    expect(project.target_names).to(eq(['App']))
   end
 
-  it('should refuse a project in the Xcode 27 format with a one-line error that points at the manual setup') do
+  it('should open a project in the Xcode 27 format as a JSONProject') do
     xcode27_project
-    message = "App.xcodeproj uses the Xcode 27 project format (project.xcproj), which secure-keys can't read or edit yet. " \
-              'Add the build phase by hand: https://github.com/derian-cordoba/secure-keys#adding-the-build-phase-by-hand'
 
-    expect { described_class.open(project_path) }.to(
-      raise_error(described_class::UnsupportedFormat, message) do |error|
-        expect(error).to(be_a(SecureKeys::UsageError))
-      end
-    )
+    project = described_class.open(project_path)
+
+    expect(project).to(be_a(SecureKeys::Infrastructure::Generation::Projects::JSONProject))
+    expect(project.target_names).to(eq(['App']))
   end
 
   it('should still open the project.pbxproj when a project has both files') do
     Xcodeproj::Project.new(project_path).save
     File.write(File.join(project_path, 'project.xcproj'), "{}\n")
 
-    expect(described_class.new_format?(project_path)).to(be(false))
-    expect { described_class.open(project_path) }.not_to(raise_error)
+    expect(described_class.json_format?(project_path)).to(be(false))
+    expect(described_class.open(project_path)).to(be_a(SecureKeys::Infrastructure::Generation::Projects::PbxprojProject))
   end
 
   it("should turn the xcodeproj gem's errors into a one-line usage error") do
