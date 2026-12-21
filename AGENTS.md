@@ -61,7 +61,7 @@ script/test-xcode                                   # full Xcode only; also runs
 gem build secure-keys.gemspec                       # check packaging
 ```
 
-CI (`.github/workflows/tests.yml`) runs RSpec, `script/test-xcode` and the macro package tests on macOS. The `tests` check is required on `main`. To save macOS minutes, a `changes` job on Linux skips it (a skipped job counts as passed) unless the change touches Ruby, `lib/`, `bin/`, `spec/`, `swift/`, `fixtures/` (except Markdown), `script/test-xcode`, the dependencies or the workflow itself; widen its pattern when the tests start depending on another path.
+CI (`.github/workflows/tests.yml`) runs RSpec, `script/test-xcode` and the macro package tests on macOS. The `tests` check is required on `main`. To save macOS minutes, its `paths:` filter runs it only when a change touches Ruby, `lib/`, `bin/`, `spec/`, `swift/`, `fixtures/` (except Markdown), `script/test-xcode`, the dependencies or the workflow itself; widen it when the tests start depending on another path. A pull request outside those paths gets no `tests` check at all.
 
 ## Testing notes
 

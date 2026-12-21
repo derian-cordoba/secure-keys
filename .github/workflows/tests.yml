@@ -1,11 +1,30 @@
 name: Tests
 
+# macOS minutes are expensive, so the tests run only when a change can affect them
 on:
   push:
     branches:
       - main
+    paths: &paths
+      # Ruby code and specs, the Swift templates and macros, the fixtures that script/test-xcode
+      # builds, the dependencies, and this workflow
+      - "**.rb"
+      - lib/**
+      - bin/**
+      - spec/**
+      - swift/**
+      - fixtures/**
+      - "!fixtures/**.md"
+      - script/test-xcode
+      - Gemfile
+      - Gemfile.lock
+      - "*.gemspec"
+      - .ruby-version
+      - .rspec
+      - .github/workflows/tests.yml
 
   pull_request:
+    paths: *paths
 
   workflow_dispatch:
     inputs:
@@ -19,46 +38,7 @@ on:
         type: boolean
 
 jobs:
-  # macOS minutes are expensive, so the tests run only when a change can affect them. `tests` is a
-  # required check: a skipped job counts as passed, while a workflow that never starts would block
-  # the merge, hence this job instead of a paths filter on the trigger.
-  changes:
-    runs-on: ubuntu-latest
-    outputs:
-      run: ${{ steps.filter.outputs.run }}
-
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Look for changes that the tests cover
-        id: filter
-        env:
-          EVENT: ${{ github.event_name }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          # Ruby code and specs, the Swift templates and macros, the fixtures that script/test-xcode
-          # builds, the dependencies, and this workflow
-          pattern='^(.*\.rb|lib/.*|bin/.*|spec/.*|swift/.*|fixtures/.*|script/test-xcode|Gemfile|Gemfile\.lock|.*\.gemspec|\.ruby-version|\.rspec|\.github/workflows/tests\.yml)$'
-
-          if [ "$EVENT" = workflow_dispatch ]; then
-            run=true
-          elif ! files=$(git diff --name-only "${BASE}...${HEAD}" 2>/dev/null); then
-            # A first push or a force push leaves no base to compare with
-            run=true
-          elif grep -Ev '\.md$' <<< "$files" | grep -E "$pattern" > /dev/null; then
-            run=true
-          else
-            run=false
-            echo "No Ruby, Swift, fixture or dependency changes; skipping the tests"
-          fi
-          echo "run=${run}" >> "$GITHUB_OUTPUT"
-
   tests:
-    needs: changes
-    if: needs.changes.outputs.run == 'true'
     runs-on: ${{ inputs.runs-on || vars.RUNS_ON || 'macos-latest' }}
 
     steps:
