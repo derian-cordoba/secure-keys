@@ -1,0 +1,186 @@
+name: secure-keys
+description: Install secure-keys, point the Xcode build phase at it, and check the secrets before the build
+author: derian-cordoba
+
+branding:
+  icon: lock
+  color: blue
+
+inputs:
+  version:
+    description: >-
+      The gem version to install, such as 3.4.0. By default it follows the action's ref: @v3.4.0
+      installs 3.4.0, @v3 the latest 3.x, and anything else the latest release. Ignored when
+      secure-keys comes from your Gemfile.lock.
+    required: false
+    default: ""
+  install:
+    description: >-
+      auto (the default) runs secure-keys through Bundler when your Gemfile.lock lists it, and
+      installs the gem otherwise. bundler or gem forces one of them.
+    required: false
+    default: auto
+  ruby-version:
+    description: >-
+      The Ruby to set up (3.3 or later). By default, the one in .ruby-version or .tool-versions in
+      working-directory, or 3.3.
+    required: false
+    default: ""
+  setup-ruby:
+    description: Set up Ruby with ruby/setup-ruby. Pass false when an earlier step already did.
+    required: false
+    default: "true"
+  doctor:
+    description: >-
+      Run `secure-keys doctor` before the build. It fails with every missing secret at once,
+      without printing values, so set the secrets on the job, not only on the build step.
+    required: false
+    default: "true"
+  target:
+    description: The app target that doctor checks (`--target`). Needed when the project has several.
+    required: false
+    default: ""
+  environment:
+    description: The environment in .secure-keys.yml that doctor checks (`--env`).
+    required: false
+    default: ""
+  working-directory:
+    description: The folder with your .xcodeproj (and Gemfile, if you use one).
+    required: false
+    default: .
+
+outputs:
+  command:
+    description: The command the build phase runs, also exported as SECURE_KEYS_COMMAND
+    value: ${{ steps.install.outputs.command }}
+  version:
+    description: The secure-keys version in use
+    value: ${{ steps.install.outputs.version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Choose how to install secure-keys
+      id: resolve
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        INSTALL: ${{ inputs.install }}
+        INPUT_RUBY_VERSION: ${{ inputs.ruby-version }}
+      run: |
+        set -euo pipefail
+
+        gemfile="${BUNDLE_GEMFILE:-$PWD/Gemfile}"
+        case "$INSTALL" in
+          auto)
+            if [ -f "${gemfile}.lock" ] && grep -Eq '^    secure-keys \(' "${gemfile}.lock"; then
+              mode=bundler
+            else
+              mode=gem
+            fi
+            ;;
+          bundler)
+            if [ ! -f "${gemfile}.lock" ]; then
+              echo "::error::install: bundler needs a Gemfile.lock in $(pwd) (or BUNDLE_GEMFILE)"
+              exit 1
+            fi
+            mode=bundler
+            ;;
+          gem) mode=gem ;;
+          *)
+            echo "::error::install must be auto, bundler or gem, got '${INSTALL}'"
+            exit 1
+            ;;
+        esac
+
+        # ruby/setup-ruby reads .ruby-version and .tool-versions itself when asked for 'default'
+        if [ -n "$INPUT_RUBY_VERSION" ]; then
+          ruby_version="$INPUT_RUBY_VERSION"
+        elif [ -f .ruby-version ] || { [ -f .tool-versions ] && grep -q '^ruby ' .tool-versions; }; then
+          ruby_version=default
+        else
+          ruby_version=3.3
+        fi
+
+        {
+          echo "mode=${mode}"
+          echo "gemfile=${gemfile}"
+          echo "ruby-version=${ruby_version}"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Set up Ruby
+      if: inputs.setup-ruby == 'true'
+      uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+      with:
+        ruby-version: ${{ steps.resolve.outputs.ruby-version }}
+        bundler-cache: ${{ steps.resolve.outputs.mode == 'bundler' }}
+        working-directory: ${{ inputs.working-directory }}
+
+    - name: Install secure-keys
+      id: install
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        MODE: ${{ steps.resolve.outputs.mode }}
+        GEMFILE: ${{ steps.resolve.outputs.gemfile }}
+        INPUT_VERSION: ${{ inputs.version }}
+        ACTION_REF: ${{ github.action_ref }}
+      run: |
+        set -euo pipefail
+
+        if [ "$MODE" = bundler ]; then
+          # setup-ruby installed the bundle when it ran; otherwise install it here
+          BUNDLE_GEMFILE="$GEMFILE" bundle check > /dev/null || BUNDLE_GEMFILE="$GEMFILE" bundle install
+
+          # The build phase runs from $SRCROOT, so name the Gemfile explicitly
+          echo "BUNDLE_GEMFILE=${GEMFILE}" >> "$GITHUB_ENV"
+
+          command="bundle exec secure-keys"
+          version=$(BUNDLE_GEMFILE="$GEMFILE" bundle exec secure-keys --version | sed 's/^.* v//')
+        else
+          if [ -n "$INPUT_VERSION" ]; then
+            requirement="$INPUT_VERSION"
+          elif [[ "$ACTION_REF" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            requirement="${BASH_REMATCH[1]}"
+          elif [[ "$ACTION_REF" =~ ^v([0-9]+)$ ]]; then
+            requirement="~> ${BASH_REMATCH[1]}.0"
+          else
+            requirement=">= 0"
+          fi
+
+          gem install secure-keys --version "$requirement" --no-document
+
+          version=$(ruby -e 'print Gem::Specification.find_by_name("secure-keys", ARGV[0]).version' "$requirement")
+
+          # RubyGems' wrapper, by absolute path: its shebang names this Ruby, so the build phase
+          # doesn't depend on PATH
+          command="$(ruby -e 'print Gem.bindir')/secure-keys"
+        fi
+
+        {
+          echo "SECURE_KEYS_COMMAND=${command}"
+          echo "SECURE_KEYS_CI=true"
+        } >> "$GITHUB_ENV"
+
+        {
+          echo "command=${command}"
+          echo "version=${version}"
+        } >> "$GITHUB_OUTPUT"
+
+        echo "secure-keys ${version} (${MODE}): the build phase runs '${command}'"
+
+    - name: Check the secrets and the Xcode integration
+      if: inputs.doctor == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        TARGET: ${{ inputs.target }}
+        ENVIRONMENT: ${{ inputs.environment }}
+      run: |
+        set -euo pipefail
+
+        args=(doctor)
+        if [ -n "$TARGET" ]; then args+=(--target "$TARGET"); fi
+        if [ -n "$ENVIRONMENT" ]; then args+=(--env "$ENVIRONMENT"); fi
+        # SECURE_KEYS_COMMAND is "bundle exec secure-keys" or a path, never user input
+        $SECURE_KEYS_COMMAND "${args[@]}"

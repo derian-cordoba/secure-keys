@@ -254,6 +254,26 @@ jobs:
               --generate-notes
           fi
 
+      # Projects use the GitHub Action (action.yml) as derian-cordoba/secure-keys@v3, which must
+      # follow the newest 3.x release. A by-hand run for an older version leaves it alone.
+      - name: Move the major version tag
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          major="v${VERSION%%.*}"
+          newest=$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/${major}." --jq '.[].ref' \
+            | sed 's|^refs/tags/v||' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+
+          if [ "$newest" != "$VERSION" ]; then
+            echo "v${newest} is newer than v${VERSION}; ${major} stays where it is"
+          elif gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${major}" > /dev/null 2>&1; then
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/${major}" -f sha="$SHA" -F force=true > /dev/null
+            echo "Moved ${major} to v${VERSION}"
+          else
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" -f ref="refs/tags/${major}" -f sha="$SHA" > /dev/null
+            echo "Created ${major} at v${VERSION}"
+          fi
+
       - name: Update the Homebrew formula
         env:
           # Preferably a fine-grained token with Contents: write on the tap repository only.

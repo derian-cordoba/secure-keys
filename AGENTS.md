@@ -43,6 +43,8 @@ swift/SecureKeysMacros/         optional Swift macro package with its own tests
 script/test-xcode               builds fixtures/SwiftUIApp with real xcodebuild (needs full Xcode; the
                                 project.xcproj variant needs Xcode 27.2+ and is skipped before)
 script/test-docker              RuboCop + RSpec on Linux in an offline container
+action.yml                      the GitHub Action (derian-cordoba/secure-keys@v3): sets up Ruby, installs the gem or
+                                uses Bundler, exports SECURE_KEYS_COMMAND, runs doctor; tested by workflows/action.yml
 docs/                           the GitHub Pages site (*.html, assets/, examples/), design notes
 ```
 
@@ -59,7 +61,7 @@ script/test-xcode                                   # full Xcode only; also runs
 gem build secure-keys.gemspec                       # check packaging
 ```
 
-CI (`.github/workflows/tests.yml`) runs RSpec, `script/test-xcode` and the macro package tests on macOS. The `tests` check is required on `main`.
+CI (`.github/workflows/tests.yml`) runs RSpec, `script/test-xcode` and the macro package tests on macOS. The `tests` check is required on `main`. To save macOS minutes, a `changes` job on Linux skips it (a skipped job counts as passed) unless the change touches Ruby, `lib/`, `bin/`, `spec/`, `swift/`, `fixtures/` (except Markdown), `script/test-xcode`, the dependencies or the workflow itself; widen its pattern when the tests start depending on another path.
 
 ## Testing notes
 
@@ -133,6 +135,7 @@ Templates use `<#placeholder#>` markers filled by `infrastructure/generation/sou
    - pushes to RubyGems with **trusted publishing** (OIDC, no API key) and a Sigstore attestation;
    - mirrors to GitHub Packages with `GITHUB_TOKEN` (non-blocking);
    - creates the `vX.Y.Z` tag and the GitHub Release with the gem, SBOM, `SHA256SUMS` and Sigstore bundle;
+   - moves the major tag (`v3`) that the GitHub Action is used by, unless a newer release in that major exists;
    - bumps the Homebrew formula with `HOMEBREW_TAP_TOKEN` (falls back to `GH_PAT`).
 
    The job is safe to re-run: when the version is already on RubyGems, it downloads that gem instead of pushing, and only completes the missing steps. Re-running a run uses the workflow as it was at that commit, so when the fix is in the workflow itself, merge the fix and start the workflow by hand from `main` with the version (`gh workflow run publish-gem.yml --ref main -f version=X.Y.Z`); it still checks that the version matches `lib/version.rb`. Actions are pinned to commit SHAs; Dependabot updates them.

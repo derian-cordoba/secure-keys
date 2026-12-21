@@ -146,27 +146,25 @@ secure-keys env diff development production</code></pre></div>
 <div class="code"><div class="code-title"><span>.github/workflows/ios.yml</span></div><pre><code data-lang="yaml">jobs:
   build:
     runs-on: macos-latest
+    env:
+      SECURE_KEYS_IDENTIFIER: apiKey,mapsKey     # list of names (not needed with .secure-keys.yml)
+      APIKEY: ${{ secrets.APP_API_KEY }}
+      MAPSKEY: ${{ secrets.APP_MAPS_KEY }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: ruby/setup-ruby@v1
+      - uses: actions/checkout@v5
+      - uses: derian-cordoba/secure-keys@v3      # installs it, and fails fast if a variable is missing
         with:
-          bundler-cache: true
+          target: MyApp
 
       - name: Build
-        env:
-          SECURE_KEYS_IDENTIFIER: apiKey,mapsKey       # list of names (not needed with .secure-keys.yml)
-          SECURE_KEYS_COMMAND: bundle exec secure-keys
-          APIKEY: ${{ secrets.APP_API_KEY }}
-          MAPSKEY: ${{ secrets.APP_MAPS_KEY }}
         run: |
-          bundle exec secure-keys doctor   # fails fast if a variable is missing
           xcodebuild -project MyApp.xcodeproj -scheme MyApp \
             -destination 'generic/platform=iOS Simulator' build
 
       - name: No secrets in code or logs
         run: |
-          bundle exec secure-keys validate scan
-          bundle exec secure-keys validate lint</code></pre></div>
+          $SECURE_KEYS_COMMAND validate scan
+          $SECURE_KEYS_COMMAND validate lint</code></pre></div>
 <p>To keep values in a dotenv file instead, pass <code>--env-file .env.development</code> or set <code>SECURE_KEYS_ENV_FILE</code>; real environment variables still win. Since 3.0, a <code>.env</code> in the project folder is never loaded implicitly. <a href="recipes.html#github-actions">Recipes</a> has SARIF upload, OIDC and secret manager setups.</p>
 
 <h2 id="logs">Keep secrets out of logs</h2>
