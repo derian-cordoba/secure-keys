@@ -192,19 +192,21 @@ describe('secure-keys source') do
       expect(log).to(include("Target 'Nope' was not found"))
     end
 
-    it('should explain, without a stack trace, that an Xcode 27 project can not be edited yet') do
+    it('should install into and uninstall from a project in the Xcode 27 format') do
       FileUtils.rm_rf(File.join(dir, 'App.xcodeproj'))
-      FileUtils.mkdir_p(File.join(dir, 'App.xcodeproj'))
-      File.write(File.join(dir, 'App.xcodeproj/project.xcproj'), "{}\n")
+      FileUtils.cp_r(File.expand_path('../../../fixtures/xcode27/Sample.xcodeproj', __dir__), dir)
+      project = File.join(dir, 'Sample.xcodeproj/project.xcproj')
 
-      %w[install uninstall].each do |subcommand|
-        log, code = run(subcommand, '--target', 'App')
+      log, code = run('install', '--target', 'Sample')
 
-        expect(code).to(eq(1), log)
-        expect(log).to(include('App.xcodeproj uses the Xcode 27 project format (project.xcproj)', '#adding-the-build-phase-by-hand'))
-        expect(log).not_to(include('from /', 'Xcodeproj::Informative'))
-        expect(log.lines.count).to(eq(1), log)
-      end
+      expect(code).to(eq(0), log)
+      expect(log).to(include("Installed the secure-keys build phase in target 'Sample' (Sample.xcodeproj)"))
+      expect(JSON.parse(File.read(project), allow_trailing_comma: true).dig('targets', 0, 'build-phases', 0, 'name')).to(eq('[secure-keys] Generate secrets'))
+
+      log, code = run('uninstall', '--target', 'Sample')
+
+      expect(code).to(eq(0), log)
+      expect(JSON.parse(File.read(project), allow_trailing_comma: true).dig('targets', 0, 'build-phases')).to(eq(%w[compile-sources frameworks resources]))
     end
 
     it('should exit 1 for a malformed --environments map') do

@@ -8,3 +8,6 @@ secure-keys-*.gem
 
 # Code covarage files
 coverage/
+
+# script/test-xcode workspaces
+/.test-xcode.*/

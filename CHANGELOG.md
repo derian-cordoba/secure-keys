@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Features
+
+- **Xcode 27 projects.** `source install`, `source uninstall` and `doctor` now work with projects saved in Xcode 27's project format, a JSON `project.xcproj`, which the xcodeproj gem can't read. secure-keys edits only its own phase, file entry and build settings, keeps the rest of the file as it was, and asks Xcode 27.2 or later to format it, so `git diff` shows only those lines. Before, these commands stopped with a message asking you to add the build phase by hand.
+
+### Fixes
+
+- **Builds with Xcode's script sandbox no longer fail.** With `ENABLE_USER_SCRIPT_SANDBOXING = YES`, Xcode's default, the phase may only create the files it declares as outputs. Generation wrote a temporary file next to `SecureKeys.swift` and created `.secure-keys/.gitignore`, and the sandbox denied both (`Sandbox: ruby deny(1) file-write-create`). The temporary file now goes to the system's temporary folder, and `source install` declares `.secure-keys/.gitignore` (and the analytics ID map, when analytics is on) as outputs of the phase. **Run `secure-keys source install --target <target>` again** to update an existing phase. Until then, a sandboxed build skips the `.gitignore` with a warning instead of failing.
+- **`.secure-keys/.gitignore` is written when the project path goes through a symbolic link** (such as `/tmp`). It was looked up from the working folder, so it was skipped.
+- **`source install` writes a placeholder `SecureKeys.swift`**, so Xcode doesn't show the file as missing before the first build.
+- **Migrating from the XCFramework also removes it from Embed Frameworks.** `source install` unlinked a legacy `SecureKeys.xcframework` from **Link Binary With Libraries** only. When the app also embedded it (**Embed & Sign**, Xcode's default for an XCFramework), the **Embed Frameworks** entry and the file reference stayed, and the next build failed on a framework that no longer exists. Both are now removed.
+
 ### Documentation
 
 - **A new documentation site,** with a new design. The single page is now a site with a sidebar, an "On this page" list and previous/next links, in light and dark themes:
@@ -16,10 +27,6 @@
 
   Links to the old page's sections redirect to their new pages.
 - **The example projects** (`fixtures/`) use build-phase mode and safe setup scripts, and each one's README walks through it.
-
-### Fixes
-
-- **Migrating from the XCFramework also removes it from Embed Frameworks.** `source install` unlinked a legacy `SecureKeys.xcframework` from **Link Binary With Libraries** only. When the app also embedded it (**Embed & Sign**, Xcode's default for an XCFramework), the **Embed Frameworks** entry and the file reference stayed, and the next build failed on a framework that no longer exists. Both are now removed.
 
 ## 3.2.1
 

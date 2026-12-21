@@ -178,6 +178,7 @@
 			);
 			outputPaths = (
 				"$(SRCROOT)/.secure-keys/Generated/SecureKeys.swift",
+				"$(SRCROOT)/.secure-keys/.gitignore",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;

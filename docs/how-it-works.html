@@ -80,7 +80,7 @@
     <tr><td>Removes a legacy <code>SecureKeys.xcframework</code>, linked or embedded</td><td>Migrating from 2.x</td></tr>
   </tbody>
 </table></div>
-<p class="small muted">Xcode 27 projects saved in the new <code>project.xcproj</code> format can't be edited yet; <a href="https://github.com/derian-cordoba/secure-keys#adding-the-build-phase-by-hand">add the phase by hand</a>. <code>secure-keys source uninstall --target MyApp</code> reverses <code>install</code>.</p>
+<p class="small muted">It works with a classic <code>project.pbxproj</code> and with Xcode 27's JSON <code>project.xcproj</code>, where only secure-keys' own lines change. <code>secure-keys source uninstall --target MyApp</code> reverses <code>install</code>.</p>
 
 <h2 id="generated-file">Inside the generated file</h2>
 <p>This is real output for two fake values, shortened. Pick a note to see which lines it explains.</p>

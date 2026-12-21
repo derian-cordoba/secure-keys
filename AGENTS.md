@@ -26,6 +26,9 @@ lib/secure_keys/                The implementation, in layers; each folder has i
   infrastructure/               SecureKeys::Infrastructure — adapters: secrets (Keychain via Fiddle, ENV),
                                 generation (renderer, source file, build-phase installer/uninstaller),
                                 environments (YAML), scanning, diagnostics inspectors, encryption, configuration, git
+    generation/projects/        the .xcodeproj adapters behind XcodeProject.open: PbxprojProject (xcodeproj gem) and
+                                JSONProject (Xcode 27 project.xcproj; json_project/ holds Document, FileTree,
+                                BuildPhases, BuildSettings), ScriptPhase, XcodebuildFormatter
     generation/templates/build_phase/*.swift   Swift templates for build-phase mode
     analytics/                  salt store (Keychain / SECURE_KEYS_ANALYTICS_SALT), HMAC secret IDs, ID map
   interfaces/cli/               SecureKeys::CLI — App (dispatch, error handling), Command base, commands/*,
@@ -37,7 +40,8 @@ lib/secure_keys/                The implementation, in layers; each folder has i
 lib/version.rb                  SecureKeys::VERSION, the single version source
 spec/                           RSpec; mirrors lib/
 swift/SecureKeysMacros/         optional Swift macro package with its own tests
-script/test-xcode               builds fixtures/SwiftUIApp with real xcodebuild (needs full Xcode)
+script/test-xcode               builds fixtures/SwiftUIApp with real xcodebuild (needs full Xcode; the
+                                project.xcproj variant needs Xcode 27.2+ and is skipped before)
 script/test-docker              RuboCop + RSpec on Linux in an offline container
 docs/                           the GitHub Pages site (*.html, assets/, examples/), design notes
 ```
@@ -73,7 +77,7 @@ These are what `spec/generation/binary_leak_spec.rb` and `redaction_spec.rb` pro
 - **One random AES-256-GCM key per secret, stored as two XOR shares** at opposite ends of the file. Never emit a whole key as contiguous bytes.
 - **No lookup by string name.** It would require keeping names in the binary. The key-path helpers `key(for: \.name)` and `key(_:)` are the only accessors besides `SecureKeys.name`.
 - **Redacted mode:** `SecureKeys.Secret` is deliberately not `Codable`, `Equatable` or `Hashable`. Its `description`, `debugDescription` and `customMirror` stay redacted. The print, interpolation and `OSLogInterpolation` guards must stay `deprecated` (not `unavailable`; the type checker skips unavailable overloads).
-- **The generated file is git-ignored and written atomically with 0600 permissions.** Never print secret values in logs, errors or reports. Scanner reports mask matched credentials, including the whole reported line (`LineRule#redacted_line`, which `SinkRule` reuses).
+- **The generated file is git-ignored and written atomically with 0600 permissions** (`Infrastructure::Files::AtomicFile`, which stages in the system's temporary folder; see the sandbox note below). Never print secret values in logs, errors or reports. Scanner reports mask matched credentials, including the whole reported line (`LineRule#redacted_line`, which `SinkRule` reuses).
 - **The access hook exists only in analytics builds.** With analytics off, the renderer removes the `<#analytics#>` line, and the output is byte-for-byte what 3.0 produced. With analytics on, every build gets the `SecureKeys.Analytics` API so app code compiles in all configurations, but a configuration not listed gets `isActive = false`, no `_secureKeysReport` calls, no IDs and no ID map (and needs no salt). `FirebaseReporter` stays inside `#if canImport(FirebaseAnalytics)`. Every read goes through `_secureKeysReport(id)` before `_secureKeysOpen`; in redacted mode that happens inside the `Secret` closure, so it reports `reveal()`, not property access. `spec/infrastructure/generation/analytics_runtime_spec.rb` compiles and runs it.
 - **Analytics never sees a secret's value or name.** Events carry `sk_` + HMAC-SHA256(salt, name) IDs. The salt never goes into the app or a committed file, and the ID→name map lives in the git-ignored `.secure-keys/access-ids.json`. A plain hash of a name would be guessable (`apiKey`), so never drop the salt.
 - **Baseline fingerprints never include a raw value.** `Validation::Baseline.fingerprint` hashes the file, the type and the masked line. Hashing the value would commit a crackable hash of weak secrets.
@@ -96,9 +100,11 @@ Templates use `<#placeholder#>` markers filled by `infrastructure/generation/sou
 - **Diagnostics return fixes as data.** A failed `Domain::Diagnostics::Check` carries a `Fix` (`kind`, `details`); `CLI::Presenters::Fixes` turns it into the command to run. Keep CLI strings out of `application/`.
 - **CI detection counts any non-empty value** of the CI variables (Jenkins sets URLs, TeamCity a version), unless it is explicitly false (`CI=false`, `0`).
 - **Logger:** information goes to stdout; errors, warnings and deprecations go to stderr. Colors only on a terminal, and never with `NO_COLOR`.
-- **Open projects through `Infrastructure::Generation::XcodeProject.open`, never `Xcodeproj::Project.open`.** It turns the gem's errors into one-line `UsageError`s and refuses Xcode 27 projects that only have `project.xcproj`, which the gem can't read (`UnsupportedFormat`, a warning in `doctor`).
+- **Open projects through `Infrastructure::Generation::XcodeProject.open`, never `Xcodeproj::Project.open`.** It returns a `Projects::PbxprojProject` for `project.pbxproj` (turning the gem's errors into one-line `UsageError`s), or a `Projects::JSONProject` for Xcode 27's `project.xcproj`, which the gem can't read. Both answer the same operations, by target name and with paths relative to the project folder, so `BuildPhaseInstaller`, `BuildPhaseUninstaller` and `ProjectInspector` have one code path. A new operation goes into both adapters; format details never leak into those callers.
+- **`Projects::JSONProject` edits the document, never models it.** Apple publishes no schema, so it understands only the keys secure-keys touches and keeps every other key, known or not. Facts about the format: a target without `build-phases` has no phases at all; the script is one array entry per line; a setting shared by every configuration is stored once as `KEY`, others as `KEY[config=Name]`; a file is compiled through `"Target/compile-sources"` in its `target-membership`, or by sitting in a synchronized folder (`kind: folder`). `save` asks `xcodebuild -convert-project 'Xcode Project'` (Xcode 27.2+) to format the file, writes valid JSON without it, and writes nothing when nothing changed. `spec/fixtures/xcode27` holds a new Xcode 27.3 project and what Xcode itself writes after an install; regenerate them with a newer Xcode when the format changes.
 - **Xcodeproj's `PBXFileReference#build_files` forgets the remaining build files after one is removed.** Check every target's build phases before deleting a file reference (see `BuildPhaseUninstaller`).
 - **`validate scan` / `lint` read `.secure-keys-baseline.json` automatically when it exists**, and skip lines containing `secure-keys:ignore` (in `ScanSource`, so both rules honour it).
+- **Xcode's user script sandbox** (`ENABLE_USER_SCRIPT_SANDBOXING = YES`, Xcode's default) lets the phase create only its declared outputs and files in the system's temporary folder; any other write fails the build with `Sandbox: … deny file-write-create`. So the installer declares every file the phase writes (`BuildPhaseInstaller#phase`: the generated file first, as `SCRIPT_OUTPUT_FILE_0`, then `.secure-keys/.gitignore` and the analytics ID map), `AtomicFile` stages in `Dir.tmpdir`, and `KeysDirectory.ignore` skips an undeclared `.gitignore` with a warning. A new file written during the build needs the same treatment. `script/test-xcode` builds in a folder inside the repository because the temporary folder would hide a denied write.
 - **`uninstall` leaves `ENABLE_USER_SCRIPT_SANDBOXING` alone**, because `install` doesn't record whether it or the user set it to `NO`.
 
 ## Code style

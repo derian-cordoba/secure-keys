@@ -36,10 +36,10 @@ describe(SecureKeys::Infrastructure::Generation::BuildPhaseInstaller) do
     expect(target.build_phases.first.display_name).to(eq(phase_name))
   end
 
-  it('should declare the generated file as the phase output and always run') do
+  it('should declare the generated file as the first phase output, the .gitignore the sandboxed phase writes, and always run') do
     install
 
-    expect(phase.output_paths).to(eq(['$(SRCROOT)/.secure-keys/Generated/SecureKeys.swift']))
+    expect(phase.output_paths).to(eq(['$(SRCROOT)/.secure-keys/Generated/SecureKeys.swift', '$(SRCROOT)/.secure-keys/.gitignore']))
     expect(phase.always_out_of_date).to(eq('1'))
     expect(phase.shell_script).to(include('source --output "$SCRIPT_OUTPUT_FILE_0"', '${SECURE_KEYS_COMMAND:-secure-keys}'))
   end
@@ -70,8 +70,34 @@ describe(SecureKeys::Infrastructure::Generation::BuildPhaseInstaller) do
   it('should honour a custom output path and command') do
     install(output: 'Generated/Secrets.swift', command: 'bundle exec secure-keys')
 
-    expect(phase.output_paths).to(eq(['$(SRCROOT)/Generated/Secrets.swift']))
+    expect(phase.output_paths).to(eq(['$(SRCROOT)/Generated/Secrets.swift', '$(SRCROOT)/.secure-keys/.gitignore']))
     expect(phase.shell_script).to(include('${SECURE_KEYS_COMMAND:-bundle exec secure-keys}'))
+  end
+
+  it('should also declare the analytics ID map when analytics is on') do
+    install(analytics: true)
+
+    expect(phase.output_paths.last).to(eq('$(SRCROOT)/.secure-keys/access-ids.json'))
+  end
+
+  it('should write a placeholder for the generated file, git-ignored and 0600, so Xcode does not show it as missing') do
+    install
+    placeholder = File.join(dir, '.secure-keys/Generated/SecureKeys.swift')
+
+    expect(File.read(placeholder)).to(eq(SecureKeys::Infrastructure::Generation::SourceFile::PLACEHOLDER))
+    expect(File.stat(placeholder).mode & 0o777).to(eq(0o600))
+    expect(File.read(File.join(dir, '.secure-keys/.gitignore'))).to(eq("*\n"))
+    expect(SecureKeys::Infrastructure::Generation::SourceFile.new.read(path: placeholder)).to(be_nil)
+  end
+
+  it('should leave an existing generated file alone') do
+    generated = File.join(dir, '.secure-keys/Generated/SecureKeys.swift')
+    FileUtils.mkdir_p(File.dirname(generated))
+    File.write(generated, '// real output')
+
+    install
+
+    expect(File.read(generated)).to(eq('// real output'))
   end
 
   it('should map build configurations to environments through SECURE_KEYS_ENV') do
