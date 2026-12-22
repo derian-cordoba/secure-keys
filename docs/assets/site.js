@@ -26,6 +26,7 @@
     ] },
     { title: 'Guides', items: [
       { path: 'recipes.html', label: 'Recipes' },
+      { path: 'fastlane.html', label: 'fastlane' },
       { path: 'best-practices.html', label: 'Best practices' },
     ] },
     { title: 'Reference', items: [
@@ -165,6 +166,7 @@
     swift: /(\/\/[^\n]*)|("(?:[^"\\\n]|\\.)*")|(@\w+|#\w+)|\b(let|var|func|enum|struct|class|final|extension|import|private|internal|public|static|return|guard|else|if|try|in|self|true|false|nil|some|init|override|super|case|for|while)\b|\b([A-Z]\w*)\b|\b(0x[0-9a-fA-F]+|\d+(?:\.\d+)?)\b/g,
     bash: /(#[^\n]*)|("(?:[^"\\\n]|\\.)*"|'[^'\n]*')|(\$\{?\w+\}?)|\b(secure-keys|security|xcodebuild|bundle|exec|gem|brew|op|aws|vault|doppler|gh|git|npm|cd|export|source|printf|curl|jq|make|xed)\b|((?!))|(\s--?[a-zA-Z][\w-]*)/g,
     yaml: /(#[^\n]*)|("(?:[^"\\\n]|\\.)*"|'[^'\n]*')|(\$\{\{[^}]*\}\})|(^\s*-?\s*[\w.-]+(?=:))|((?!))|(\b\d+\b)/gm,
+    ruby: /(#[^\n]*)|("(?:[^"\\\n]|\\.)*"|'[^'\n]*')|(\b[a-z_]\w*:(?!:)|:[a-z_]\w*)|\b(lane|private_lane|platform|desc|do|end|if|unless|else|true|false|nil|def|require|import|module|class|return)\b|\b([A-Z]\w*)\b|(\b\d+\b)/g,
     json: /((?!))|("(?:[^"\\\n]|\\.)*")(?=\s*:)|((?!))|((?!))|("(?:[^"\\\n]|\\.)*")|(\b(?:true|false|null|\d+)\b)/g,
   };
   const CLASSES = ['t-com', 't-str', 't-attr', 't-kw', 't-ty', 't-flag'];
@@ -180,7 +182,7 @@
       const offset = groups[groups.length - 2];
       const index = groups.slice(0, 6).findIndex((g) => g !== undefined);
       let cls = CLASSES[index];
-      if (lang === 'swift' && index === 5) cls = 't-num';
+      if ((lang === 'swift' || lang === 'ruby') && index === 5) cls = 't-num';
       if (lang === 'json' && index === 1) cls = 't-ty';
       if (lang === 'json' && index === 4) cls = 't-str';
       if (lang === 'json' && index === 5) cls = 't-num';

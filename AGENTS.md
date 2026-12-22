@@ -118,7 +118,7 @@ Templates use `<#placeholder#>` markers filled by `infrastructure/generation/sou
 ## Documentation
 
 - `README.md` is the reference: update it with every CLI or behavior change.
-- **The GitHub Pages site** is static HTML in `docs/`, served as-is: `index.html` (landing), `guide.html` (step by step), `how-it-works.html`, `sources.html`, `examples/*.html` (one page per fixture), `recipes.html`, `best-practices.html`, `security.html` and `reference.html`. There is no build step and no dependency besides Google Fonts. The pages have no Jekyll front matter, so `${{ }}` and Liquid-like text stay literal.
+- **The GitHub Pages site** is static HTML in `docs/`, served as-is: `index.html` (landing), `guide.html` (step by step), `how-it-works.html`, `sources.html`, `examples/*.html` (one page per fixture), `recipes.html`, `fastlane.html` (the fastlane plugin), `best-practices.html`, `security.html` and `reference.html`. There is no build step and no dependency besides Google Fonts. The pages have no Jekyll front matter, so `${{ }}` and Liquid-like text stay literal.
   - `docs/assets/site.css` holds the shared styles, and `docs/assets/site.js` the shell. Its `NAV` list is the only place pages are listed: the sidebar and the previous and next links come from it. Its `VERSION` is the only place the site states the version. Each page sets `<html data-root>` (`.` or `..`) and `<body data-page>` (its `NAV` path).
   - `docs/assets/widgets.js` runs the interactive parts. Its lint playground mirrors the `SinkRule` patterns, so update it when that rule changes.
   - The example pages describe `fixtures/` and quote their code. Update both together.
