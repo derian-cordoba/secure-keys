@@ -221,8 +221,12 @@ describe(SecureKeys::Application::Diagnose) do
   # MARK: toolchain
 
   describe('#toolchain') do
-    def resolution(phase_path: nil, shell_path: nil)
-      SecureKeys::Infrastructure::Diagnostics::CommandResolution.new(program: 'secure-keys', phase_path:, shell_path:)
+    Candidate = SecureKeys::Infrastructure::Diagnostics::CommandCandidate
+
+    # By default, the phase's and the shell's copies, with a Ruby only running them would tell
+    def resolution(phase_path: nil, shell_path: nil, candidates: nil, **)
+      candidates ||= [phase_path, shell_path].compact.uniq.map { |path| Candidate.new(path:, ruby: nil) }
+      SecureKeys::Infrastructure::Diagnostics::CommandResolution.new(program: 'secure-keys', phase_path:, shell_path:, candidates:, **)
     end
 
     it('should pass a command the phase can run and a recent Swift') do
@@ -238,6 +242,48 @@ describe(SecureKeys::Application::Diagnose) do
       expect(shell_only.status).to(eq(:fail))
       expect(shell_only.fix.to_h).to(eq(kind: :set_phase_command, details: { example: '/Users/me/bin/secure-keys' }))
       expect(missing.label).to(eq('secure-keys was not found'))
+    end
+
+    it("should fail a command the phase runs on the system's Ruby, and suggest a copy that runs on a supported one") do
+      bundler = resolution(
+        phase_path: '/usr/bin/bundle',
+        shell_path: '/Users/me/.rbenv/versions/3.3.6/bin/bundle',
+        arguments: %w[exec secure-keys],
+        candidates: [
+          Candidate.new(path: '/usr/bin/bundle', ruby: '2.6.10'),
+          Candidate.new(path: '/Users/me/.rbenv/shims/bundle', ruby: nil),
+          Candidate.new(path: '/Users/me/.rbenv/versions/3.3.6/bin/bundle', ruby: '2.6.10')
+        ]
+      )
+
+      check = diagnose.toolchain(resolution: bundler, swift_version: nil).first
+
+      expect([check.status, check.detail]).to(eq([:fail, '/usr/bin/bundle']))
+      expect(check.label).to(eq("secure-keys on the build phase's PATH runs Ruby 2.6.10; secure-keys needs 3.3+"))
+      expect(check.fix.to_h).to(eq(kind: :set_phase_command, details: { example: '/Users/me/.rbenv/shims/bundle exec secure-keys' }))
+    end
+
+    it('should suggest no path when every other copy runs an old Ruby in the phase too') do
+      old = resolution(
+        phase_path: '/usr/bin/bundle',
+        candidates: [Candidate.new(path: '/usr/bin/bundle', ruby: '2.6.10'), Candidate.new(path: '/usr/local/bin/bundle', ruby: '3.2.4')]
+      )
+
+      expect(diagnose.toolchain(resolution: old, swift_version: nil).first.fix.to_h).to(eq(kind: :set_phase_command, details: { example: nil }))
+    end
+
+    it("should not suggest a shell's copy that runs an old Ruby in the phase") do
+      shell_only = resolution(shell_path: '/Users/me/bin/secure-keys', candidates: [Candidate.new(path: '/Users/me/bin/secure-keys', ruby: '2.6.10')])
+
+      expect(diagnose.toolchain(resolution: shell_only, swift_version: nil).first.fix.details).to(eq(example: nil))
+    end
+
+    it('should pass a supported Ruby, and a command whose Ruby is unknown, such as an rbenv shim') do
+      supported = resolution(phase_path: '/opt/homebrew/bin/secure-keys', candidates: [Candidate.new(path: '/opt/homebrew/bin/secure-keys', ruby: '3.3.6')])
+      unknown = resolution(phase_path: '/Users/me/.rbenv/shims/secure-keys')
+
+      expect(diagnose.toolchain(resolution: supported, swift_version: nil).first.status).to(eq(:pass))
+      expect(diagnose.toolchain(resolution: unknown, swift_version: nil).first.status).to(eq(:pass))
     end
 
     it('should warn on Swift before 6.1 and skip when Swift is missing') do

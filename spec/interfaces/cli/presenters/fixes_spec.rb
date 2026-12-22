@@ -23,6 +23,9 @@ describe(SecureKeys::CLI::Presenters::Fixes) do
       [:disable_sandboxing, { target: 'App' }] => 'If the build fails to read secrets: secure-keys source install --target App --disable-script-sandboxing',
       [:define_environments, { config_exists: false }] => 'secure-keys env init, then define them',
       [:set_phase_command, { example: '/Users/me/bin/secure-keys' }] => 'Set the SECURE_KEYS_COMMAND build setting to an absolute path, e.g. /Users/me/bin/secure-keys',
+      [:set_phase_command, { example: nil }] =>
+        'Set the SECURE_KEYS_COMMAND build setting to an absolute path to a secure-keys that runs on Ruby 3.3+, ' \
+        'or install it with Homebrew: brew install derian-cordoba/secure-keys/secure-keys',
       [:create_analytics_salt, {}] => 'secure-keys analytics init',
       [:load_env_file, { path: '.env' }] => 'Pass --env-file .env (or set SECURE_KEYS_ENV_FILE) if its values are meant for secure-keys',
     }.each do |(kind, details), expected|

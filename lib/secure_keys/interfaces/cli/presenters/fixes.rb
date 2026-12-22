@@ -36,7 +36,7 @@ module SecureKeys
             "If the build fails to read secrets: secure-keys source install --target #{details[:target]} --disable-script-sandboxing"
           when :define_environments
             details[:config_exists] ? 'Define them in .secure-keys.yml (secure-keys env list)' : 'secure-keys env init, then define them'
-          when :set_phase_command then "Set the SECURE_KEYS_COMMAND build setting to an absolute path, e.g. #{details[:example]}"
+          when :set_phase_command then phase_command(details)
           when :install_secure_keys then 'Install secure-keys (brew or gem), or set SECURE_KEYS_COMMAND to its absolute path'
           when :use_static_accessor then 'Use SecureKeys.name on this toolchain'
           when :load_env_file then "Pass --env-file #{details[:path]} (or set SECURE_KEYS_ENV_FILE) if its values are meant for secure-keys"
@@ -46,6 +46,13 @@ module SecureKeys
           when :open_project_folder then 'Run from the folder with your .xcodeproj, or pass --xcodeproj PATH'
           else raise ArgumentError, "No text for fix #{fix.kind.inspect}"
           end
+        end
+
+        def phase_command(details)
+          return "Set the SECURE_KEYS_COMMAND build setting to an absolute path, e.g. #{details[:example]}" if details[:example]
+
+          'Set the SECURE_KEYS_COMMAND build setting to an absolute path to a secure-keys that runs on Ruby 3.3+, ' \
+            'or install it with Homebrew: brew install derian-cordoba/secure-keys/secure-keys'
         end
 
         def install(details)

@@ -6,6 +6,15 @@
 
 - **A GitHub Action.** `uses: derian-cordoba/secure-keys@v3` sets up Ruby, installs secure-keys (through Bundler when your `Gemfile.lock` lists it), sets `SECURE_KEYS_COMMAND` so the build phase runs that copy, and runs `secure-keys doctor`, which fails before the build with every missing secret. `@v3` follows the newest 3.x release, and `@v3.4.0` installs exactly that version. The README lists its inputs.
 
+### Fixes
+
+- **`doctor` no longer passes a phase command that can't run from Xcode.** It checked only that the program is on the build phase's `PATH`. A build started from Xcode puts `/usr/bin` first, so with `--command "bundle exec secure-keys"` the phase runs macOS's own `/usr/bin/bundle`, on Ruby 2.6, which fails with `Could not find 'bundler' (…) required by your Gemfile.lock`. doctor now finds the Ruby a command runs on in the phase, from its shebang. It fails below Ruby 3.3, and suggests a copy that runs on a supported one, such as `~/.rbenv/shims/bundle`. Commands whose Ruby only running them would tell, such as rbenv shims and Homebrew's wrapper, still pass. Under `bundle exec secure-keys doctor`, Bundler's variables no longer hide the problem: the version check runs without them, as a build from Xcode would. Builds from fastlane and CI pass their own `PATH` through and weren't affected.
+- **`doctor` expands `$HOME` in the phase command**, as the phase's shell does, so `--command "$HOME/.rbenv/shims/bundle exec secure-keys"` is found instead of reported missing.
+
+### Documentation
+
+- **The troubleshooting tables and the guide no longer suggest `--command "bundle exec secure-keys"` for builds from Xcode**, for the reason above. They suggest Homebrew, or your Ruby manager's `bundle` by absolute path.
+
 ## 3.3.0
 
 ### Features

@@ -93,7 +93,8 @@ brew install derian-cordoba/secure-keys/secure-keys
 # RubyGems
 gem install secure-keys
 
-# Bundler (then run the phase with --command "bundle exec secure-keys")
+# Bundler (then run the phase with your Ruby manager's bundle, by absolute path, such as
+# --command "$HOME/.rbenv/shims/bundle exec secure-keys": see Troubleshooting)
 bundle add secure-keys
 ```
 
@@ -1260,7 +1261,7 @@ Toolchain
 | Secrets | The name list resolves, names are valid Swift identifiers, and each value exists: which Keychain entry, or which environment variable (`apiKey`, `APIKEY`, `SECURE_KEYS_APIKEY`) |
 | Policy | No `server_only` name is listed, and no value looks like a live production credential (a warning with `--allow-production`) |
 | Project | For each target with the phase (or `--target`): the phase runs first, the generated file is compiled and git-ignored, script sandboxing (Keychain only), and every `SECURE_KEYS_ENV` exists in `.secure-keys.yml` |
-| Toolchain | The phase command is on the build phase's `PATH`, which doesn't include your shell profile, and Swift is 6.1+ for the key-path helpers and `--strict` |
+| Toolchain | The phase command is on the build phase's `PATH`, which doesn't include your shell profile, and runs on Ruby 3.3+ there (macOS's own `/usr/bin/bundle` runs Ruby 2.6); and Swift is 6.1+ for the key-path helpers and `--strict` |
 
 The environment and source are chosen exactly as `secure-keys source` chooses them: `--env` or `SECURE_KEYS_ENV`, else `--identifier` and CI auto-detection.
 
@@ -1269,7 +1270,8 @@ The environment and source are chosen exactly as `secure-keys source` chooses th
 | `Error fetching the key from Keychain` | Check the identifier with `secure-keys keys list --identifier NAME`, which flags names with no stored value. Re-add missing ones with `secure-keys keys add` |
 | `No secret names found under '…'` | Nothing lists the names: add them with `secure-keys keys add`, set `SECURE_KEYS_IDENTIFIER` in CI, or list `keys:` in `.secure-keys.yml`. `secure-keys doctor` shows where it looked |
 | `Missing secret: apiKey` in CI | Export `apiKey`, `APIKEY` or `SECURE_KEYS_APIKEY`. camelCase names are uppercased, not snake_cased |
-| Build phase: `secure-keys: command not found` | Xcode doesn't load your shell profile. Install with `--command "bundle exec secure-keys"`, or set the `SECURE_KEYS_COMMAND` build setting to an absolute path |
+| Build phase: `secure-keys: command not found` | Xcode doesn't load your shell profile. Install secure-keys with Homebrew, or set the `SECURE_KEYS_COMMAND` build setting to an absolute path. `secure-keys doctor` checks the command and suggests one |
+| Build phase with Bundler: `Could not find 'bundler' (…) required by your Gemfile.lock`, or another Ruby 2.6 error | A build started from Xcode puts `/usr/bin` first, so `bundle` is macOS's own, which runs Ruby 2.6. Run your Ruby manager's `bundle` by absolute path, such as `$HOME/.rbenv/shims/bundle exec secure-keys`, in `--command` or the `SECURE_KEYS_COMMAND` build setting. Builds from fastlane or CI pass their own `PATH` through and aren't affected. `secure-keys doctor` flags it |
 | Build phase can't read the Keychain | Reinstall with `--disable-script-sandboxing` |
 | `key(for: \.apiKey)` doesn't compile on an older Xcode | Key paths to static properties need Swift 6.1 (Xcode 16.3+). Use `SecureKeys.apiKey` on older toolchains |
 | `Secret 'x' looks like a … Keep it on a server` / `Server-only secrets cannot be embedded` | Move that key to your server and list it under `server_only`, or pass `--allow-production` if embedding it is intended |

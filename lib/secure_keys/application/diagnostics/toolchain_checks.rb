@@ -3,8 +3,8 @@ require_relative '../../domain/diagnostics/check'
 module SecureKeys
   module Application
     module Diagnostics
-      # The Toolchain group: the phase command is on the build phase's PATH, and Swift is new
-      # enough for the key-path helpers and --strict.
+      # The Toolchain group: the phase command is on the build phase's PATH and runs on a Ruby
+      # secure-keys supports, and Swift is new enough for the key-path helpers and --strict.
       class ToolchainChecks
         Check = Domain::Diagnostics::Check
         Fix = Domain::Diagnostics::Fix
@@ -12,7 +12,10 @@ module SecureKeys
         TOOLCHAIN = 'Toolchain'.freeze
         MINIMUM_KEY_PATH_SWIFT = Gem::Version.new('6.1')
 
-        # @param resolution [#program, #phase_path, #shell_path]
+        # secure-keys' own minimum (required_ruby_version in the gemspec)
+        MINIMUM_RUBY = Gem::Version.new('3.3')
+
+        # @param resolution [#program, #arguments, #phase_path, #shell_path, #phase_ruby, #candidates]
         # @param swift_version [String, nil]
         # @return [Array<Check>]
         def call(resolution:, swift_version:)
@@ -23,7 +26,7 @@ module SecureKeys
 
         def command(resolution:)
           program = resolution.program
-          return Check.new(group: TOOLCHAIN, status: :pass, label: "#{program} is on the build phase's PATH", detail: resolution.phase_path) if resolution.phase_path
+          return phase_command(resolution:) if resolution.phase_path
 
           if resolution.shell_path
             return Check.new(
@@ -31,11 +34,45 @@ module SecureKeys
               status: :fail,
               label: "#{program} is on your shell's PATH but not the build phase's",
               detail: resolution.shell_path,
-              fix: Fix.new(kind: :set_phase_command, details: { example: resolution.shell_path })
+              fix: Fix.new(kind: :set_phase_command, details: { example: example(resolution:) })
             )
           end
 
           Check.new(group: TOOLCHAIN, status: :fail, label: "#{program} was not found", fix: Fix.new(kind: :install_secure_keys))
+        end
+
+        # On macOS, /usr/bin comes first on the build phase's PATH, so `bundle` there is the
+        # system's, which runs Ruby 2.6 and can't load secure-keys
+        def phase_command(resolution:)
+          program = resolution.program
+          unless supported_ruby?(resolution.phase_ruby)
+            return Check.new(
+              group: TOOLCHAIN,
+              status: :fail,
+              label: "#{program} on the build phase's PATH runs Ruby #{resolution.phase_ruby}; secure-keys needs #{MINIMUM_RUBY}+",
+              detail: resolution.phase_path,
+              fix: Fix.new(kind: :set_phase_command, details: { example: example(resolution:) })
+            )
+          end
+
+          Check.new(
+            group: TOOLCHAIN,
+            status: :pass,
+            label: "#{program} is on the build phase's PATH",
+            detail: resolution.phase_path
+          )
+        end
+
+        # An unknown version passes: shims and wrappers choose their Ruby when they run
+        def supported_ruby?(version)
+          version.nil? || Gem::Version.new(version) >= MINIMUM_RUBY
+        end
+
+        # The phase command with the absolute path of the first other copy that runs on a supported
+        # Ruby in the phase, such as "/Users/me/.rbenv/shims/bundle exec secure-keys"
+        def example(resolution:)
+          candidate = resolution.candidates.find { |each| each.path != resolution.phase_path && supported_ruby?(each.ruby) }
+          [candidate.path, *resolution.arguments].join(' ') if candidate
         end
 
         def swift(version:)
