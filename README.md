@@ -1,7 +1,7 @@
 # secure-keys: build-time secret encryption for Apple apps
 
 <div style="display: flex; gap: 10px; padding-bottom: 20px;">
-  <img src="https://img.shields.io/badge/version-3.3.0-cyan" alt="SecureKeys version">
+  <img src="https://img.shields.io/badge/version-3.4.0-cyan" alt="SecureKeys version">
   <img src="https://img.shields.io/badge/iOS-^13.0-blue" alt="iOS version 13.0">
   <img src="https://img.shields.io/badge/Ruby-^3.3.6-red" alt="Ruby version 3.3.6">
   <img src="https://img.shields.io/badge/Swift-6.1%2B%20for%20key%20paths-orange" alt="Swift 6.1+ for key paths">
