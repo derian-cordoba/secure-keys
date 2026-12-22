@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en" data-root=".">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>fastlane · secure-keys</title>
+<meta name="description" content="Use secure-keys from fastlane: the secure_keys plugin installs the CLI with your bundle, adds the build phase, checks every secret before a build, and scans for leaks.">
+<meta property="og:title" content="fastlane · secure-keys">
+<meta property="og:description" content="Use secure-keys from fastlane: the secure_keys plugin installs the CLI with your bundle, adds the build phase, checks every secret before a build, and scans for leaks.">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23121418'/%3E%3Cpath d='M14 10.5a5.5 5.5 0 0 0 0 11z' fill='%2319c39a'/%3E%3Cpath d='M15.4 10.5a5.5 5.5 0 0 1 0 11z' fill='%23f7f6f2'/%3E%3Crect x='20.6' y='15' width='6.4' height='2' rx='1' fill='%23f7f6f2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;family=Instrument+Serif:ital@0;1&amp;display=swap">
+<link rel="stylesheet" href="./assets/site.css">
+<script>try { var t = localStorage.getItem('sk-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body data-page="fastlane.html">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <button class="icon-btn menu-btn" type="button" aria-label="Open the documentation menu" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <a class="brand" href="./index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M14 10.5a5.5 5.5 0 0 0 0 11z" fill="#19c39a"/><path d="M15.4 10.5a5.5 5.5 0 0 1 0 11z" fill="var(--paper)"/><rect x="20.6" y="15" width="6.4" height="2" rx="1" fill="var(--paper)"/><rect x="23.4" y="16" width="2" height="4" rx="1" fill="var(--paper)"/></svg><span>secure-keys</span><span class="pill" data-version></span></a>
+    <nav aria-label="Primary">
+      <a href="./how-it-works.html" data-section="docs">Docs</a>
+      <a href="./examples/index.html" data-section="examples">Examples</a>
+      <a href="./recipes.html">Recipes</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+    <button class="icon-btn theme-btn" type="button" aria-label="Switch color theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+  </div>
+</header>
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Documentation">
+    <noscript><a href="./index.html">Overview</a> · <a href="./how-it-works.html">How it works</a> · <a href="./examples/index.html">Examples</a> · <a href="./reference.html">Reference</a></noscript>
+  </aside>
+  <main id="main" class="content">
+    <article class="article">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">secure-keys</a><span aria-hidden="true">/</span><span>Guides</span></nav>
+<span class="eyebrow">Guides</span>
+<h1>fastlane</h1>
+<p class="lede">The <a href="https://github.com/derian-cordoba/fastlane-plugin-secure_keys">secure_keys plugin</a> brings secure-keys into your lanes. It installs the CLI with your bundle, adds the build phase, and stops a lane with every missing secret before a long build. It can also scan and lint your sources for leaks.</p>
+
+<div class="grid two">
+  <a class="card" href="#install"><h3>Install the plugin</h3><p>One line in your Pluginfile. <code>bundle install</code> brings the secure-keys CLI with it.</p></a>
+  <a class="card" href="#examples"><h3>Real lanes</h3><p>TestFlight, several environments, GitHub Actions, pull request checks.</p></a>
+  <a class="card" href="#how-it-works"><h3>What the actions do</h3><p>How the plugin finds secure-keys and hands it to the build phase.</p></a>
+  <a class="card" href="#recommendations"><h3>Recommendations</h3><p>Fail fast, commit the phase once, keep values out of logs.</p></a>
+</div>
+
+<h2 id="install">Install the plugin</h2>
+<ol class="steps">
+  <li><strong>Add the plugin</strong>
+    <div class="cmd"><code>bundle exec fastlane add_plugin secure_keys</code></div>
+    This adds <code>gem "fastlane-plugin-secure_keys"</code> to <code>fastlane/Pluginfile</code> and runs <code>bundle install</code>. The plugin depends on the <code>secure-keys</code> gem, so the CLI is installed with it, at the version your <code>Gemfile.lock</code> pins. You don't need Homebrew or a <code>gem 'secure-keys'</code> line for fastlane. It needs Ruby 3.3 or later, which fastlane requires too.</li>
+  <li><strong>Add the build phase, once</strong>
+    <div class="cmd"><code>bundle exec fastlane run secure_keys_install target:MyApp</code></div>
+    This runs <code>secure-keys source install</code>: a Run Script phase that writes the encrypted <code>.secure-keys/Generated/SecureKeys.swift</code> on every build, and that file in the target's sources. Commit the project. Running it again leaves the project untouched when nothing changed.</li>
+  <li><strong>Check the secrets before you build</strong>
+    <div class="code" data-copy="no"><pre><code data-lang="ruby">lane :beta do
+  secure_keys(target: "MyApp")   # stops here with every missing secret
+  build_app(scheme: "MyApp")
+end</code></pre></div>
+    That's the whole integration. The next sections show it in real lanes.</li>
+</ol>
+
+<div class="callout warn">
+  <p><strong>Building from Xcode (⌘B) doesn't go through fastlane.</strong> The build phase then can't use the copy in your bundle: Xcode starts it with a minimal <code>PATH</code>, without rbenv's or asdf's settings and without Bundler. Anyone who builds from Xcode needs a <code>secure-keys</code> that Xcode finds, and Homebrew is the simplest: <code>brew install derian-cordoba/secure-keys/secure-keys</code>. Run <code>secure-keys doctor</code> to see what the phase would run. Builds through fastlane, locally or in CI, need nothing else.</p>
+</div>
+
+<h2 id="actions">The three actions</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Action</th><th>Runs</th><th>Use it</th></tr></thead>
+  <tbody>
+    <tr><td><code>secure_keys</code></td><td><code>secure-keys doctor</code></td><td>Before <code>build_app</code>, <code>run_tests</code> or <code>xcodebuild</code>, in every lane that builds. It points the build phase at the same secure-keys, and fails with every missing secret. <code>setup_secure_keys</code> is the same action</td></tr>
+    <tr><td><code>secure_keys_install</code></td><td><code>secure-keys source install</code></td><td>Once, to add the build phase, then commit the project. It returns whether the project changed</td></tr>
+    <tr><td><code>secure_keys_validate</code></td><td><code>secure-keys validate scan</code> or <code>lint</code></td><td>In a pull request lane, to find hard-coded credentials and secrets passed to <code>print</code> or a logger</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="examples">Real lanes</h2>
+
+<h3 id="testflight">A TestFlight lane, on a Mac or in CI</h3>
+<p>The same lane works everywhere. On your Mac, secure-keys reads the Keychain. In CI, it detects the CI service and reads environment variables instead.</p>
+<div class="code"><div class="code-title"><span>fastlane/Fastfile</span></div><pre><code data-lang="ruby">default_platform(:ios)
+
+platform :ios do
+  desc "Build and upload a beta to TestFlight"
+  lane :beta do
+    # Fails in seconds, listing every missing secret, instead of after a long archive
+    secure_keys(target: "MyApp", environment: "production")
+
+    app_store_connect_api_key   # reads APP_STORE_CONNECT_API_KEY_* in CI
+    match(type: "appstore", readonly: true)
+    increment_build_number(build_number: latest_testflight_build_number + 1)
+    build_app(scheme: "MyApp", configuration: "Release", export_method: "app-store")
+    upload_to_testflight(skip_waiting_for_build_processing: true)
+  end
+end</code></pre></div>
+<p><code>environment</code> names an environment in <code>.secure-keys.yml</code>, so doctor checks the same keys the Release build embeds. Without environments, leave it out.</p>
+
+<h3 id="environments">Several environments</h3>
+<p>Map each build configuration to an environment once, when you add the phase. Each lane then checks the environment it builds.</p>
+<div class="code"><div class="code-title"><span>.secure-keys.yml</span></div><pre><code data-lang="yaml">environments:
+  development:
+    identifier: my-app-dev
+    source: keychain
+    keys: [apiKey, mapsKey]
+  production:
+    identifier: my-app-prod
+    source: environment
+    keys: [apiKey, mapsKey]
+    server_only: [stripeSecretKey]   # never embedded, even by mistake</code></pre></div>
+<div class="code"><div class="code-title"><span>fastlane/Fastfile</span></div><pre><code data-lang="ruby">desc "Add the build phase, with an environment per configuration (run once, then commit)"
+lane :setup_secrets do
+  secure_keys_install(
+    target: "MyApp",
+    environments: { "Debug" => "development", "Release" => "production" }
+  )
+end
+
+lane :dev do
+  secure_keys(target: "MyApp", environment: "development")
+  build_app(scheme: "MyApp", configuration: "Debug", skip_package_ipa: true)
+end
+
+lane :release do
+  secure_keys(target: "MyApp", environment: "production")
+  build_app(scheme: "MyApp", configuration: "Release")
+end</code></pre></div>
+
+<h3 id="github-actions">Running the lanes in GitHub Actions</h3>
+<p>Map each repository secret to the name the app uses, on the <strong>job</strong>, so doctor sees them as well as the build. <code>bundler-cache</code> installs fastlane, the plugin and secure-keys from your <code>Gemfile.lock</code>.</p>
+<div class="code"><div class="code-title"><span>.github/workflows/beta.yml</span></div><pre><code data-lang="yaml">name: Beta
+on:
+  push:
+    branches: [main]
+
+jobs:
+  beta:
+    runs-on: macos-latest
+    env:
+      SECURE_KEYS_IDENTIFIER: apiKey,mapsKey   # the names to embed
+      APIKEY: ${{ secrets.APP_API_KEY }}
+      MAPSKEY: ${{ secrets.APP_MAPS_KEY }}
+      APP_STORE_CONNECT_API_KEY_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      APP_STORE_CONNECT_API_KEY_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APP_STORE_CONNECT_API_KEY_KEY: ${{ secrets.ASC_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+      - run: bundle exec fastlane beta</code></pre></div>
+<p>The values come from environment variables, by exact name, then uppercased (<code>APIKEY</code>), then with a <code>SECURE_KEYS_</code> prefix. With environments, the <code>production</code> environment's <code>keys:</code> list the names instead of <code>SECURE_KEYS_IDENTIFIER</code>. The plugin needs no step of its own here. Use the <a href="recipes.html#github-actions">GitHub Action</a> for workflows that build without fastlane.</p>
+
+<h3 id="pull-requests">Checks on every pull request</h3>
+<p>Scan for hard-coded credentials and lint for secrets passed to <code>print</code> or a logger. Reports mask what they find, so they're safe to keep as artifacts or to send to GitHub code scanning.</p>
+<div class="code"><div class="code-title"><span>fastlane/Fastfile</span></div><pre><code data-lang="ruby">desc "Checks for a pull request: no credentials in the source, no secrets in logs"
+lane :pr_checks do
+  secure_keys_validate(check: "scan", excludes: ["Pods", "Carthage"])
+  secure_keys_validate(check: "lint")
+
+  # A SARIF report for the Security tab; it never stops the lane
+  secure_keys_validate(output: "secure-keys.sarif", fail_on_findings: false)
+
+  secure_keys(target: "MyApp")
+  run_tests(scheme: "MyApp")
+end</code></pre></div>
+<div class="code"><div class="code-title"><span>.github/workflows/pull-request.yml</span></div><pre><code data-lang="yaml">jobs:
+  checks:
+    runs-on: macos-latest
+    permissions:
+      contents: read
+      security-events: write   # upload the SARIF report
+    env:
+      SECURE_KEYS_IDENTIFIER: apiKey,mapsKey
+      APIKEY: ${{ secrets.APP_API_KEY }}
+      MAPSKEY: ${{ secrets.APP_MAPS_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+      - run: bundle exec fastlane pr_checks
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: secure-keys.sarif</code></pre></div>
+<p>A finding that's fine? Add <code>// secure-keys:ignore</code> to the line, or accept today's findings in a baseline with <code>bundle exec secure-keys validate scan --update-baseline</code>. <code>secure_keys_validate</code> reads <code>.secure-keys-baseline.json</code> on its own.</p>
+<div class="callout note">
+  <p><strong>Pull requests from forks get no secrets</strong> on GitHub. doctor then fails, because every value is missing. Skip <code>secure_keys</code> and the build for forks, or give that job placeholder values.</p>
+</div>
+
+<h3 id="first-run">A lane that sets itself up</h3>
+<p>For a new project, or a teammate's first run, <code>install: true</code> adds the build phase when it's missing, then runs doctor:</p>
+<div class="code"><div class="code-title"><span>fastlane/Fastfile</span></div><pre><code data-lang="ruby">lane :build do
+  secure_keys(target: "MyApp", install: true)
+  build_app(scheme: "MyApp", skip_package_ipa: true)
+end</code></pre></div>
+<ul>
+  <li><strong>On your Mac</strong>, when the install changes the project, the lane says so and goes on. Commit the project, so builds from Xcode and CI have the phase too.</li>
+  <li><strong>In CI</strong>, a change stops the lane. The change would be lost with the checkout, and builds from Xcode would still have no phase. Run <code>secure_keys_install</code> locally and commit. Once the phase is committed, nothing changes and the lane goes on.</li>
+  <li>It only takes <code>target</code> and <code>xcodeproj</code>. For <code>environments</code>, <code>strict</code> or <code>phase_command</code>, use <code>secure_keys_install</code>.</li>
+</ul>
+
+<h3 id="monorepo">A project in a subfolder</h3>
+<p>fastlane runs every action from the folder that holds <code>fastlane/</code>, which may not be the project's. Pass <code>xcodeproj</code>, and secure-keys runs in the project's folder, as the build phase does. It then reads the <code>.secure-keys.yml</code> there:</p>
+<div class="code"><div class="code-title"><span>fastlane/Fastfile</span></div><pre><code data-lang="ruby">IOS_PROJECT = File.expand_path("../ios/MyApp.xcodeproj", __dir__)
+
+lane :beta do
+  secure_keys(target: "MyApp", xcodeproj: IOS_PROJECT)
+  build_app(project: IOS_PROJECT, scheme: "MyApp")
+end</code></pre></div>
+
+<h2 id="how-it-works">What <code>secure_keys</code> does</h2>
+<ol class="steps">
+  <li><strong>Finds secure-keys</strong>
+    In this order: <code>command:</code> or <code>SECURE_KEYS_COMMAND</code>; <code>bundle exec secure-keys</code> when your <code>Gemfile.lock</code> lists it, which it does once the plugin is in your <code>Pluginfile</code>; the gem installed with the plugin; and finally <code>secure-keys</code> on <code>PATH</code> or in Homebrew's folders.</li>
+  <li><strong>Hands it to the build phase</strong>
+    It exports <code>SECURE_KEYS_COMMAND</code>, and <code>BUNDLE_GEMFILE</code> with an absolute path, because the phase runs from <code>$SRCROOT</code>. gym, scan and <code>xcodebuild</code> pass the lane's environment to the build phase, so the phase runs the same copy. With <code>ci: true</code>, it also exports <code>SECURE_KEYS_CI</code>, though secure-keys detects most CI services on its own.</li>
+  <li><strong>Runs <code>secure-keys doctor</code></strong>
+    doctor checks that every secret resolves, that the phase is installed and runs first, that the generated file is compiled and git-ignored, and that the toolchain works. It never prints a value. When a check fails, the lane stops with the fix to apply.</li>
+</ol>
+<p>It returns the command, which is also in <code>lane_context[SharedValues::SECURE_KEYS_COMMAND]</code>.</p>
+<div class="callout note">
+  <p><strong>A copy from Homebrew under <code>bundle exec fastlane</code>.</strong> Bundler makes every Ruby program it starts load fastlane's bundle, so a secure-keys from Homebrew or RubyGems would fail there with <code>Could not find … in locally installed gems</code>. When the plugin uses such a copy (with <code>command:</code>, or a bundle without the plugin), it runs it without Bundler's variables (<code>/usr/bin/env -u RUBYOPT -u RUBYLIB -u BUNDLER_SETUP …</code>).</p>
+</div>
+
+<h2 id="options">Options</h2>
+<h3 id="options-secure-keys"><code>secure_keys</code></h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Option</th><th>Default</th><th>Description</th></tr></thead>
+  <tbody>
+    <tr><td><code>target</code></td><td>every target with the phase</td><td>The app target that doctor checks. Required with <code>install: true</code></td></tr>
+    <tr><td><code>environment</code></td><td><code>$SECURE_KEYS_ENV</code></td><td>The environment in <code>.secure-keys.yml</code> to check</td></tr>
+    <tr><td><code>xcodeproj</code></td><td>the first in the folder</td><td>The Xcode project. secure-keys runs in its folder</td></tr>
+    <tr><td><code>install</code></td><td><code>false</code></td><td>Add the build phase first, when it's missing. In CI, a change stops the lane</td></tr>
+    <tr><td><code>ci</code></td><td><code>false</code></td><td>Read environment variables instead of the Keychain, here and in the build phase</td></tr>
+    <tr><td><code>allow_production</code></td><td><code>false</code></td><td>Report live production credentials as a warning instead of a failure</td></tr>
+    <tr><td><code>doctor</code></td><td><code>true</code></td><td>With <code>false</code>, only export the command</td></tr>
+    <tr><td><code>command</code></td><td>found automatically</td><td>The secure-keys command, such as <code>bundle exec secure-keys</code></td></tr>
+  </tbody>
+</table></div>
+
+<h3 id="options-install"><code>secure_keys_install</code></h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Option</th><th>Default</th><th>Description</th></tr></thead>
+  <tbody>
+    <tr><td><code>target</code></td><td>the only app target</td><td>The target that compiles the secrets</td></tr>
+    <tr><td><code>xcodeproj</code></td><td>the first in the folder</td><td>The Xcode project</td></tr>
+    <tr><td><code>environments</code></td><td></td><td>An environment per configuration: <code>{ "Debug" =&gt; "development" }</code> or <code>"Debug=development,Release=production"</code></td></tr>
+    <tr><td><code>strict</code></td><td><code>false</code></td><td>Redacted secrets, and a build failure when one is printed or logged (Swift 6.1+)</td></tr>
+    <tr><td><code>phase_command</code></td><td><code>secure-keys</code></td><td>What the phase runs when <code>SECURE_KEYS_COMMAND</code> isn't set, as in a build from Xcode</td></tr>
+    <tr><td><code>disable_script_sandboxing</code></td><td><code>false</code></td><td>Set <code>ENABLE_USER_SCRIPT_SANDBOXING=NO</code>. Rarely needed: secure-keys works with Xcode's sandbox</td></tr>
+  </tbody>
+</table></div>
+
+<h3 id="options-validate"><code>secure_keys_validate</code></h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Option</th><th>Default</th><th>Description</th></tr></thead>
+  <tbody>
+    <tr><td><code>check</code></td><td><code>scan</code></td><td><code>scan</code> (credentials in source) or <code>lint</code> (secrets passed to print and logging calls)</td></tr>
+    <tr><td><code>path</code></td><td>the current folder</td><td>The folder to check</td></tr>
+    <tr><td><code>staged</code></td><td><code>false</code></td><td>Check staged git changes instead</td></tr>
+    <tr><td><code>output</code>, <code>format</code></td><td></td><td>Save a JSON report, or SARIF for a <code>.sarif</code> file</td></tr>
+    <tr><td><code>baseline</code></td><td><code>.secure-keys-baseline.json</code></td><td>Accepted findings to leave out</td></tr>
+    <tr><td><code>extensions</code>, <code>excludes</code></td><td></td><td>File extensions to check, and folder names to skip, such as <code>["Pods"]</code></td></tr>
+    <tr><td><code>fail_on_findings</code></td><td><code>true</code></td><td>With <code>false</code>, warn and return <code>false</code> instead of stopping the lane</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="recommendations">Recommendations</h2>
+<ul>
+  <li><strong>Call <code>secure_keys</code> first in every lane that builds.</strong> doctor takes a second and lists every problem at once. A missing secret found by the build phase costs a whole archive first.</li>
+  <li><strong>Add the phase once and commit it.</strong> Use <code>secure_keys_install</code>, or <code>install: true</code> for the first run. Lanes shouldn't change the project: <code>ensure_git_status_clean</code> would fail, and <code>commit_version_bump</code> could commit the change without review.</li>
+  <li><strong>Let the bundle pin secure-keys.</strong> Update both together with <code>bundle update fastlane-plugin-secure_keys secure-keys</code>, so local builds, CI and the build phase run the same version.</li>
+  <li><strong>Check the environment you build.</strong> Pass <code>environment</code> to match the configuration of <code>build_app</code>. List keys that must stay on a server under <code>server_only</code>, so generation refuses them.</li>
+  <li><strong>Keep values out of commands.</strong> fastlane prints every <code>sh</code> command it runs. Provide secrets as environment variables on the CI job, never as arguments or in the Fastfile. secure-keys and the plugin never print a value.</li>
+  <li><strong>Don't cache or upload <code>.secure-keys/</code></strong> as a CI artifact. Anyone who can download it can decrypt the values. The same goes for <code>DerivedData</code> caches that hold the generated file.</li>
+  <li><strong>Use real secret managers in CI when you can.</strong> With <code>source: 1password</code> or <code>source: command</code> (AWS, Vault, Doppler…), CI needs one short-lived credential instead of every value. See <a href="recipes.html#secret-managers">Read from a secret manager</a>.</li>
+  <li><strong>Remember what an app can decrypt.</strong> Anything the app decrypts, someone with the app can decrypt too. Embed keys that are meant to ship in an app, and keep the rest behind your backend. See <a href="security.html">Security</a>.</li>
+</ul>
+
+<h2 id="troubleshooting">Troubleshooting</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Message</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr><td><code>Couldn't find secure-keys, which this plugin installs as a dependency</code></td><td>Run <code>bundle install</code>, and run fastlane with <code>bundle exec</code>. Or pass <code>command:</code></td></tr>
+    <tr><td><code>secure-keys doctor found a problem</code></td><td>Read the failed checks above it. Each one prints the fix, such as <code>secure-keys keys add apiKey</code> or the variable to export</td></tr>
+    <tr><td><code>Added the secure-keys build phase … on CI, where the change is lost</code></td><td>Run <code>bundle exec fastlane run secure_keys_install target:MyApp</code> on your Mac and commit the project</td></tr>
+    <tr><td><code>install: true needs target:</code></td><td>Pass the app target that gets the build phase</td></tr>
+    <tr><td><code>.secure-keys.yml not found</code>, or the wrong environment, with the project in a subfolder</td><td>Pass <code>xcodeproj</code>, so secure-keys runs in the project's folder</td></tr>
+    <tr><td>The lane passes, but ⌘B in Xcode fails in the build phase</td><td>Xcode doesn't use your bundle. Install secure-keys with Homebrew, or set the <code>SECURE_KEYS_COMMAND</code> build setting. <code>secure-keys doctor</code> shows what the phase runs</td></tr>
+    <tr><td><code>type 'SecureKeys' has no member 'apiKey'</code></td><td>The phase read a different list of names, such as another project's under the default Keychain identifier. Give each project its own <code>identifier</code> in <code>.secure-keys.yml</code>, and pass its <code>environment</code></td></tr>
+  </tbody>
+</table></div>
+<p>The plugin's code, changelog and issues are on <a href="https://github.com/derian-cordoba/fastlane-plugin-secure_keys">GitHub</a>, and the gem is <a href="https://rubygems.org/gems/fastlane-plugin-secure_keys"><code>fastlane-plugin-secure_keys</code></a> on RubyGems.</p>
+
+    </article>
+    <nav class="pager" id="pager" aria-label="Previous and next page"></nav>
+  </main>
+  <aside class="toc" id="toc" aria-label="On this page"></aside>
+</div>
+<footer class="site-footer">
+  <div class="bar">
+    <span>secure-keys <span data-version-plain></span> · MIT License</span>
+    <nav aria-label="Footer">
+      <a href="./how-it-works.html">Docs</a>
+      <a href="./examples/index.html">Examples</a>
+      <a href="./security.html">Security</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/SECURITY.md">Report a vulnerability</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+  </div>
+</footer>
+<script src="./assets/site.js"></script>
+</body>
+</html>

@@ -44,6 +44,7 @@
 
 <div class="grid two">
   <a class="card" href="#github-actions"><h3>Build in GitHub Actions</h3><p>The official action: install, point the build phase at it, check the secrets.</p></a>
+  <a class="card" href="fastlane.html"><h3>Build with fastlane</h3><p>The secure_keys plugin: install, add the phase, check before <code>build_app</code>.</p></a>
   <a class="card" href="#secret-managers"><h3>Read from a secret manager</h3><p>1Password and AWS with no long-lived keys, plus the wrapper script.</p></a>
   <a class="card" href="#hooks"><h3>Stop leaks before a commit</h3><p>A pre-commit hook that scans and lints staged changes.</p></a>
   <a class="card" href="#code-scanning"><h3>Report to GitHub code scanning</h3><p>SARIF findings, masked, in the Security tab.</p></a>
@@ -69,7 +70,7 @@ jobs:
         with:
           target: MyApp
       - run: xcodebuild -scheme MyApp -destination 'generic/platform=iOS Simulator' build</code></pre></div>
-<p><code>@v3</code> installs the newest 3.x, and <code>@v3.4.0</code> exactly that version. The <a href="https://github.com/derian-cordoba/secure-keys#ci-environment-variables">README</a> lists every input, and how to do the same without the action.</p>
+<p>Your lanes run in fastlane? The <a href="fastlane.html">secure_keys plugin</a> does the same from a lane, with no extra workflow step. <code>@v3</code> installs the newest 3.x, and <code>@v3.4.0</code> exactly that version. The <a href="https://github.com/derian-cordoba/secure-keys#ci-environment-variables">README</a> lists every input, and how to do the same without the action.</p>
 <ul>
   <li><strong>Secrets from a fork's pull request are empty</strong> on GitHub. Skip the build for forks, or build with placeholder values for those runs.</li>
   <li><strong>Never upload <code>.secure-keys/</code></strong> as an artifact or cache it: anyone who can download it can decrypt the values.</li>

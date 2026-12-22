@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Documentation
+
+- **A fastlane page** on the documentation site, for the `secure_keys` plugin (`fastlane-plugin-secure_keys`). It covers installing it, complete lanes (TestFlight, several environments, GitHub Actions, pull request checks, a project in a subfolder), what each action does, every option, recommendations and troubleshooting. The README has a short fastlane section, and Recipes links to the page. Ruby samples on the site are now highlighted.
+
 ## 3.4.0
 
 ### Features

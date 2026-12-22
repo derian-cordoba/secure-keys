@@ -34,6 +34,7 @@ let apiKey = key(for: \.apiKey)
 - [Redacted mode](#redacted-mode)
 - [Providing secrets: Keychain and CI](#providing-secrets-keychain-and-ci)
 - [Multiple environments](#multiple-environments)
+- [fastlane](#fastlane)
 - [Secret-access analytics](#secret-access-analytics)
 - [Secret scanning and linting](#secret-scanning-and-linting)
 - [Swift macros (optional package)](#swift-macros-optional-package)
@@ -617,6 +618,29 @@ Comparing: development → production
 ──────────────────────────────────────────────────────────────────────
 ```
 
+
+## fastlane
+
+The [`secure_keys` plugin](https://github.com/derian-cordoba/fastlane-plugin-secure_keys) runs secure-keys from your lanes. It depends on the `secure-keys` gem, so `bundle install` installs the CLI with it.
+
+```bash
+bundle exec fastlane add_plugin secure_keys
+bundle exec fastlane run secure_keys_install target:MyApp   # once, then commit the project
+```
+
+```ruby
+lane :beta do
+  secure_keys(target: "MyApp", environment: "production")   # stops here with every missing secret
+  build_app(scheme: "MyApp")
+  upload_to_testflight
+end
+```
+
+- **`secure_keys`** (or `setup_secure_keys`) finds secure-keys (in your bundle, then on `PATH` or in Homebrew) and exports `SECURE_KEYS_COMMAND`, so the build phase that gym runs uses the same copy. Then it runs `doctor`. With `install: true`, it first adds the build phase when it's missing. In CI, a change to the project stops the lane, since it would be lost.
+- **`secure_keys_install`** adds the build phase, with `environments`, `strict` and the other install options.
+- **`secure_keys_validate`** runs `validate scan` or `lint`, and can save a JSON or SARIF report.
+
+Builds started from Xcode (⌘B) don't go through fastlane, so they need a `secure-keys` that Xcode finds, such as Homebrew's. The [fastlane page](https://derian-cordoba.github.io/secure-keys/fastlane.html) has complete lanes (TestFlight, environments, GitHub Actions, pull request checks), every option, and recommendations.
 
 ## Secret-access analytics
 
