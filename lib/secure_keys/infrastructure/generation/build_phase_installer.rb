@@ -3,6 +3,7 @@ require_relative '../../support/logger'
 require 'pathname'
 require_relative '../analytics/id_map'
 require_relative 'paths'
+require_relative 'phase_definition'
 require_relative 'source_file'
 require_relative 'strict_flags'
 require_relative 'xcode_project'
@@ -15,40 +16,16 @@ module SecureKeys
       # Running it again is safe: the phase and the file reference are reused.
       # Works on both project formats through XcodeProject.
       class BuildPhaseInstaller
-        PHASE_NAME = '[secure-keys] Generate secrets'.freeze
-        CONFIG_FILE = '.secure-keys.yml'.freeze
-        DEFAULT_COMMAND = 'secure-keys'.freeze
+        PHASE_NAME = PhaseDefinition::NAME
+        CONFIG_FILE = PhaseDefinition::CONFIG_FILE
+        DEFAULT_COMMAND = PhaseDefinition::DEFAULT_COMMAND
         STRICT_FLAGS = StrictFlags::FLAGS
-
-        # Other files the phase writes. Xcode's user script sandbox (on by default) lets a phase
-        # create only the files it declares as outputs; SCRIPT_OUTPUT_FILE_0 stays the generated file.
-        IGNORE_OUTPUT = "$(SRCROOT)/#{KEYS_DIRECTORY}/.gitignore".freeze
-        ANALYTICS_OUTPUT = "$(SRCROOT)/#{Analytics::IdMap::DEFAULT_PATH}".freeze
+        PHASE_PATH_ENTRIES = PhaseDefinition::PATH_ENTRIES
+        SCRIPT_PATH = PhaseDefinition::SCRIPT_PATH
+        LEGACY_SCRIPT_PATH = PhaseDefinition::LEGACY_SCRIPT_PATH
 
         # The generated `SecureKeys` type would clash with the legacy framework module
         LEGACY_FRAMEWORK = /\ASecureKeys(?:-.+)?\.xcframework\z/
-
-        # Xcode does not load the user's shell profile, so make common Ruby version
-        # managers and Homebrew visible to the script.
-        PHASE_PATH_ENTRIES = %w[
-          $HOME/.rbenv/shims $HOME/.asdf/shims $HOME/.local/share/mise/shims /opt/homebrew/bin /usr/local/bin
-        ].freeze
-
-        # They go first when the only Ruby the phase would find is macOS's own (/usr/bin/ruby, Ruby
-        # 2.6, which can't run secure-keys) or none: that is a build started from Xcode, whose PATH
-        # puts /usr/bin first, so `bundle exec secure-keys` would otherwise run /usr/bin/bundle. When
-        # the caller already chose a Ruby (fastlane, CI, xcodebuild from a shell), they go last, so
-        # that Ruby keeps precedence. One line, so both project formats store it the same way.
-        SCRIPT_PATH = [
-          'case "$(command -v ruby)" in',
-          "\"\"|/usr/bin/ruby) export PATH=\"#{PHASE_PATH_ENTRIES.join(':')}:$PATH\" ;;",
-          "*) export PATH=\"$PATH:#{PHASE_PATH_ENTRIES.join(':')}\" ;;",
-          'esac'
-        ].join(' ').freeze
-
-        # What `install` wrote up to 3.4: the entries always last, so a build from Xcode ran macOS's
-        # /usr/bin/bundle. doctor asks to install the phase again when it finds this line.
-        LEGACY_SCRIPT_PATH = "export PATH=\"$PATH:#{PHASE_PATH_ENTRIES.join(':')}\"".freeze
 
         # @param project_path [String] path to the .xcodeproj
         # @param target_name [String] app target that compiles the secrets
@@ -106,26 +83,21 @@ module SecureKeys
 
         def phase
           Projects::ScriptPhase.new(
-            name: PHASE_NAME,
-            script:,
-            input_paths:,
-            output_paths: ["$(SRCROOT)/#{@output}", IGNORE_OUTPUT, (ANALYTICS_OUTPUT if @analytics)].compact
+            name: definition.name,
+            script: definition.script,
+            input_paths: definition.input_paths.map { |path| "$(SRCROOT)/#{path}" },
+            output_paths: definition.output_paths.map { |path| "$(SRCROOT)/#{path}" }
           )
         end
 
-        def input_paths
-          File.exist?(File.join(project_directory, CONFIG_FILE)) ? ["$(SRCROOT)/#{CONFIG_FILE}"] : []
-        end
-
-        def script
-          <<~SH
-            set -e
-            #{SCRIPT_PATH}
-            cd "$SRCROOT"
-            # Set SECURE_KEYS_COMMAND (e.g. "bundle exec secure-keys") to override the command.
-            # SECURE_KEYS_ENV selects an environment from #{CONFIG_FILE}; set it per build configuration.
-            ${SECURE_KEYS_COMMAND:-#{@command}} source --output "$SCRIPT_OUTPUT_FILE_0"#{' --redacted' if @redacted}
-          SH
+        def definition
+          @definition ||= PhaseDefinition.new(
+            output: @output,
+            command: @command,
+            redacted: @redacted,
+            analytics: @analytics,
+            config_file: File.exist?(File.join(project_directory, CONFIG_FILE))
+          )
         end
 
         def configure_settings(project)

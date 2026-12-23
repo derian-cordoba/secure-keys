@@ -1,0 +1,3 @@
+[tools]
+# The Tuist version this fixture is tested with. `mise install` installs it.
+tuist = "4.220.1"

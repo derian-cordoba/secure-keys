@@ -24,7 +24,7 @@ lib/secure_keys/                The implementation, in layers; each folder has i
   application/                  SecureKeys::Application — use cases, no I/O: GenerateSource, ManageKeychainSecrets,
                                 Diagnose (+ diagnostics/*_checks.rb), ScanSource, EnvironmentCatalog
   infrastructure/               SecureKeys::Infrastructure — adapters: secrets (Keychain via Fiddle, ENV),
-                                generation (renderer, source file, build-phase installer/uninstaller),
+                                generation (renderer, source file, the build phase's PhaseDefinition and its installer/uninstaller),
                                 environments (YAML), scanning, diagnostics inspectors, encryption, configuration, git
     generation/projects/        the .xcodeproj adapters behind XcodeProject.open: PbxprojProject (xcodeproj gem) and
                                 JSONProject (Xcode 27 project.xcproj; json_project/ holds Document, FileTree,
@@ -40,6 +40,9 @@ lib/secure_keys/                The implementation, in layers; each folder has i
 lib/version.rb                  SecureKeys::VERSION, the single version source
 spec/                           RSpec; mirrors lib/
 swift/SecureKeysMacros/         optional Swift macro package with its own tests
+fixtures/TuistApp, XcodeGenApp  apps whose project is generated from a manifest (Project.swift, project.yml) that declares
+                                the phase `source phase` prints; they need Tuist 4 / XcodeGen 2, and fixture-smoke-tests.yml
+                                builds them. Regenerate the manifests' secure-keys parts when the phase changes
 script/test-xcode               builds fixtures/SwiftUIApp with real xcodebuild (needs full Xcode; the
                                 project.xcproj variant needs Xcode 27.2+ and is skipped before)
 script/test-docker              RuboCop + RSpec on Linux in an offline container
@@ -61,7 +64,7 @@ script/test-xcode                                   # full Xcode only; also runs
 gem build secure-keys.gemspec                       # check packaging
 ```
 
-CI (`.github/workflows/tests.yml`) runs RSpec, `script/test-xcode` and the macro package tests on macOS. The `tests` check is required on `main`. To save macOS minutes, its `paths:` filter runs it only when a change touches Ruby, `lib/`, `bin/`, `spec/`, `swift/`, `fixtures/` (except Markdown), `script/test-xcode`, the dependencies or the workflow itself; widen it when the tests start depending on another path. A pull request outside those paths gets no `tests` check at all.
+CI (`.github/workflows/tests.yml`) runs RSpec, `script/test-xcode` and the macro package tests on macOS. The `tests` check is required on `main`. To save macOS minutes, the macOS job runs only when a change touches Ruby, `lib/`, `bin/`, `spec/`, `swift/`, `fixtures/` (except Markdown), `script/test-xcode`, the dependencies or the workflow itself. On pull requests, a `changes` job on Linux decides and the macOS job is skipped by `if:` otherwise, which still reports `tests` as passed (a workflow skipped by `paths:` would leave the required check pending forever). Pushes to `main` use a `paths:` filter. Keep the two lists in sync, and widen them when the tests start depending on another path.
 
 ## Testing notes
 
@@ -107,6 +110,7 @@ Templates use `<#placeholder#>` markers filled by `infrastructure/generation/sou
 - **Xcodeproj's `PBXFileReference#build_files` forgets the remaining build files after one is removed.** Check every target's build phases before deleting a file reference (see `BuildPhaseUninstaller`).
 - **`validate scan` / `lint` read `.secure-keys-baseline.json` automatically when it exists**, and skip lines containing `secure-keys:ignore` (in `ScanSource`, so both rules honour it).
 - **Xcode's user script sandbox** (`ENABLE_USER_SCRIPT_SANDBOXING = YES`, Xcode's default) lets the phase create only its declared outputs and files in the system's temporary folder; any other write fails the build with `Sandbox: … deny file-write-create`. So the installer declares every file the phase writes (`BuildPhaseInstaller#phase`: the generated file first, as `SCRIPT_OUTPUT_FILE_0`, then `.secure-keys/.gitignore` and the analytics ID map), `AtomicFile` stages in `Dir.tmpdir`, and `KeysDirectory.ignore` skips an undeclared `.gitignore` with a warning. A new file written during the build needs the same treatment. `script/test-xcode` builds in a folder inside the repository because the temporary folder would hide a denied write.
+- **The build phase has one definition.** `Infrastructure::Generation::PhaseDefinition` holds the phase's name, script, inputs, outputs and settings. `BuildPhaseInstaller` writes it into a project, and `source phase` prints it (`CLI::Presenters::BuildPhase`, one module per format) for Tuist and XcodeGen, which regenerate the `.xcodeproj` and would drop an installed phase. Change the phase there, and both follow. Tuist adds only files that exist at `tuist generate`, hence `source phase --placeholder`; XcodeGen takes `optional: true`.
 - **`uninstall` leaves `ENABLE_USER_SCRIPT_SANDBOXING` alone**, because `install` doesn't record whether it or the user set it to `NO`.
 
 ## Code style
@@ -118,7 +122,7 @@ Templates use `<#placeholder#>` markers filled by `infrastructure/generation/sou
 ## Documentation
 
 - `README.md` is the reference: update it with every CLI or behavior change.
-- **The GitHub Pages site** is static HTML in `docs/`, served as-is: `index.html` (landing), `guide.html` (step by step), `how-it-works.html`, `sources.html`, `examples/*.html` (one page per fixture), `recipes.html`, `fastlane.html` (the fastlane plugin), `best-practices.html`, `security.html` and `reference.html`. There is no build step and no dependency besides Google Fonts. The pages have no Jekyll front matter, so `${{ }}` and Liquid-like text stay literal.
+- **The GitHub Pages site** is static HTML in `docs/`, served as-is: `index.html` (landing), `guide.html` (step by step), `how-it-works.html`, `sources.html`, `examples/*.html` (one page per fixture), `recipes.html`, `fastlane.html` (the fastlane plugin), `generators.html` (Tuist and XcodeGen), `best-practices.html`, `security.html` and `reference.html`. There is no build step and no dependency besides Google Fonts. The pages have no Jekyll front matter, so `${{ }}` and Liquid-like text stay literal.
   - `docs/assets/site.css` holds the shared styles, and `docs/assets/site.js` the shell. Its `NAV` list is the only place pages are listed: the sidebar and the previous and next links come from it. Its `VERSION` is the only place the site states the version. Each page sets `<html data-root>` (`.` or `..`) and `<body data-page>` (its `NAV` path).
   - `docs/assets/widgets.js` runs the interactive parts. Its lint playground mirrors the `SinkRule` patterns, so update it when that rule changes.
   - The example pages describe `fixtures/` and quote their code. Update both together.

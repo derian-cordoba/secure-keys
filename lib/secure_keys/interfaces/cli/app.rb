@@ -88,13 +88,13 @@ module SecureKeys
           Usage: secure-keys <command> [--options]
 
           Commands:
-          \tsource [install|uninstall]   Generate the encrypted Swift source, or install / remove the build phase
-          \tkeys add|list|remove         Manage secrets in the Keychain
-          \tdoctor                       Check secrets, the Xcode integration and the toolchain
-          \tvalidate scan|lint           Find exposed credentials, or secrets passed to print/logging calls
-          \thooks install|uninstall      Add or remove the pre-commit hook
-          \tenv init|list|diff           Manage .secure-keys.yml environments
-          \tanalytics init|salt|names    Set up secret-access analytics IDs
+          \tsource [install|uninstall|phase]   Generate the encrypted Swift source, or install / remove / print the build phase
+          \tkeys add|list|remove               Manage secrets in the Keychain
+          \tdoctor                             Check secrets, the Xcode integration and the toolchain
+          \tvalidate scan|lint                 Find exposed credentials, or secrets passed to print/logging calls
+          \thooks install|uninstall            Add or remove the pre-commit hook
+          \tenv init|list|diff                 Manage .secure-keys.yml environments
+          \tanalytics init|salt|names          Set up secret-access analytics IDs
 
           Options:
               -h, --help                       Show this help

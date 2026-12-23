@@ -23,6 +23,8 @@ on:
           - MultiEnvironmentApp
           - SwiftUIApp+Backend
           - UIKitFirebaseApp
+          - TuistApp
+          - XcodeGenApp
       runs-on:
         description: "GitHub runner label (leave blank for default)"
         required: false
@@ -281,6 +283,105 @@ jobs:
       - name: "[cli] secure-keys validate --help exits 0"
         run: bundle exec secure-keys validate --help
 
+  tuist-app:
+    name: "Smoke · TuistApp"
+    runs-on: ${{ inputs.runs-on || vars.RUNS_ON || 'macos-latest' }}
+    if: >
+      github.event_name == 'schedule' ||
+      inputs.fixture == 'all' ||
+      inputs.fixture == 'TuistApp'
+
+    defaults:
+      run:
+        working-directory: fixtures/TuistApp
+
+    env:
+      BUNDLE_GEMFILE: ${{ github.workspace }}/Gemfile
+      # The branch's secure-keys, in the lane and in the build phase
+      SECURE_KEYS_COMMAND: bundle exec secure-keys
+      # The fixture's `ci` environment reads these; fake values for smoke testing
+      apiKey: smoke-api-key
+      mapsKey: smoke-maps-key
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.3.6"
+          bundler-cache: false
+
+      - name: Install dependencies
+        working-directory: .
+        run: bundle install
+
+      # The Tuist version in the fixture's mise.toml, as its README asks
+      - name: Install Tuist
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          working_directory: fixtures/TuistApp
+
+      - name: "[generate] the manifest generates the project, and it builds"
+        run: make build SECURE_KEYS="$SECURE_KEYS_COMMAND" XCODEBUILD_FLAGS="SECURE_KEYS_ENV=ci"
+
+      - name: "[build] the phase wrote the generated file"
+        run: test -f .secure-keys/Generated/SecureKeys.swift && echo "✓ SecureKeys.swift generated"
+
+      - name: "[doctor] the generated project passes every check"
+        run: make doctor SECURE_KEYS="$SECURE_KEYS_COMMAND" DOCTOR_FLAGS="--env ci"
+
+  xcodegen-app:
+    name: "Smoke · XcodeGenApp"
+    runs-on: ${{ inputs.runs-on || vars.RUNS_ON || 'macos-latest' }}
+    if: >
+      github.event_name == 'schedule' ||
+      inputs.fixture == 'all' ||
+      inputs.fixture == 'XcodeGenApp'
+
+    defaults:
+      run:
+        working-directory: fixtures/XcodeGenApp
+
+    env:
+      BUNDLE_GEMFILE: ${{ github.workspace }}/Gemfile
+      # The branch's secure-keys, in the lane and in the build phase
+      SECURE_KEYS_COMMAND: bundle exec secure-keys
+      # The fixture's `ci` environment reads these; fake values for smoke testing
+      apiKey: smoke-api-key
+      mapsKey: smoke-maps-key
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.3.6"
+          bundler-cache: false
+
+      - name: Install dependencies
+        working-directory: .
+        run: bundle install
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: "[generate] the manifest generates the project, and it builds"
+        run: make build SECURE_KEYS="$SECURE_KEYS_COMMAND" XCODEBUILD_FLAGS="SECURE_KEYS_ENV=ci"
+
+      - name: "[build] the phase wrote the generated file"
+        run: test -f .secure-keys/Generated/SecureKeys.swift && echo "✓ SecureKeys.swift generated"
+
+      - name: "[doctor] the generated project passes every check"
+        run: make doctor SECURE_KEYS="$SECURE_KEYS_COMMAND" DOCTOR_FLAGS="--env ci"
+
   summary:
     name: Smoke test summary
     runs-on: ubuntu-latest
@@ -289,6 +390,8 @@ jobs:
       - multi-environment-app
       - swiftui-backend
       - uitkit-firebase
+      - tuist-app
+      - xcodegen-app
 
     steps:
       - name: Report results
@@ -300,6 +403,8 @@ jobs:
           echo "| MultiEnvironmentApp  | ${{ needs.multi-environment-app.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| SwiftUIApp+Backend   | ${{ needs.swiftui-backend.result }} |"       >> $GITHUB_STEP_SUMMARY
           echo "| UIKitFirebaseApp     | ${{ needs.uitkit-firebase.result }} |"       >> $GITHUB_STEP_SUMMARY
+          echo "| TuistApp             | ${{ needs.tuist-app.result }} |"             >> $GITHUB_STEP_SUMMARY
+          echo "| XcodeGenApp          | ${{ needs.xcodegen-app.result }} |"          >> $GITHUB_STEP_SUMMARY
 
           if [[ "${{ contains(needs.*.result, 'failure') }}" == "true" ]]; then
             echo "" >> $GITHUB_STEP_SUMMARY

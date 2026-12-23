@@ -40,7 +40,7 @@
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">secure-keys</a><span aria-hidden="true">/</span><span>Examples</span></nav>
 <span class="eyebrow">Examples</span>
 <h1>Real projects, <em>built in CI</em></h1>
-<p class="lede">The repository's <a href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures"><code>fixtures/</code></a> folder holds three projects. CI builds the SwiftUI one with real Xcode on every pull request, in default and strict mode, and smoke-tests the other two twice a week. Each page walks through the setup, the code and the reasoning.</p>
+<p class="lede">The repository's <a href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures"><code>fixtures/</code></a> folder holds five projects. CI builds the SwiftUI one with real Xcode on every pull request, in default and strict mode, and smoke-tests the others twice a week. Each page walks through the setup, the code and the reasoning.</p>
 
 <div class="grid three">
   <a class="card" href="swiftui-backend.html">
@@ -59,6 +59,23 @@
     <div class="tags"><span class="tag">UIKit</span><span class="tag">Firebase</span><span class="tag">migration</span></div>
     <h3>UIKit + Firebase</h3>
     <p>Firebase configured from compiled secrets instead of a <code>GoogleService-Info.plist</code> in the bundle.</p>
+    <span class="more">Open →</span>
+  </a>
+</div>
+
+<h2 id="generated">Generated projects</h2>
+<p>Two more apps whose <code>.xcodeproj</code> is generated from a manifest, with the build phase declared in it. Each needs its generator installed, which isn't part of secure-keys.</p>
+<div class="grid two">
+  <a class="card" href="../generators.html#tuist">
+    <div class="tags"><span class="tag">Tuist 4</span><span class="tag">placeholder</span></div>
+    <h3>TuistApp</h3>
+    <p><code>Project.swift</code> with the <code>.pre</code> script that <code>source phase --format tuist</code> prints. Needs Tuist: <code>mise install</code> or <code>brew install tuist</code>.</p>
+    <span class="more">Open →</span>
+  </a>
+  <a class="card" href="../generators.html#xcodegen">
+    <div class="tags"><span class="tag">XcodeGen 2</span><span class="tag">optional source</span></div>
+    <h3>XcodeGenApp</h3>
+    <p><code>project.yml</code> with the <code>preBuildScripts</code> that <code>source phase --format xcodegen</code> prints. Needs XcodeGen: <code>brew install xcodegen</code>.</p>
     <span class="more">Open →</span>
   </a>
 </div>
