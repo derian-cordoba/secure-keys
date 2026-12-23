@@ -11,8 +11,10 @@ module SecureKeys
       class XcconfigAssignment
         EXTENSION = '.xcconfig'.freeze
 
-        # NAME, any number of [condition=value] qualifiers, `=`, then the value up to a `//` comment
-        LINE = %r{\A\s*(?<name>[A-Za-z_][A-Za-z0-9_]*)(?:\[[^\]]*\])*\s*=\s*(?<value>.*?)\s*(?://.*)?\z}
+        # NAME and any number of [condition=value] qualifiers, up to `=`. The value, which runs to a `//` comment,
+        # is cut with string operations: a regex for it (`=\s*(.*?)\s*(?://.*)?\z`) backtracks polynomially.
+        HEAD = /\A\s*(?<name>[A-Za-z_][A-Za-z0-9_]*)(?:\[[^\]]*\])*\s*=/
+        COMMENT = '//'.freeze
         SENSITIVE_NAME = /api_?key|secret|token|password|passwd|pwd|auth|credential|private_?key/i
         MINIMUM_LENGTH = 8
         BOOLEANS = %w[YES NO].freeze
@@ -25,19 +27,22 @@ module SecureKeys
         def self.parse(file_path:, line:)
           return unless File.extname(file_path.to_s) == EXTENSION
 
-          match = line.chomp.match(LINE)
+          match = line.match(HEAD)
           return unless match
 
-          assignment = new(match:)
+          assignment = new(match:, line:)
           assignment if assignment.secret?
         end
 
-        def initialize(match:)
+        def initialize(match:, line:)
           @name = match[:name]
-          @value = match[:value]
           @begin = match.begin(:name)
-          @value_begin = match.begin(:value)
-          @value_end = match.end(:value)
+
+          start = match.end(0)
+          raw = line[start...(line.index(COMMENT, start) || line.length)]
+          @value = raw.strip
+          @value_begin = start + (raw.length - raw.lstrip.length)
+          @value_end = @value_begin + @value.length
         end
 
         # @return [Boolean] whether the name looks sensitive and the value is a literal long enough to be a credential

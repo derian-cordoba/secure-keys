@@ -73,4 +73,19 @@ describe(SecureKeys::Domain::Scanning::XcconfigAssignment) do
     expect(parse('#include "Shared.xcconfig"')).to(be_nil)
     expect(parse('// API_KEY = 4f9c2b7e1d8a6035')).to(be_nil)
   end
+
+  # MARK: performance
+
+  it('should parse long runs of spaces or comment markers in linear time') do
+    # given
+    lines = ["A=#{' ' * 50_000}x", "A=#{'//' * 50_000}", "API_KEY = #{'a ' * 50_000}"]
+
+    # when
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    lines.each { |line| parse(line) }
+    elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+
+    # then
+    expect(elapsed).to(be < 0.5)
+  end
 end
