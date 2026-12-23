@@ -1,4 +1,5 @@
 require 'English'
+require 'json'
 require 'open3'
 require 'tmpdir'
 
@@ -38,6 +39,7 @@ describe('secure-keys doctor') do
       '--xcodeproj PATH             Xcode project (default: first *.xcodeproj in the current directory)',
       '--allow-production           Report live production credentials as a warning instead of a failure',
       '--ci                         Check environment variables instead of the Keychain (default: auto-detected)',
+      '--format FORMAT              text or json, for dashboards and other tools (default: text)',
       '-i, --identifier IDENTIFIER      Key list identifier (default: "secure-keys")',
       '-d, --delimiter DELIMITER        Key list delimiter (default: ",")',
       '--env-file PATH              Load variables from a dotenv file (default: $SECURE_KEYS_ENV_FILE)',
@@ -46,11 +48,45 @@ describe('secure-keys doctor') do
       'Examples:',
       'secure-keys doctor',
       'secure-keys doctor --env development --target MyApp',
-      'secure-keys doctor --ci   # in a CI job, before xcodebuild'
+      'secure-keys doctor --ci   # in a CI job, before xcodebuild',
+      'secure-keys doctor --format json > doctor.json'
     ]
 
     %w[-h --help].each do |option|
       expect(`#{bin} doctor #{option}`.split("\n").map(&:strip)).to(eq(expected_help))
+    end
+  end
+
+  describe('--format json') do
+    def run_json(env: ci_env)
+      stdout, stderr, status = Open3.capture3(env, bin, 'doctor', '--format', 'json', chdir: dir)
+      [stdout, stderr, status.exitstatus]
+    end
+
+    it('should print only JSON, with the same result and exit status as the text report') do
+      stdout, stderr, code = run_json
+
+      json = JSON.parse(stdout)
+      expect([code, stderr]).to(eq([0, '']))
+      expect(json['ok']).to(be(true))
+      expect(json['context']).to(include('source' => 'environment', 'identifier' => 'apiKey,mapsKey', 'ci' => true))
+      expect(json['checks'].select { |check| check['group'] == 'Secrets' }.map { |check| check.values_at('label', 'status') }).to(eq([%w[apiKey pass], %w[mapsKey pass]]))
+    end
+
+    it('should exit 1 on a missing secret, with the fix, and never print a value') do
+      stdout, _, code = run_json(env: ci_env.except('MAPSKEY'))
+      missing = JSON.parse(stdout)['checks'].find { |check| check['label'] == 'mapsKey' }
+
+      expect(code).to(eq(1))
+      expect(missing).to(include('status' => 'fail', 'fix' => { 'kind' => 'export_variable', 'details' => { 'variable' => 'MAPSKEY' }, 'text' => 'Export MAPSKEY in the CI job' }))
+      expect(stdout).not_to(include('api-value-123'))
+    end
+
+    it('should refuse an unknown format') do
+      log, code = run('--format', 'xml')
+
+      expect(code).not_to(eq(0))
+      expect(log).to(include('xml'))
     end
   end
 

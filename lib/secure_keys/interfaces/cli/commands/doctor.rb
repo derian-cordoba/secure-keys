@@ -1,5 +1,6 @@
 require_relative '../command'
 require_relative '../presenters/diagnostics_report'
+require_relative '../presenters/diagnostics_json'
 require_relative '../../../application/diagnose'
 require_relative '../../../infrastructure/generation/build_phase_installer'
 
@@ -7,8 +8,11 @@ module SecureKeys
   module CLI
     module Commands
       # `secure-keys doctor`: checks secrets, the Xcode integration and the toolchain without
-      # building and without printing any value. Exits 1 when a check fails.
+      # building and without printing any value. Exits 1 when a check fails. `--format json`
+      # prints the same report for other tools.
       class Doctor < Command
+        FORMATS = %w[text json].freeze
+
         def call(argv)
           option_parser, options = parser('Usage: secure-keys doctor [--options]') { |parser, values| define(parser, values) }
           parse!(option_parser, options, argv)
@@ -25,7 +29,13 @@ module SecureKeys
                    toolchain_checks(diagnose:, options:, targets:)
 
           report = Domain::Diagnostics::Report.new(checks:)
-          Presenters::DiagnosticsReport.new(out:).render(heading: heading(selection), report:)
+
+          if options[:format] == 'json'
+            Presenters::DiagnosticsJson.new(out:).render(context: context(selection), report:)
+          else
+            Presenters::DiagnosticsReport.new(out:).render(heading: heading(selection), report:)
+          end
+
           report.ok? ? 0 : 1
         end
 
@@ -85,12 +95,24 @@ module SecureKeys
           )
         end
 
-        def heading(selection)
-          scope = selection.environment_name ? "environment '#{selection.environment_name}', " : ''
-          return "secure-keys doctor (#{scope}#{selection.source.label})" if selection.external?
+        # What was checked, for both formats. A secret manager has no identifier: its label names it.
+        def context(selection)
+          {
+            environment: selection.environment_name,
+            source: selection.backend,
+            identifier: selection.external? ? nil : selection.identifier,
+            label: selection.external? ? selection.source.label : nil,
+            ci: selection.ci?
+          }
+        end
 
-          source = selection.ci? ? 'environment variables' : 'Keychain'
-          "secure-keys doctor (#{scope}#{source}, identifier: #{selection.identifier})"
+        def heading(selection)
+          context = context(selection)
+          scope = context[:environment] ? "environment '#{context[:environment]}', " : ''
+          return "secure-keys doctor (#{scope}#{context[:label]})" if context[:label]
+
+          source = context[:ci] ? 'environment variables' : 'Keychain'
+          "secure-keys doctor (#{scope}#{source}, identifier: #{context[:identifier]})"
         end
 
         def define(parser, values)
@@ -107,6 +129,7 @@ module SecureKeys
           parser.on('--ci', 'Check environment variables instead of the Keychain (default: auto-detected)') do
             values[:ci] = true
           end
+          parser.on('--format FORMAT', FORMATS, 'text or json, for dashboards and other tools (default: text)') { |value| values[:format] = value }
           parser.on('-i', '--identifier IDENTIFIER', String, 'Key list identifier (default: "secure-keys")') do |value|
             values[:identifier] = value
           end
@@ -122,6 +145,7 @@ module SecureKeys
           parser.separator("\tsecure-keys doctor")
           parser.separator("\tsecure-keys doctor --env development --target MyApp")
           parser.separator("\tsecure-keys doctor --ci   # in a CI job, before xcodebuild")
+          parser.separator("\tsecure-keys doctor --format json > doctor.json")
         end
       end
     end

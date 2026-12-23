@@ -1150,6 +1150,7 @@ set up, without printing any value. Exits 1 when a check fails.
         --xcodeproj PATH             Xcode project (default: first *.xcodeproj in the current directory)
         --allow-production           Report live production credentials as a warning instead of a failure
         --ci                         Check environment variables instead of the Keychain (default: auto-detected)
+        --format FORMAT              text or json, for dashboards and other tools (default: text)
     -i, --identifier IDENTIFIER      Key list identifier (default: "secure-keys")
     -d, --delimiter DELIMITER        Key list delimiter (default: ",")
         --env-file PATH              Load variables from a dotenv file (default: $SECURE_KEYS_ENV_FILE)
@@ -1333,6 +1334,39 @@ Toolchain
 | Toolchain | The phase command is on the build phase's `PATH`, which doesn't include your shell profile, and runs on Ruby 3.3+ there (macOS's own `/usr/bin/bundle` runs Ruby 2.6); and Swift is 6.1+ for the key-path helpers and `--strict` |
 
 The environment and source are chosen exactly as `secure-keys source` chooses them: `--env` or `SECURE_KEYS_ENV`, else `--identifier` and CI auto-detection.
+
+**JSON for dashboards, audits and other tools.** `--format json` prints the same report as a JSON document on stdout, with nothing else, and exits with the same status (1 when a check fails). Like the text report, it never holds a secret value.
+
+```bash
+secure-keys doctor --format json > doctor.json
+jq -r '.checks[] | select(.status == "fail") | "\(.label): \(.fix.text)"' doctor.json
+```
+
+```json
+{
+  "schema_version": 1,
+  "tool": { "name": "secure-keys", "version": "3.4.0" },
+  "context": { "environment": null, "source": "environment", "identifier": "apiKey,mapsKey", "label": null, "ci": true },
+  "ok": false,
+  "summary": { "passed": 4, "warnings": 0, "failures": 1, "skipped": 1 },
+  "checks": [
+    { "group": "Secrets", "status": "pass", "label": "apiKey", "detail": "environment variable APIKEY", "fix": null },
+    {
+      "group": "Secrets", "status": "fail", "label": "mapsKey", "detail": "missing (tried mapsKey, MAPSKEY, SECURE_KEYS_MAPSKEY)",
+      "fix": { "kind": "export_variable", "details": { "variable": "MAPSKEY" }, "text": "Export MAPSKEY in the CI job" }
+    }
+  ]
+}
+```
+
+| Field | |
+|---|---|
+| `schema_version` | The layout's version. Within a version, fields may be added but never renamed or removed |
+| `tool` | `secure-keys` and its version |
+| `context` | What was checked: the `environment` from `.secure-keys.yml` (or `null`), the `source` (`keychain`, `environment`, `command`, `1password`), the Keychain `identifier` or CI name list, a secret manager's `label`, and whether it read environment variables (`ci`) |
+| `ok` | `false` when a check failed. Warnings don't change it, as they don't change the exit status |
+| `summary` | How many checks `passed`, gave `warnings`, are `failures` and were `skipped` |
+| `checks` | Every check, in the text report's order: `group`, `status` (`pass`, `warn`, `fail`, `skip`), `label`, `detail` and `fix`. `fix` is `null` for a pass; otherwise it has a `kind` and `details` for tools, and the `text` that the text report prints |
 
 | Symptom | Fix |
 |---|---|
