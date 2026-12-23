@@ -111,6 +111,8 @@ jobs:
 
 ## AWS Secrets Manager
 
+**Since 3.6.0, prefer [`source: aws`](../README.md#aws-secrets-manager-source-aws)** for a secret that holds a JSON object of names and values: secure-keys reads it in one call, without the AWS CLI, and assumes a role with the CI job's OIDC token. The recipes below, with `source: command`, still work, and cover one secret per value.
+
 **Organize.** Choose one of two layouts.
 
 **One secret per value** (`mobile/ios/production/apiKey`), read directly:

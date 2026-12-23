@@ -1,3 +1,4 @@
+require_relative '../domain/environments/environment_configuration'
 require_relative 'diagnostics/configuration_checks'
 require_relative 'diagnostics/project_checks'
 require_relative 'diagnostics/secret_checks'
@@ -6,7 +7,7 @@ require_relative 'diagnostics/toolchain_checks'
 module SecureKeys
   module Application
     # environment: the selected environment name, or nil
-    # backend: where values come from: "keychain", "environment" (variables), "command" or "1password"
+    # backend: where values come from: "keychain", "environment" (variables), "command", "1password" or "aws"
     # identifier / delimiter / names / server_only: as in SourceRequest
     DiagnoseRequest = Data.define(:environment, :backend, :identifier, :delimiter, :names, :server_only, :allow_production) do
       # True when values come from environment variables
@@ -20,7 +21,7 @@ module SecureKeys
 
       # True when values come from a secret manager, which has no name list under the identifier
       def external?
-        %w[command 1password].include?(backend)
+        Domain::Environments::EnvironmentConfig::EXTERNAL_SOURCES.include?(backend)
       end
     end
 

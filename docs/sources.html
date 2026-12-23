@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Where values come from · secure-keys</title>
-<meta name="description" content="Read secrets from the macOS Keychain, CI environment variables, 1Password or any secret manager CLI, per environment.">
+<meta name="description" content="Read secrets from the macOS Keychain, CI environment variables, AWS Secrets Manager, 1Password or any secret manager CLI, per environment.">
 <meta property="og:title" content="Where values come from · secure-keys">
-<meta property="og:description" content="Read secrets from the macOS Keychain, CI environment variables, 1Password or any secret manager CLI, per environment.">
+<meta property="og:description" content="Read secrets from the macOS Keychain, CI environment variables, AWS Secrets Manager, 1Password or any secret manager CLI, per environment.">
 <meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23121418'/%3E%3Cpath d='M14 10.5a5.5 5.5 0 0 0 0 11z' fill='%2319c39a'/%3E%3Cpath d='M15.4 10.5a5.5 5.5 0 0 1 0 11z' fill='%23f7f6f2'/%3E%3Crect x='20.6' y='15' width='6.4' height='2' rx='1' fill='%23f7f6f2'/%3E%3C/svg%3E">
@@ -40,7 +40,7 @@
 <nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">secure-keys</a><span aria-hidden="true">/</span><span>Start</span></nav>
 <span class="eyebrow">Start</span>
 <h1>Where values <em>come from</em></h1>
-<p class="lede">Values are read at build time from one of four sources. Choose one per environment in <code>.secure-keys.yml</code>; your Swift code doesn't change.</p>
+<p class="lede">Values are read at build time from one of five sources. Choose one per environment in <code>.secure-keys.yml</code>; your Swift code doesn't change.</p>
 
 <div class="table-wrap"><table>
   <thead><tr><th>Source</th><th>Best for</th><th>Set with</th></tr></thead>
@@ -48,7 +48,8 @@
     <tr><th scope="row"><a href="#keychain">Keychain</a></th><td>Each developer's machine</td><td>Default, or <code>source: keychain</code></td></tr>
     <tr><th scope="row"><a href="#ci">Environment variables</a></th><td>CI jobs</td><td>Detected automatically, or <code>source: environment</code></td></tr>
     <tr><th scope="row"><a href="#1password">1Password</a></th><td>Teams on 1Password, locally and in CI</td><td><code>source: 1password</code></td></tr>
-    <tr><th scope="row"><a href="#command">Any secret manager</a></th><td>AWS, Vault, Doppler, Infisical, Google, Azure…</td><td><code>source: command</code></td></tr>
+    <tr><th scope="row"><a href="#aws">AWS Secrets Manager</a></th><td>Teams on AWS: SSO on a Mac, OIDC in CI, no stored keys</td><td><code>source: aws</code></td></tr>
+    <tr><th scope="row"><a href="#command">Any secret manager</a></th><td>AWS Parameter Store, Vault, Doppler, Infisical, Google, Azure…</td><td><code>source: command</code></td></tr>
   </tbody>
 </table></div>
 
@@ -133,6 +134,36 @@ secure-keys keys remove mapsKey</code></pre></div>
   <li><strong>On a Mac,</strong> turn on <em>Integrate with 1Password CLI</em> in the 1Password app (Settings → Developer), and <code>op</code> unlocks with Touch ID during the build.</li>
   <li><strong>In CI,</strong> set <code>OP_SERVICE_ACCOUNT_TOKEN</code> for a service account that can only read that vault.</li>
   <li><strong>Errors name the item and the field</strong>, never a value: a missing field, or a label used in several sections (set <code>section:</code>).</li>
+</ul>
+
+<h2 id="aws">AWS Secrets Manager</h2>
+<p>Read every secret from one AWS Secrets Manager secret whose value is a JSON object of names and values (the console's <em>key/value</em> secret). secure-keys calls AWS itself, <strong>once per build</strong>, without the AWS CLI or SDK. In CI it signs in with the job's OIDC token, so no AWS keys are stored anywhere.</p>
+<div class="code"><div class="code-title"><span>.secure-keys.yml</span></div><pre><code data-lang="yaml">environments:
+  production:
+    source: aws
+    aws:
+      secret: mobile/ios/production   # its name or ARN
+      region: us-east-1               # optional with an ARN, or with AWS_REGION
+      role: arn:aws:iam::123456789012:role/secure-keys-ci   # assumed in CI with the job's OIDC token
+      profile: mobile                 # optional: the AWS CLI profile used on a Mac
+    keys: [apiKey, mapsKey]</code></pre></div>
+<p>Credentials come from the first of these that is available:</p>
+<ol>
+  <li><strong>A role and an OIDC token</strong>, for CI. <code>role:</code> (or <code>AWS_ROLE_ARN</code>) is assumed with STS, using GitHub Actions' token (the job needs <code>permissions: id-token: write</code>), <code>SECURE_KEYS_AWS_WEB_IDENTITY_TOKEN</code> (GitLab CI's <code>id_tokens:</code>) or <code>AWS_WEB_IDENTITY_TOKEN_FILE</code>. The role's trust policy decides which repositories and branches may assume it; the audience is <code>sts.amazonaws.com</code>.</li>
+  <li><strong><code>AWS_ACCESS_KEY_ID</code> and <code>AWS_SECRET_ACCESS_KEY</code></strong>, as <code>aws-actions/configure-aws-credentials</code> or any CI sets them.</li>
+  <li><strong>The AWS CLI's profile</strong>, for a Mac: <code>profile:</code>, <code>AWS_PROFILE</code> or the default one, including IAM Identity Center (SSO) after <code>aws sso login</code>. It needs AWS CLI 2.9 or later.</li>
+</ol>
+<div class="code"><div class="code-title"><span>.github/workflows/release.yml</span></div><pre><code data-lang="yaml">permissions:
+  id-token: write   # lets the job ask GitHub for an OIDC token
+  contents: read</code></pre></div>
+<div class="code"><div class="code-title"><span>.gitlab-ci.yml</span></div><pre><code data-lang="yaml">build:
+  id_tokens:
+    SECURE_KEYS_AWS_WEB_IDENTITY_TOKEN:
+      aud: sts.amazonaws.com</code></pre></div>
+<ul>
+  <li><strong>Permissions.</strong> The role or user needs <code>secretsmanager:GetSecretValue</code> on the secret, and <code>kms:Decrypt</code> with a customer managed key.</li>
+  <li><strong>Errors name AWS's error</strong>, such as <code>AccessDenied</code> or <code>ResourceNotFoundException</code>, and where the credentials came from. Never a value.</li>
+  <li><strong>Other endpoints.</strong> <code>AWS_ENDPOINT_URL_SECRETS_MANAGER</code>, <code>AWS_ENDPOINT_URL_STS</code> and <code>AWS_ENDPOINT_URL</code> work as in the AWS SDKs, for a VPC endpoint or LocalStack.</li>
 </ul>
 
 <h2 id="command">Any secret manager: <code>source: command</code></h2>
