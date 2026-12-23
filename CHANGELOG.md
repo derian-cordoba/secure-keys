@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- **AWS Secrets Manager, natively: `source: aws`.** An environment can read every secret from one Secrets Manager secret holding a JSON object of names and values (the console's key/value secret), with one call per build. secure-keys calls AWS itself, signing the request with Signature Version 4, so neither the AWS CLI nor an SDK is needed, and no gem was added. Credentials come from the first source available:
+  - in CI, `role:` (or `AWS_ROLE_ARN`) is assumed with the job's OIDC token through STS `AssumeRoleWithWebIdentity`, so no AWS keys are stored. The token comes from GitHub Actions (`permissions: id-token: write`), `SECURE_KEYS_AWS_WEB_IDENTITY_TOKEN` (GitLab CI's `id_tokens:`) or `AWS_WEB_IDENTITY_TOKEN_FILE`;
+  - `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, as `aws-actions/configure-aws-credentials` sets them;
+  - on a Mac, the AWS CLI's profile through `aws configure export-credentials`, which covers IAM Identity Center (SSO).
+
+  The region comes from `region:`, the secret's ARN or `AWS_REGION`. `doctor` checks every name with the same single call and suggests how to check the secret. Errors name AWS's error code and where the credentials came from, never a value. `AWS_ENDPOINT_URL_SECRETS_MANAGER`, `AWS_ENDPOINT_URL_STS` and `AWS_ENDPOINT_URL` replace the endpoints, as in the AWS SDKs.
+
 ## 3.5.0
 
 ### Features

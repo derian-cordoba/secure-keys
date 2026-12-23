@@ -1,4 +1,5 @@
 require_relative 'errors'
+require_relative 'aws_settings'
 require_relative 'one_password_settings'
 
 module SecureKeys
@@ -7,10 +8,17 @@ module SecureKeys
       # Represents the configuration for a single named environment
       class EnvironmentConfig
         # Where secret values can come from
-        SOURCES = %w[keychain environment command 1password].freeze
+        SOURCES = %w[keychain environment command 1password aws].freeze
 
         # Sources that read from a secret manager, and so need an explicit keys: list
-        EXTERNAL_SOURCES = %w[command 1password].freeze
+        EXTERNAL_SOURCES = %w[command 1password aws].freeze
+
+        # How messages say where an external source reads from
+        ORIGINS = {
+          'command' => 'with a command',
+          '1password' => 'from 1Password',
+          'aws' => 'from AWS Secrets Manager'
+        }.freeze
 
         # Replaced by each secret's name in a `command` source
         NAME_PLACEHOLDER = '{name}'.freeze
@@ -24,7 +32,7 @@ module SecureKeys
         # @return [String] The delimiter used to split the key list (default: ",")
         attr_reader :delimiter
 
-        # @return [String] Where secrets are read from: "keychain", "environment", "command" or "1password"
+        # @return [String] Where secrets are read from: "keychain", "environment", "command", "1password" or "aws"
         attr_reader :source
 
         # @return [String, nil] For a `command` source, the command that prints one secret's value,
@@ -33,6 +41,9 @@ module SecureKeys
 
         # @return [OnePasswordSettings, nil] For a `1password` source, the vault and item to read
         attr_reader :onepassword
+
+        # @return [AwsSettings, nil] For an `aws` source, the AWS Secrets Manager secret to read
+        attr_reader :aws
 
         # @return [Array<String>] The list of secret key names for this environment
         attr_reader :keys
@@ -59,7 +70,8 @@ module SecureKeys
             keys:,
             server_only: data['server_only'] || [],
             command: data['command'],
-            onepassword: onepassword_settings(name:, data:)
+            onepassword: onepassword_settings(name:, data:),
+            aws: aws_settings(name:, data:)
           )
         end
 
@@ -74,10 +86,19 @@ module SecureKeys
         end
         private_class_method :onepassword_settings
 
+        # Only parsed for an `aws` source
+        def self.aws_settings(name:, data:)
+          return unless data['source'].to_s.strip.casecmp?('aws')
+
+          AwsSettings.from_hash(environment: name, data: data['aws'])
+        end
+        private_class_method :aws_settings
+
         # @param source [String] "keychain", "environment", "command" or "1password" (case-insensitive)
         # @param keys [Array<String>] The secret key names
         # @param command [String, nil] The command of a `command` source
         # @param onepassword [OnePasswordSettings, nil] The vault and item of a `1password` source
+        # @param aws [AwsSettings, nil] The secret of an `aws` source
         # @raise [ConfigurationError] for an unknown source, or a secret manager source without its settings or keys
         def initialize(
           name:,
@@ -87,7 +108,8 @@ module SecureKeys
           keys: [],
           server_only: [],
           command: nil,
-          onepassword: nil
+          onepassword: nil,
+          aws: nil
         )
           @name = name.to_s.freeze
           @identifier = identifier.to_s.freeze
@@ -97,6 +119,7 @@ module SecureKeys
           @server_only = Array(server_only).map { |key| key.to_s.freeze }.freeze
           @command = command.nil? ? nil : command.to_s.strip.freeze
           @onepassword = onepassword
+          @aws = aws
           validate!
           freeze
         end
@@ -119,6 +142,12 @@ module SecureKeys
           @source == '1password'
         end
 
+        # Returns true when secrets are read from an AWS Secrets Manager secret
+        # @return [Boolean]
+        def aws_mode?
+          @source == 'aws'
+        end
+
         # Returns a hash representation of the configuration
         # @return [Hash]
         def to_h
@@ -131,6 +160,7 @@ module SecureKeys
             server_only:,
             command:,
             onepassword: onepassword&.to_h&.compact,
+            aws: aws&.to_h&.compact,
           }.compact
         end
 
@@ -145,6 +175,7 @@ module SecureKeys
 
           validate_command! if command_mode?
           raise ConfigurationError, "Environment '#{@name}' reads secrets from 1Password, so it needs 1password: with vault: and item:" if onepassword_mode? && @onepassword.nil?
+          raise ConfigurationError, "Environment '#{@name}' reads secrets from AWS Secrets Manager, so it needs aws: with secret:" if aws_mode? && @aws.nil?
 
           # The name list can't come from a secret manager: listing every secret it holds would
           # embed whatever happens to be there
@@ -162,7 +193,7 @@ module SecureKeys
         end
 
         def origin
-          onepassword_mode? ? 'from 1Password' : 'with a command'
+          ORIGINS.fetch(@source)
         end
       end
     end

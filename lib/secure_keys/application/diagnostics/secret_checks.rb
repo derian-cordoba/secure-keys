@@ -15,6 +15,9 @@ module SecureKeys
         SECRETS = 'Secrets'.freeze
         POLICY = 'Policy'.freeze
 
+        # The fix for a secret a secret manager doesn't have; a command source gets :check_secret_command
+        EXTERNAL_FIXES = { '1password' => :check_onepassword_item, 'aws' => :check_aws_secret }.freeze
+
         # @param source [#fetch, #locate] the secret store; #locate never reads a value
         # @param inspector [#detect_type] live-credential patterns
         # @param name_validator [#validate_names!]
@@ -101,7 +104,10 @@ module SecureKeys
               status: :fail,
               label: name,
               detail: location.tried.join(', '),
-              fix: Fix.new(kind: request.backend == '1password' ? :check_onepassword_item : :check_secret_command, details: { environment: request.environment })
+              fix: Fix.new(
+                kind: EXTERNAL_FIXES.fetch(request.backend, :check_secret_command),
+                details: { environment: request.environment }
+              )
             )
           elsif request.ci
             Check.new(

@@ -53,6 +53,7 @@ module SecureKeys
             line("\t  Source     : #{environment.source}")
             line("\t  Command    : #{environment.command}") if environment.command_mode?
             line("\t  1Password  : #{environment.onepassword.path}") if environment.onepassword_mode?
+            line("\t  AWS secret : #{environment.aws.secret}") if environment.aws_mode?
             line("\t  Delimiter  : #{environment.delimiter}")
             line("\t  Keys       : #{environment.keys.join(', ')}")
           end

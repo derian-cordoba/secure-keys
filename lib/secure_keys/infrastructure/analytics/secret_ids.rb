@@ -1,4 +1,4 @@
-require 'openssl'
+require_relative '../encryption/sha256'
 require_relative '../../domain/errors'
 require_relative 'salt_store'
 
@@ -13,17 +13,19 @@ module SecureKeys
         HEX_LENGTH = 16
 
         # @param salt [String] from SaltStore#fetch
-        def initialize(salt:)
+        # @param hash [Encryption::Sha256]
+        def initialize(salt:, hash: Encryption::Sha256.new)
           if salt.to_s.length < SaltStore::MINIMUM_LENGTH
             raise Domain::SecretUnavailable,
                   "The analytics salt is too short (at least #{SaltStore::MINIMUM_LENGTH} characters); run `secure-keys analytics init --force`"
           end
 
           @salt = salt
+          @hash = hash
         end
 
         def id_for(name)
-          "#{PREFIX}#{OpenSSL::HMAC.hexdigest('SHA256', @salt, name.to_s)[0, HEX_LENGTH]}"
+          "#{PREFIX}#{@hash.hmac_hexdigest(key: @salt, message: name)[0, HEX_LENGTH]}"
         end
 
         # @param names [Array<String>]

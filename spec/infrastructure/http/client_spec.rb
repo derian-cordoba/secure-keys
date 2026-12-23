@@ -1,0 +1,31 @@
+require 'secure_keys/infrastructure/http/client'
+require_relative '../../helpers/fake_http_server'
+
+describe(SecureKeys::Infrastructure::Http::Client) do
+  let(:server) { FakeHttpServer.new { |request| [request.path == '/missing' ? 404 : 200, "#{request.method} #{request.body}"] } }
+
+  after(:each) do
+    server.stop
+  end
+
+  it('should send a GET without a body and a POST with one, with the headers') do
+    get = described_class.new.call(url: server.url('/a'), headers: { 'X-Test' => '1' })
+    post = described_class.new.call(url: server.url('/b'), body: 'payload')
+
+    expect([get.status, get.body, get.success?]).to(eq([200, 'GET ', true]))
+    expect(post.body).to(eq('POST payload'))
+    expect(server.received.first.headers['x-test']).to(eq('1'))
+  end
+
+  it('should return an error status as a response') do
+    expect(described_class.new.call(url: server.url('/missing')).success?).to(be(false))
+  end
+
+  it('should name only the host when the server cannot be reached') do
+    port = server.url[/:(\d+)/, 1]
+    server.stop
+
+    expect { described_class.new.call(url: "http://127.0.0.1:#{port}/?token=secret") }
+      .to(raise_error(described_class::Failed) { |error| expect(error.message).to(eq('127.0.0.1: ECONNREFUSED')) })
+  end
+end

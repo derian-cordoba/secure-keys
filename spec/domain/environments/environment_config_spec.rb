@@ -129,7 +129,7 @@ describe(SecureKeys::Domain::Environments::EnvironmentConfig) do
 
     it('should refuse an unknown source instead of falling back to the Keychain') do
       expect { build(source: 'enviroment') }
-        .to(raise_error(SecureKeys::Domain::Environments::ConfigurationError, /unknown source 'enviroment' \(expected keychain, environment, command, 1password\)/))
+        .to(raise_error(SecureKeys::Domain::Environments::ConfigurationError, /unknown source 'enviroment' \(expected keychain, environment, command, 1password, aws\)/))
     end
 
     it('should build a command source with its command and keys') do

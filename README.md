@@ -584,6 +584,44 @@ environments:
 - The item is read with its values (`--reveal`) into memory only. `doctor` checks every secret with the same single call.
 - `op` must not wait for input; it is stopped after 30 seconds (time enough for Touch ID).
 
+### AWS Secrets Manager: `source: aws`
+
+> New in 3.6.0.
+
+Read every secret from one AWS Secrets Manager secret whose value is a JSON object of names and values (the console's *key/value* secret). secure-keys calls AWS itself, **once per build**, without the AWS CLI or SDK, and in CI it signs in with the job's OIDC token, so no AWS keys are stored anywhere.
+
+```yaml
+# .secure-keys.yml
+environments:
+  production:
+    source: aws
+    aws:
+      secret: mobile/ios/production   # its name or ARN
+      region: us-east-1               # optional with an ARN, or with AWS_REGION
+      role: arn:aws:iam::123456789012:role/secure-keys-ci   # optional: assumed in CI with the job's OIDC token
+      profile: mobile                 # optional: the AWS CLI profile used on a Mac
+    keys: [apiKey, mapsKey]
+```
+
+Credentials come from the first of these that is available:
+
+1. **A role and an OIDC token**, for CI. `role:` (or `AWS_ROLE_ARN`) is assumed with STS `AssumeRoleWithWebIdentity`, using GitHub Actions' token (the job needs `permissions: id-token: write`), `SECURE_KEYS_AWS_WEB_IDENTITY_TOKEN` (GitLab CI's `id_tokens:`, or any CI that issues one) or `AWS_WEB_IDENTITY_TOKEN_FILE`. The role's trust policy decides which repositories and branches may assume it; the token's audience is `sts.amazonaws.com`.
+2. **`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`** (and `AWS_SESSION_TOKEN`), as `aws-actions/configure-aws-credentials` or any CI sets them.
+3. **The AWS CLI's profile**, for a Mac: `aws configure export-credentials` resolves `profile:` (or `AWS_PROFILE`, or the default profile), including IAM Identity Center (SSO) after `aws sso login`. It needs AWS CLI 2.9 or later, found on `PATH` or in the Homebrew folders.
+
+The role, or the user, needs `secretsmanager:GetSecretValue` on the secret (and `kms:Decrypt` with a customer managed key):
+
+```yaml
+# .github/workflows/release.yml
+permissions:
+  id-token: write   # lets the job ask GitHub for an OIDC token
+  contents: read
+```
+
+- **Errors name AWS's error**, such as `AccessDenied` from STS, or `ResourceNotFoundException` and where the credentials came from, and a missing key (`has no key 'mapsKey'`). Values are never printed, not even when AWS answers something unexpected.
+- The secret is read into memory only. `doctor` checks every secret with the same single call.
+- `AWS_ENDPOINT_URL_SECRETS_MANAGER`, `AWS_ENDPOINT_URL_STS` and `AWS_ENDPOINT_URL` replace AWS's endpoints, as in the AWS SDKs: for a VPC endpoint, or LocalStack. `https_proxy` is honoured.
+
 ### External secret managers: `source: command`
 
 > New in 3.2.0.
@@ -607,7 +645,7 @@ The table shows the command for each manager. [`docs/secret-managers.md`](docs/s
 | Manager | `command:` |
 |---|---|
 | 1Password | `op read "op://Mobile/iOS Production/{name}"`, though [`source: 1password`](#1password-source-1password) reads them all in one call |
-| AWS Secrets Manager | `aws secretsmanager get-secret-value --secret-id mobile/ios/{name} --query SecretString --output text` |
+| AWS Secrets Manager | `aws secretsmanager get-secret-value --secret-id mobile/ios/{name} --query SecretString --output text`, though [`source: aws`](#aws-secrets-manager-source-aws) reads them all in one call, with OIDC in CI |
 | AWS Systems Manager Parameter Store | `aws ssm get-parameter --name /mobile/ios/{name} --with-decryption --query Parameter.Value --output text` |
 | HashiCorp Vault (KV v2) | `vault kv get -mount=secret -field={name} mobile/ios` |
 | Doppler | `doppler secrets get {name} --plain --project ios --config prd` |
@@ -659,10 +697,11 @@ environments:
 |---|---|
 | `identifier` | Keychain service name (local), or the environment variable holding the key list (CI). In CI, `my-app-prod` is read as `MY_APP_PROD` |
 | `delimiter` | Separator for key lists stored as one string (default `,`) |
-| `source` | `keychain`, `environment`, `command` ([external secret managers](#external-secret-managers-source-command)) or `1password` ([1Password](#1password-source-1password)). Any other value is an error |
+| `source` | `keychain`, `environment`, `command` ([external secret managers](#external-secret-managers-source-command)), `1password` ([1Password](#1password-source-1password)) or `aws` ([AWS Secrets Manager](#aws-secrets-manager-source-aws)). Any other value is an error |
 | `command` | With `source: command`, the command that prints one secret's value, with `{name}` where the name goes |
 | `1password` | With `source: 1password`: `vault` and `item` (required), `section`, `account` and `cli` |
-| `keys` | Secret names, as a YAML list or a delimited string. Required with `source: command` and `source: 1password` |
+| `aws` | With `source: aws`: `secret` (required), `region`, `role` and `profile` |
+| `keys` | Secret names, as a YAML list or a delimited string. Required with `source: command`, `source: 1password` and `source: aws` |
 | `server_only` | Names that must never be embedded in an app |
 
 Other `env` commands:
@@ -1399,7 +1438,7 @@ jq -r '.checks[] | select(.status == "fail") | "\(.label): \(.fix.text)"' doctor
 |---|---|
 | `schema_version` | The layout's version. Within a version, fields may be added but never renamed or removed |
 | `tool` | `secure-keys` and its version |
-| `context` | What was checked: the `environment` from `.secure-keys.yml` (or `null`), the `source` (`keychain`, `environment`, `command`, `1password`), the Keychain `identifier` or CI name list, a secret manager's `label`, and whether it read environment variables (`ci`) |
+| `context` | What was checked: the `environment` from `.secure-keys.yml` (or `null`), the `source` (`keychain`, `environment`, `command`, `1password`, `aws`), the Keychain `identifier` or CI name list, a secret manager's `label`, and whether it read environment variables (`ci`) |
 | `ok` | `false` when a check failed. Warnings don't change it, as they don't change the exit status |
 | `summary` | How many checks `passed`, gave `warnings`, are `failures` and were `skipped` |
 | `checks` | Every check, in the text report's order: `group`, `status` (`pass`, `warn`, `fail`, `skip`), `label`, `detail` and `fix`. `fix` is `null` for a pass; otherwise it has a `kind` and `details` for tools, and the `text` that the text report prints |

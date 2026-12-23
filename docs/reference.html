@@ -101,10 +101,11 @@ analytics:
   <tbody>
     <tr><td><code>identifier</code></td><td>Keychain identifier (local), or the variable holding the name list (CI): <code>my-app-prod</code> is read as <code>MY_APP_PROD</code></td></tr>
     <tr><td><code>delimiter</code></td><td>Separator for name lists stored as one string (default <code>,</code>)</td></tr>
-    <tr><td><code>source</code></td><td><code>keychain</code>, <code>environment</code>, <code>command</code> or <code>1password</code>, case-insensitive. Anything else is an error</td></tr>
+    <tr><td><code>source</code></td><td><code>keychain</code>, <code>environment</code>, <code>command</code>, <code>1password</code> or <code>aws</code>, case-insensitive. Anything else is an error</td></tr>
     <tr><td><code>command</code></td><td>With <code>source: command</code>: prints one value, with <code>{name}</code> where the name goes</td></tr>
     <tr><td><code>1password</code></td><td>With <code>source: 1password</code>: <code>vault</code> and <code>item</code> (required), <code>section</code>, <code>account</code>, <code>cli</code></td></tr>
-    <tr><td><code>keys</code></td><td>The names to embed. Required with <code>command</code> and <code>1password</code></td></tr>
+    <tr><td><code>aws</code></td><td>With <code>source: aws</code>: <code>secret</code> (required), <code>region</code>, <code>role</code>, <code>profile</code>. See <a href="sources.html#aws">AWS Secrets Manager</a></td></tr>
+    <tr><td><code>keys</code></td><td>The names to embed. Required with <code>command</code>, <code>1password</code> and <code>aws</code></td></tr>
     <tr><td><code>server_only</code></td><td>Names that must never be embedded</td></tr>
     <tr><td><code>analytics</code></td><td><code>enabled</code>, <code>configurations</code>, <code>report</code>, <code>sample_rate</code>, <code>event_name</code>. See the <a href="recipes.html#analytics">recipe</a></td></tr>
   </tbody>

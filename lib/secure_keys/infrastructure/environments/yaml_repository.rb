@@ -48,6 +48,17 @@ module SecureKeys
               #   keys:
               #     - apiKey
               #
+              # Or from one AWS Secrets Manager secret holding a JSON object of names and values. CI
+              # assumes role: with its OIDC token (no stored keys); a Mac uses the AWS CLI's profile:
+              # store:
+              #   source: aws
+              #   aws:
+              #     secret: mobile/ios/production
+              #     region: us-east-1
+              #     role: arn:aws:iam::123456789012:role/secure-keys-ci
+              #   keys:
+              #     - apiKey
+              #
               # Or with any secret manager's CLI ({name} is replaced by each key). Use an absolute
               # path: Xcode build phases run with a minimal PATH.
               # aws:
