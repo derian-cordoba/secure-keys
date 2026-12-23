@@ -823,6 +823,16 @@ secure-keys validate scan --staged                 # only staged changes
 secure-keys validate scan --extensions .rb,.swift,.go --excludes vendor,tmp,build
 ```
 
+By default it reads `.swift`, `.m`, `.mm`, `.h`, `.plist`, `.xcconfig`, `.json`, `.yaml`, `.yml`, `.env` files, and common script sources (`.rb`, `.py`, `.js`, `.ts`, `.java`, `.kt`). `--extensions` replaces that list.
+
+**`.xcconfig` files** are read the way Xcode reads them. Their values aren't quoted, so besides the known credential formats, a build setting is reported when its name says it holds a secret (`API_KEY`, `*_SECRET`, `*_TOKEN`, `PASSWORD`, `AUTH`, `CREDENTIAL`, `PRIVATE_KEY`) and its value is a literal: at least 8 characters, no spaces, not `YES`/`NO`. Conditions (`API_KEY[config=Release]`) and `//` comments are understood, and a value that refers to another setting, like `$(inherited)` or `$(SECURE_API_KEY)`, is not reported. Settings end up in `Info.plist` and in the app, so a secret belongs in secure-keys instead:
+
+```xcconfig
+API_KEY = 4f9c2b7e1d8a6035e2        // reported: xcconfig_secret, medium
+API_KEY = $(API_KEY_FROM_CI)        // not reported: a reference
+PRODUCT_BUNDLE_IDENTIFIER = com.example.app
+```
+
 ### Lint Swift sources
 
 `secure-keys validate lint` flags generated secrets that end up in `print`, `debugPrint`, `dump`, `NSLog`, `os_log`, assertions or `Logger` calls (`.info(`, `.error(`…). That includes `.reveal()` results and the legacy `secretKey` / `decryptedValue` API. It also runs the credential patterns from `scan`.
@@ -932,6 +942,7 @@ secure-keys validate scan --staged && secure-keys validate lint --staged
 | PayPal Braintree access token | critical |
 | Heroku API key | high |
 | Base64-encoded secret | low |
+| Secret in an `.xcconfig` build setting (unquoted literal) | medium |
 | Suspicious assignment (catch-all) | low |
 | Secret passed to a print or logging call (`lint` only) | high |
 
@@ -949,7 +960,7 @@ Both the bare name and the `SECURE_KEYS_` prefix work.
 | `SECURE_KEYS_SECRET_LENGTH` | `16` | Minimum secret length |
 | `SECURE_KEYS_PASSWORD_LENGTH` | `12` | Minimum password length |
 | `SECURE_KEYS_KEY_LENGTH` | `16` | Minimum generic key length |
-| `SECURE_KEYS_SCAN_EXTENSIONS` | `.swift,.rb,.py,.js,...` | File extensions to scan |
+| `SECURE_KEYS_SCAN_EXTENSIONS` | `.swift,.m,...,.plist,.xcconfig` | File extensions to scan |
 | `SECURE_KEYS_SCAN_EXCLUDES` | `.git,node_modules,Pods,...` | Names to exclude |
 | `SECURE_KEYS_MAX_SCAN_DEPTH` | `10` | Maximum folder depth |
 | `SECURE_KEYS_MIN_ENTROPY_THRESHOLD` | `3.0` | Shannon entropy threshold for `check_entropy` |

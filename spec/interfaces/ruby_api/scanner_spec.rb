@@ -268,6 +268,21 @@ describe(SecureKeys::Validation::Scanner) do
     expect(suspicious.severity).to(eq(:low))
   end
 
+  # MARK: scan_directory: xcconfig
+
+  it('should scan .xcconfig files by default and report an unquoted secret') do
+    # given
+    write_fixture(name: 'Release.xcconfig', content: "#include \"Shared.xcconfig\"\nAPI_KEY = 4f9c2b7e1d8a6035e2\nOTHER = $(inherited)\n")
+
+    # when
+    result = scanner.scan_directory(path: temp_dir)
+
+    # then
+    expect(result.files_count).to(eq(1))
+    expect(result.findings.map(&:type)).to(eq([:xcconfig_secret]))
+    expect(result.findings.first.line).to(eq(2))
+  end
+
   # MARK: scan_git_diff
 
   it('should return a clean result when the git diff is empty') do

@@ -52,7 +52,7 @@
     <tr><td><code>source uninstall --target NAME [--clean]</code></td><td>Removes exactly what <code>install</code> added; <code>--clean</code> also deletes the generated file</td></tr>
     <tr><td><code>keys add|list|remove</code></td><td>Manages Keychain secrets. Values come from a hidden prompt or stdin, never an argument</td></tr>
     <tr><td><code>doctor</code></td><td>Checks secrets, policy, the Xcode integration and the toolchain without building or printing values. Exits 1 on a failure</td></tr>
-    <tr><td><code>validate scan [path]</code></td><td>Finds hard-coded credentials in a folder or staged changes</td></tr>
+    <tr><td><code>validate scan [path]</code></td><td>Finds hard-coded credentials in a folder or staged changes, including Swift, Objective-C, <code>.plist</code> and <code>.xcconfig</code> files. In an <code>.xcconfig</code>, an unquoted value of a setting named like a secret (<code>API_KEY</code>, <code>*_TOKEN</code>) is reported too</td></tr>
     <tr><td><code>validate lint [path]</code></td><td>Finds secrets passed to print and logging calls in Swift and Objective-C</td></tr>
     <tr><td><code>hooks install|uninstall</code></td><td>Adds or removes a pre-commit hook that runs scan and lint</td></tr>
     <tr><td><code>env init|list|diff</code></td><td>Creates, lists and compares <code>.secure-keys.yml</code> environments</td></tr>

@@ -133,7 +133,7 @@ describe(SecureKeys::Infrastructure::Configuration::ScannerSettings) do
 
     # then
     expect(extensions).to(be_a(Array))
-    expect(extensions).to(include('.swift', '.rb', '.py', '.js'))
+    expect(extensions).to(include('.swift', '.rb', '.py', '.js', '.plist', '.xcconfig'))
     expect(extensions).not_to(be_empty)
   end
 

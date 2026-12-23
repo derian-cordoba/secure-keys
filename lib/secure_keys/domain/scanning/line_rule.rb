@@ -1,5 +1,6 @@
 require_relative '../secret_policy/patterns'
 require_relative 'finding'
+require_relative 'xcconfig_assignment'
 
 module SecureKeys
   module Domain
@@ -41,13 +42,21 @@ module SecureKeys
                 description: config[:description],
                 severity: config[:severity],
                 matched_text: masked,
-                full_line: redacted_line(line:),
+                full_line: redacted_line(line:, file_path:),
                 is_addition:
               )
             end
           end
 
           check_suspicious_assignments(
+            findings:,
+            file_path:,
+            line_number:,
+            line:,
+            is_addition:
+          )
+
+          check_xcconfig_assignment(
             findings:,
             file_path:,
             line_number:,
@@ -82,7 +91,38 @@ module SecureKeys
             description: 'Suspicious secret assignment',
             severity: :low,
             matched_text: masked,
-            full_line: redacted_line(line:),
+            full_line: redacted_line(line:, file_path:),
+            is_addition:
+          )
+        end
+
+        # Check an `.xcconfig` build setting with a sensitive name and an unquoted literal value,
+        # which the quoted SUSPICIOUS assignment never matches
+        # @param file_path [String] The path of the file being scanned
+        # @param line_number [Integer] The current line number within the file
+        # @param line [String] The content of the line
+        # @param is_addition [Boolean] Whether the line is a git diff addition
+        def check_xcconfig_assignment(
+          findings:,
+          file_path:,
+          line_number:,
+          line:,
+          is_addition:
+        )
+          assignment = XcconfigAssignment.parse(file_path:, line:)
+          return unless assignment
+
+          return if line.match?(SUSPICIOUS) || already_matched_by_pattern?(line:)
+
+          findings << Finding.new(
+            file: file_path,
+            line: line_number,
+            column: assignment.begin,
+            type: :xcconfig_secret,
+            description: 'Secret in an .xcconfig build setting',
+            severity: :medium,
+            matched_text: mask_secret(secret: assignment.text(line:)),
+            full_line: redacted_line(line:, file_path:),
             is_addition:
           )
         end
@@ -95,8 +135,12 @@ module SecureKeys
         end
 
         # Collect every match on the original line before masking overlapping ranges.
-        def redacted_line(line:)
+        # In an `.xcconfig`, the value of a sensitive build setting is masked too.
+        def redacted_line(line:, file_path: nil)
           ranges = []
+          assignment = XcconfigAssignment.parse(file_path:, line:)
+          ranges << [assignment.value_begin, assignment.value_end] if assignment
+
           (SecretPolicy::PATTERNS.values.map { |config| config.fetch(:pattern) } + [SUSPICIOUS]).each do |pattern|
             line.scan(pattern) do
               match = Regexp.last_match
