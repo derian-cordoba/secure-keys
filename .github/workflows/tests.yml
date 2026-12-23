@@ -15,7 +15,7 @@ on:
       - main
     paths:
       # Ruby code and specs, the Swift templates and macros, the fixtures that script/test-xcode
-      # builds, the dependencies, and this workflow
+      # builds, the CI templates the specs run, the dependencies, and this workflow
       - "**.rb"
       - lib/**
       - bin/**
@@ -24,6 +24,7 @@ on:
       - fixtures/**
       - "!fixtures/**.md"
       - script/test-xcode
+      - ci/**
       - Gemfile
       - Gemfile.lock
       - "*.gemspec"
@@ -78,7 +79,7 @@ jobs:
           while IFS= read -r file; do
             case "$file" in
               fixtures/*.md) ;;
-              *.rb | lib/* | bin/* | spec/* | swift/* | fixtures/* | script/test-xcode | \
+              *.rb | lib/* | bin/* | spec/* | swift/* | fixtures/* | script/test-xcode | ci/* | \
                 Gemfile | Gemfile.lock | *.gemspec | .ruby-version | .rspec | .github/workflows/tests.yml)
                 echo "Tests needed for ${file}"
                 code=true

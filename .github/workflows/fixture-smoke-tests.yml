@@ -406,10 +406,11 @@ jobs:
           echo "| TuistApp             | ${{ needs.tuist-app.result }} |"             >> $GITHUB_STEP_SUMMARY
           echo "| XcodeGenApp          | ${{ needs.xcodegen-app.result }} |"          >> $GITHUB_STEP_SUMMARY
 
-          if [[ "${{ contains(needs.*.result, 'failure') }}" == "true" ]]; then
+          # A cancelled job (a timeout, or a newer run on the same ref) didn't pass either
+          if [[ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
             echo "" >> $GITHUB_STEP_SUMMARY
             echo "> [!CAUTION]" >> $GITHUB_STEP_SUMMARY
-            echo "> One or more fixture smoke tests failed." >> $GITHUB_STEP_SUMMARY
+            echo "> One or more fixture smoke tests failed or were cancelled." >> $GITHUB_STEP_SUMMARY
             exit 1
           fi
 

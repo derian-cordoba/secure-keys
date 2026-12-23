@@ -522,6 +522,31 @@ Without the action, set up Ruby yourself and set `SECURE_KEYS_COMMAND` for the b
             -destination 'generic/platform=iOS Simulator' build
 ```
 
+**GitLab CI and Bitrise.** A GitLab CI template and a Bitrise Step do what the action does: install secure-keys, export `SECURE_KEYS_COMMAND`, and run `doctor`. Both need Ruby 3.3 or later on the runner. The [GitLab CI and Bitrise page](https://derian-cordoba.github.io/secure-keys/ci.html) has every variable and input.
+
+```yaml
+# .gitlab-ci.yml: include the template at a release tag (3.5.0 or later), then extend its hidden jobs
+include:
+  - remote: https://raw.githubusercontent.com/derian-cordoba/secure-keys/v3.5.0/ci/gitlab/secure-keys.gitlab-ci.yml
+
+build:
+  extends: .secure-keys            # installs, exports SECURE_KEYS_COMMAND, runs doctor
+  variables:
+    SECURE_KEYS_SETUP_TARGET: YourApp
+  script:
+    - xcodebuild -project YourApp.xcodeproj -scheme YourApp -destination 'generic/platform=iOS Simulator' build
+```
+
+```yaml
+# bitrise.yml: the Step goes before the one that builds
+- git::https://github.com/derian-cordoba/bitrise-step-secure-keys.git@1.0.0:
+    inputs:
+      - target: YourApp
+- xcode-archive@5: {}
+```
+
+`.secure-keys-scan` in the GitLab template runs `validate scan` in a Linux container and keeps the JSON report. The template is [`ci/gitlab/secure-keys.gitlab-ci.yml`](ci/gitlab/secure-keys.gitlab-ci.yml), and the Step lives in [derian-cordoba/bitrise-step-secure-keys](https://github.com/derian-cordoba/bitrise-step-secure-keys).
+
 ### Loading a .env file
 
 `--env-file PATH` (or the `SECURE_KEYS_ENV_FILE` variable, which you can set as an Xcode build setting) loads variables from a dotenv file before anything reads the environment. Variables that are already set win over the file, so CI secrets are never replaced by it. A missing file is an error.
