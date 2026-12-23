@@ -50,7 +50,7 @@ module SecureKeys
             description: 'Secret passed to a print or logging call',
             severity: :high,
             matched_text: "#{sink[0].delete_suffix('(').strip}(… #{access[0].strip} …)",
-            full_line: @redactor.redacted_line(line:),
+            full_line: @redactor.redacted_line(line:, file_path:),
             is_addition:
           )
         end

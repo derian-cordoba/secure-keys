@@ -41,7 +41,7 @@ module SecureKeys
         def default_scan_extensions
           Infrastructure::Configuration::EnvironmentVariables.fetch(
             key: :scan_extensions,
-            default: '.swift,.m,.mm,.h,.rb,.py,.js,.ts,.java,.kt,.yaml,.yml,.json,.env,.plist'
+            default: '.swift,.m,.mm,.h,.rb,.py,.js,.ts,.java,.kt,.yaml,.yml,.json,.env,.plist,.xcconfig'
           ).split(',')
         end
 
