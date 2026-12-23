@@ -183,7 +183,7 @@ flowchart LR
     end
 ```
 
-- **The phase runs on every build.** Xcode can't track changes in the Keychain or the environment, so the phase can't be skipped as up to date. It runs `secure-keys source --output "$SCRIPT_OUTPUT_FILE_0"` and adds the usual Ruby version-manager shims (rbenv, asdf, mise, Homebrew) to `PATH`.
+- **The phase runs on every build.** Xcode can't track changes in the Keychain or the environment, so the phase can't be skipped as up to date. It runs `secure-keys source --output "$SCRIPT_OUTPUT_FILE_0"` and adds the usual Ruby version-manager shims (rbenv, asdf, mise, Homebrew) to `PATH`. They go **first** when the only Ruby on the starting `PATH` is macOS's `/usr/bin/ruby` (Ruby 2.6), as in a build started from Xcode, so `bundle exec secure-keys` runs your Ruby manager's `bundle`. When the caller already chose a Ruby (fastlane, CI, `xcodebuild` from a shell), they go last and that Ruby wins.
 - **An unchanged build leaves the file alone.** Before writing, `source` renders the current values with the existing file's keys and nonces. When the result is byte-for-byte the same, the file isn't touched, so Xcode doesn't recompile it or relink the app. Any change (a value, a name, their order, `--redacted`, the access level, the type name or the secure-keys version) writes a new file with fresh random keys and nonces.
 - **The generated file stays local.** `.secure-keys/Generated/SecureKeys.swift` is git-ignored through `.secure-keys/.gitignore`, written with `0600` permissions, and replaced atomically.
 - **It works with Xcode's script sandbox** (`ENABLE_USER_SCRIPT_SANDBOXING`, on by default), which lets a phase create only the files it declares. The phase declares the generated file, `.secure-keys/.gitignore`, and `.secure-keys/access-ids.json` when analytics is on.
@@ -264,7 +264,7 @@ Remove the code that reads `SecureKeys` before the next build.
 
    ```sh
    set -e
-   export PATH="$PATH:$HOME/.rbenv/shims:$HOME/.asdf/shims:$HOME/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin"
+   case "$(command -v ruby)" in ""|/usr/bin/ruby) export PATH="$HOME/.rbenv/shims:$HOME/.asdf/shims:$HOME/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin:$PATH" ;; *) export PATH="$PATH:$HOME/.rbenv/shims:$HOME/.asdf/shims:$HOME/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin" ;; esac
    cd "$SRCROOT"
    # Set SECURE_KEYS_COMMAND (e.g. "bundle exec secure-keys") to override the command.
    # SECURE_KEYS_ENV selects an environment from .secure-keys.yml; set it per build configuration.
@@ -1296,7 +1296,7 @@ The environment and source are chosen exactly as `secure-keys source` chooses th
 | `No secret names found under '…'` | Nothing lists the names: add them with `secure-keys keys add`, set `SECURE_KEYS_IDENTIFIER` in CI, or list `keys:` in `.secure-keys.yml`. `secure-keys doctor` shows where it looked |
 | `Missing secret: apiKey` in CI | Export `apiKey`, `APIKEY` or `SECURE_KEYS_APIKEY`. camelCase names are uppercased, not snake_cased |
 | Build phase: `secure-keys: command not found` | Xcode doesn't load your shell profile. Install secure-keys with Homebrew, or set the `SECURE_KEYS_COMMAND` build setting to an absolute path. `secure-keys doctor` checks the command and suggests one |
-| Build phase with Bundler: `Could not find 'bundler' (…) required by your Gemfile.lock`, or another Ruby 2.6 error | A build started from Xcode puts `/usr/bin` first, so `bundle` is macOS's own, which runs Ruby 2.6. Run your Ruby manager's `bundle` by absolute path, such as `$HOME/.rbenv/shims/bundle exec secure-keys`, in `--command` or the `SECURE_KEYS_COMMAND` build setting. Builds from fastlane or CI pass their own `PATH` through and aren't affected. `secure-keys doctor` flags it |
+| Build phase with Bundler: `Could not find 'bundler' (…) required by your Gemfile.lock`, or another Ruby 2.6 error | A phase installed by secure-keys 3.4 or earlier put the Ruby managers after `/usr/bin`, so a build started from Xcode ran macOS's own `bundle`, on Ruby 2.6. Run `secure-keys source install --target <target>` again: the phase now puts them first in that case (`doctor` warns about an old phase). Without a Ruby manager, run a `bundle` that uses Ruby 3.3+ by absolute path, in `--command` or the `SECURE_KEYS_COMMAND` build setting. Builds from fastlane or CI pass their own `PATH` through and aren't affected |
 | Build phase can't read the Keychain | Reinstall with `--disable-script-sandboxing` |
 | `key(for: \.apiKey)` doesn't compile on an older Xcode | Key paths to static properties need Swift 6.1 (Xcode 16.3+). Use `SecureKeys.apiKey` on older toolchains |
 | `Secret 'x' looks like a … Keep it on a server` / `Server-only secrets cannot be embedded` | Move that key to your server and list it under `server_only`, or pass `--allow-production` if embedding it is intended |

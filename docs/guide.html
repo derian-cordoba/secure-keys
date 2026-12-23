@@ -215,7 +215,7 @@ secure-keys analytics names sk_3f9a1c0e7b2d4a6f</code></pre></div>
   </details>
   <details>
     <summary>The build phase says <code>secure-keys: command not found</code></summary>
-    <p>Xcode doesn't load your shell profile. The phase already adds the rbenv, asdf, mise and Homebrew paths, after <code>/usr/bin</code>. Install secure-keys with Homebrew, or set the <code>SECURE_KEYS_COMMAND</code> build setting to an absolute path. With Bundler, use your Ruby manager's <code>bundle</code> by absolute path, such as <code>$HOME/.rbenv/shims/bundle exec secure-keys</code>: plain <code>bundle</code> is macOS's <code>/usr/bin/bundle</code>, which runs Ruby 2.6. <code>secure-keys doctor</code> checks the command and suggests one.</p>
+    <p>Xcode doesn't load your shell profile. The phase already adds the rbenv, asdf, mise and Homebrew paths, after <code>/usr/bin</code>. Install secure-keys with Homebrew, or set the <code>SECURE_KEYS_COMMAND</code> build setting to an absolute path. With Bundler, <code>--command "bundle exec secure-keys"</code> works from Xcode with rbenv, asdf or mise: when the only Ruby is macOS's own, the phase puts their shims first. A phase installed by 3.4 or earlier doesn't; install it again. <code>secure-keys doctor</code> checks the command and suggests one.</p>
   </details>
   <details>
     <summary>The phase can't read my Keychain</summary>

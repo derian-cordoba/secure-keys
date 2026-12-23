@@ -202,6 +202,13 @@ describe(SecureKeys::Application::Diagnose) do
       expect(project(output_ignored: nil).map(&:status)).to(include(:skip))
     end
 
+    it('should ask to install a phase again when it still has the PATH line from 3.4 and earlier') do
+      check = project(legacy_path: true).find { |each| each.status == :warn }
+
+      expect(check.label).to(eq('The build phase puts Ruby version managers after /usr/bin'))
+      expect(check.fix.to_h).to(eq(kind: :install_build_phase, details: { target: 'App' }))
+    end
+
     it('should warn about script sandboxing only for the Keychain') do
       expect(project(sandboxed_configurations: %w[Debug]).map(&:status)).to(include(:warn))
       expect(project(sandboxed_configurations: %w[Debug], keychain: false).map(&:status)).not_to(include(:warn))

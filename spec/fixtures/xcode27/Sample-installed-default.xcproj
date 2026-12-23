@@ -39,7 +39,7 @@
           "shell": "/bin/sh",
           "script": [
             "set -e",
-            "export PATH=\"$PATH:$HOME/.rbenv/shims:$HOME/.asdf/shims:$HOME/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin\"",
+            "case \"$(command -v ruby)\" in \"\"|/usr/bin/ruby) export PATH=\"$HOME/.rbenv/shims:$HOME/.asdf/shims:$HOME/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin:$PATH\" ;; *) export PATH=\"$PATH:$HOME/.rbenv/shims:$HOME/.asdf/shims:$HOME/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin\" ;; esac",
             "cd \"$SRCROOT\"",
             "# Set SECURE_KEYS_COMMAND (e.g. \"bundle exec secure-keys\") to override the command.",
             "# SECURE_KEYS_ENV selects an environment from .secure-keys.yml; set it per build configuration.",

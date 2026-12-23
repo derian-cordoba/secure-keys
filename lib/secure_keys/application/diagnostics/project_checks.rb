@@ -42,6 +42,7 @@ module SecureKeys
 
           [
             phase_order(group:, target:),
+            (outdated_path(group:, reinstall:) if target.legacy_path),
             compiled(group:, target:, reinstall:),
             ignored(group:, target:),
             (sandboxing(group:, target:) if keychain),
@@ -58,6 +59,19 @@ module SecureKeys
             label: "Build phase runs after '#{target.phase_before}'",
             detail: 'sources may compile before the secrets are generated',
             fix: Fix.new(kind: :install_build_phase, details: { target: target.name, moves_first: true })
+          )
+        end
+
+        # Up to 3.4, `install` always put the Ruby managers' folders last on the phase's PATH. A
+        # build started from Xcode then runs macOS's /usr/bin/bundle, on Ruby 2.6, for
+        # `bundle exec secure-keys`. Builds from fastlane or CI pass their own PATH and aren't affected.
+        def outdated_path(group:, reinstall:)
+          Check.new(
+            group:,
+            status: :warn,
+            label: 'The build phase puts Ruby version managers after /usr/bin',
+            detail: 'builds from Xcode may run macOS\'s Ruby 2.6; install the phase again to update it',
+            fix: reinstall
           )
         end
 

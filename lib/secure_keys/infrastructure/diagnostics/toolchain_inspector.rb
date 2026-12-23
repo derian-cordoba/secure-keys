@@ -32,6 +32,9 @@ module SecureKeys
         # Xcode starts script phases with a minimal PATH, not the user's shell profile
         XCODE_PATH = %w[/usr/bin /bin /usr/sbin /sbin].freeze
 
+        # macOS's own Ruby (2.6), which the phase's PATH line treats as no Ruby chosen
+        SYSTEM_RUBY = '/usr/bin/ruby'.freeze
+
         # The probes run what the build phase would, and a build from Xcode doesn't have the
         # variables `bundle exec secure-keys doctor` sets. With RUBYOPT=-rbundler/setup, another
         # Ruby fails to start, and its version would go unreported.
@@ -110,9 +113,13 @@ module SecureKeys
           nil
         end
 
+        # As the phase's PATH line orders them: the Ruby managers' folders first when the only Ruby
+        # on the starting PATH is macOS's own (or none), last when the caller chose one
         def phase_directories(ci_mode:)
           base = ci_mode ? @variables['PATH'].to_s.split(File::PATH_SEPARATOR) : @xcode_path
-          base + @phase_entries.map { |entry| expand_home(entry) }
+          entries = @phase_entries.map { |entry| expand_home(entry) }
+          ruby = find('ruby', base)
+          ruby.nil? || ruby == SYSTEM_RUBY ? entries + base : base + entries
         end
 
         def expand_home(path)

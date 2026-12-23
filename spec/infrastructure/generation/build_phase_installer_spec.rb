@@ -1,3 +1,4 @@
+require 'open3'
 require 'tmpdir'
 require 'xcodeproj'
 require 'secure_keys/infrastructure/generation/build_phase_installer'
@@ -173,9 +174,35 @@ describe(SecureKeys::Infrastructure::Generation::BuildPhaseInstaller) do
     expect(reopened.files.map { |reference| File.basename(reference.path.to_s) }).not_to(include('SecureKeys.xcframework'))
   end
 
-  it('should append, not prepend, Ruby manager paths so the caller Ruby wins') do
-    install
+  describe('the PATH line') do
+    let(:bin) { Dir.mktmpdir('secure_keys_phase_path') }
 
-    expect(phase.shell_script).to(include('export PATH="$PATH:$HOME/.rbenv/shims'))
+    after(:each) { FileUtils.rm_rf(bin) }
+
+    # Runs the installed PATH line with /bin/sh, as Xcode does, and prints the resulting PATH
+    def phase_path(starting_path)
+      install
+      line = phase.shell_script.lines.find { |each| each.include?('export PATH') }
+      output, status = Open3.capture2e({ 'HOME' => '/home/me', 'PATH' => starting_path }, '/bin/sh', '-c', "#{line}\nprintf %s \"$PATH\"")
+      expect(status).to(be_success, output)
+      output
+    end
+
+    it('should put the Ruby managers first when the phase would find no Ruby, as in a build from Xcode') do
+      expect(phase_path(bin)).to(start_with('/home/me/.rbenv/shims:/home/me/.asdf/shims:').and(end_with(":/usr/local/bin:#{bin}")))
+    end
+
+    it('should keep a Ruby the caller chose first, as in fastlane or CI') do
+      File.write(File.join(bin, 'ruby'), "#!/bin/sh\n")
+      File.chmod(0o755, File.join(bin, 'ruby'))
+
+      expect(phase_path(bin)).to(start_with("#{bin}:/home/me/.rbenv/shims:"))
+    end
+
+    it("should treat macOS's /usr/bin/ruby as no Ruby chosen") do
+      install
+
+      expect(phase.shell_script).to(include('"$(command -v ruby)" in ""|/usr/bin/ruby) export PATH="$HOME/.rbenv/shims:'))
+    end
   end
 end
