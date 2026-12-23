@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixes
+
+- **`bundle exec secure-keys` works in builds started from Xcode.** Xcode starts the build phase with `/usr/bin` first on `PATH`, and the phase added the Ruby managers' shims (rbenv, asdf, mise) and Homebrew after it. So `bundle` was macOS's `/usr/bin/bundle`, on Ruby 2.6, which fails with `Could not find 'bundler' (…) required by your Gemfile.lock`. The phase now puts those folders first when the only Ruby it would find is macOS's own (or none). When the caller already chose a Ruby (fastlane, CI, `xcodebuild` from a shell), they still go last, so that Ruby wins. **Run `secure-keys source install --target <target>` again** to update an existing phase. `doctor` warns about a phase that still has the old line, and models the new order in its Toolchain check.
+
 ### Documentation
 
 - **A fastlane page** on the documentation site, for the `secure_keys` plugin (`fastlane-plugin-secure_keys`). It covers installing it, complete lanes (TestFlight, several environments, GitHub Actions, pull request checks, a project in a subfolder), what each action does, every option, recommendations and troubleshooting. The README has a short fastlane section, and Recipes links to the page. Ruby samples on the site are now highlighted.

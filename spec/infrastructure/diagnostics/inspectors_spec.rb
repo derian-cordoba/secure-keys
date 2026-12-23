@@ -130,6 +130,37 @@ describe(SecureKeys::Infrastructure::Diagnostics::ToolchainInspector) do
     expect(ci.phase_path).to(eq(path))
   end
 
+  describe("the order of the phase's PATH") do
+    # A starting PATH with or without a Ruby, and the phase's entries after $HOME is expanded
+    def resolve_bundle(starting_path, ci_mode:, system_ruby: '/usr/bin/ruby')
+      stub_const("#{described_class}::SYSTEM_RUBY", system_ruby)
+      described_class.new(
+        variables: { 'HOME' => home, 'PATH' => starting_path.join(':') },
+        run: ->(_argv) { ['', false] },
+        xcode_path: starting_path,
+        phase_entries: %w[$HOME/.rbenv/shims]
+      ).resolve(command: 'bundle exec secure-keys', ci_mode:)
+    end
+
+    let(:shims) { FileUtils.mkdir_p(File.join(home, '.rbenv/shims')).first }
+
+    it("should put the Ruby managers first when the starting PATH's only Ruby is macOS's own, as Xcode starts the phase") do
+      system_ruby = executable(shell_bin, 'ruby')
+      executable(shell_bin, 'bundle')
+      shim = executable(shims, 'bundle')
+
+      expect(resolve_bundle([shell_bin], ci_mode: false, system_ruby:).phase_path).to(eq(shim))
+    end
+
+    it('should keep a Ruby the caller chose first, as in CI') do
+      executable(shell_bin, 'ruby')
+      chosen = executable(shell_bin, 'bundle')
+      executable(shims, 'bundle')
+
+      expect(resolve_bundle([shell_bin], ci_mode: true).phase_path).to(eq(chosen))
+    end
+  end
+
   it('should expand $HOME in the command, as the build phase does') do
     path = executable(FileUtils.mkdir_p(File.join(home, '.rbenv/shims')).first, 'bundle')
 

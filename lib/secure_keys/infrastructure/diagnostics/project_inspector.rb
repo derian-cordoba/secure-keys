@@ -16,6 +16,8 @@ module SecureKeys
       # command: what the phase runs (SECURE_KEYS_COMMAND build setting or variable, else the installed default)
       # sandboxed_configurations: configurations with ENABLE_USER_SCRIPT_SANDBOXING = YES
       # environments: configuration => SECURE_KEYS_ENV
+      # legacy_path: the phase still has the PATH line `install` wrote up to 3.4, so a build started
+      #   from Xcode runs macOS's /usr/bin/bundle (Ruby 2.6) for `bundle exec secure-keys`
       TargetFacts = Data.define(
         :name,
         :phase_position,
@@ -25,8 +27,13 @@ module SecureKeys
         :output_ignored,
         :command,
         :sandboxed_configurations,
-        :environments
-      )
+        :environments,
+        :legacy_path
+      ) do
+        def initialize(legacy_path: false, **)
+          super
+        end
+      end
 
       # Reads (never edits) an Xcode project to describe its secure-keys integration.
       class ProjectInspector
@@ -73,7 +80,9 @@ module SecureKeys
             output_ignored: output ? ignored?(output) : nil,
             command: command(project.resolved_setting(name, 'SECURE_KEYS_COMMAND'), generation&.script),
             sandboxed_configurations: project.resolved_setting(name, 'ENABLE_USER_SCRIPT_SANDBOXING').select { |_, value| value == 'YES' }.keys,
-            environments: project.resolved_setting(name, 'SECURE_KEYS_ENV').reject { |_, value| value.to_s.empty? }
+            environments: project.resolved_setting(name, 'SECURE_KEYS_ENV').reject { |_, value| value.to_s.empty? },
+            # A whole line: the current line contains the old one as its last branch
+            legacy_path: generation&.script.to_s.lines.map(&:strip).include?(Infrastructure::Generation::BuildPhaseInstaller::LEGACY_SCRIPT_PATH)
           )
         end
 

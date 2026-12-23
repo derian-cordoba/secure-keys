@@ -188,6 +188,14 @@ describe('A project in the Xcode 27 format') do
       )
     end
 
+    it('should flag a phase that still has the PATH line from 3.4 and earlier') do
+      install
+      content = File.read(file).sub(/"case \\"\$\(command -v ruby\)\\".*?esac"/) { JSON.generate(SecureKeys::Infrastructure::Generation::BuildPhaseInstaller::LEGACY_SCRIPT_PATH) }
+      File.write(file, content)
+
+      expect(inspector.targets.first.legacy_path).to(be(true))
+    end
+
     it('should describe an installed target') do
       install(**strict)
 
@@ -204,6 +212,7 @@ describe('A project in the Xcode 27 format') do
               command: 'secure-keys',
               sandboxed_configurations: [],
               environments: { 'Debug' => 'development', 'Release' => 'production' },
+              legacy_path: false,
             }
           ]
         )

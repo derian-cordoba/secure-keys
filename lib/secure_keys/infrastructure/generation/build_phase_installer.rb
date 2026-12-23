@@ -29,12 +29,26 @@ module SecureKeys
         LEGACY_FRAMEWORK = /\ASecureKeys(?:-.+)?\.xcframework\z/
 
         # Xcode does not load the user's shell profile, so make common Ruby version
-        # managers and Homebrew visible to the script. Appended, not prepended, so a
-        # Ruby already selected by the caller (CI, xcodebuild) keeps precedence.
+        # managers and Homebrew visible to the script.
         PHASE_PATH_ENTRIES = %w[
           $HOME/.rbenv/shims $HOME/.asdf/shims $HOME/.local/share/mise/shims /opt/homebrew/bin /usr/local/bin
         ].freeze
-        SCRIPT_PATH = "export PATH=\"$PATH:#{PHASE_PATH_ENTRIES.join(':')}\"".freeze
+
+        # They go first when the only Ruby the phase would find is macOS's own (/usr/bin/ruby, Ruby
+        # 2.6, which can't run secure-keys) or none: that is a build started from Xcode, whose PATH
+        # puts /usr/bin first, so `bundle exec secure-keys` would otherwise run /usr/bin/bundle. When
+        # the caller already chose a Ruby (fastlane, CI, xcodebuild from a shell), they go last, so
+        # that Ruby keeps precedence. One line, so both project formats store it the same way.
+        SCRIPT_PATH = [
+          'case "$(command -v ruby)" in',
+          "\"\"|/usr/bin/ruby) export PATH=\"#{PHASE_PATH_ENTRIES.join(':')}:$PATH\" ;;",
+          "*) export PATH=\"$PATH:#{PHASE_PATH_ENTRIES.join(':')}\" ;;",
+          'esac'
+        ].join(' ').freeze
+
+        # What `install` wrote up to 3.4: the entries always last, so a build from Xcode ran macOS's
+        # /usr/bin/bundle. doctor asks to install the phase again when it finds this line.
+        LEGACY_SCRIPT_PATH = "export PATH=\"$PATH:#{PHASE_PATH_ENTRIES.join(':')}\"".freeze
 
         # @param project_path [String] path to the .xcodeproj
         # @param target_name [String] app target that compiles the secrets

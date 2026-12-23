@@ -149,7 +149,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\nexport PATH=\"$PATH:$HOME/.rbenv/shims:$HOME/.asdf/shims:$HOME/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin\"\ncd \"$SRCROOT\"\n# Set SECURE_KEYS_COMMAND (e.g. \"bundle exec secure-keys\") to override the command.\n# SECURE_KEYS_ENV selects an environment from .secure-keys.yml; set it per build configuration.\n${SECURE_KEYS_COMMAND:-secure-keys} source --output \"$SCRIPT_OUTPUT_FILE_0\"\n";
+			shellScript = "set -e\ncase \"$(command -v ruby)\" in \"\"|/usr/bin/ruby) export PATH=\"$HOME/.rbenv/shims:$HOME/.asdf/shims:$HOME/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin:$PATH\" ;; *) export PATH=\"$PATH:$HOME/.rbenv/shims:$HOME/.asdf/shims:$HOME/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin\" ;; esac\ncd \"$SRCROOT\"\n# Set SECURE_KEYS_COMMAND (e.g. \"bundle exec secure-keys\") to override the command.\n# SECURE_KEYS_ENV selects an environment from .secure-keys.yml; set it per build configuration.\n${SECURE_KEYS_COMMAND:-secure-keys} source --output \"$SCRIPT_OUTPUT_FILE_0\"\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */
