@@ -59,6 +59,17 @@ module SecureKeys
               #   keys:
               #     - apiKey
               #
+              # Or from one HashiCorp Vault KV secret, one key per name. CI logs in to the JWT role:
+              # with its OIDC token (no stored token); a Mac uses vault login's token:
+              # vault:
+              #   source: vault
+              #   vault:
+              #     address: https://vault.example.com:8200
+              #     path: mobile/ios/production
+              #     role: secure-keys-ci
+              #   keys:
+              #     - apiKey
+              #
               # Or with any secret manager's CLI ({name} is replaced by each key). Use an absolute
               # path: Xcode build phases run with a minimal PATH.
               # aws:

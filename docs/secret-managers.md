@@ -188,6 +188,8 @@ Signing in and CI work the same way as [Secrets Manager](#aws-secrets-manager). 
 
 ## HashiCorp Vault
 
+**Since 3.6.0, prefer [`source: vault`](../README.md#hashicorp-vault-source-vault)**: secure-keys reads the whole KV secret in one call, without the `vault` CLI, and logs in to a JWT role with the CI job's OIDC token. The recipes below, with `source: command`, still work.
+
 **Organize.** Use a KV v2 secret per environment, with one field per value:
 
 ```bash

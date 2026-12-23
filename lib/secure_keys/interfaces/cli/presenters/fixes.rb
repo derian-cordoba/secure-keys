@@ -29,6 +29,10 @@ module SecureKeys
             "Check the environment's aws: secret in a terminal with `aws secretsmanager get-secret-value --secret-id <secret>` " \
             '(signed in, e.g. aws sso login? in CI, a role: whose trust policy accepts the job\'s OIDC token, or AWS_ACCESS_KEY_ID? ' \
             'is the secret a JSON object with each name in keys:?)'
+          when :check_vault_secret
+            "Check the environment's vault: secret in a terminal with `vault kv get -mount=<mount> <path>` " \
+            '(VAULT_ADDR set and vault login done? in CI, a JWT role: whose bound claims and audience match the job\'s OIDC token, or VAULT_TOKEN? ' \
+            'does the token\'s policy allow read on the path? is each name in keys: a key of the secret?)'
           when :check_secret_command
             "Run the environment's command: from .secure-keys.yml in a terminal with the secret's name to see why " \
             '(signed in? the right vault or project? an absolute path, since Xcode build phases have a minimal PATH)'

@@ -21,6 +21,12 @@ module SecureKeys
         OPEN_TIMEOUT = 10
         READ_TIMEOUT = 30
 
+        # @param ca_file [String, nil] a PEM file of certificate authorities to trust instead of the
+        #   system's, for a server with a private CA (such as VAULT_CACERT)
+        def initialize(ca_file: nil)
+          @ca_file = ca_file
+        end
+
         # @param url [String]
         # @param headers [Hash{String => String}]
         # @param body [String, nil] nil sends a GET, anything else a POST
@@ -32,7 +38,9 @@ module SecureKeys
           headers.each { |name, value| request[name] = value }
           request.body = body unless body.nil?
 
-          response = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == 'https', open_timeout: OPEN_TIMEOUT, read_timeout: READ_TIMEOUT) do |http|
+          options = { use_ssl: uri.scheme == 'https', open_timeout: OPEN_TIMEOUT, read_timeout: READ_TIMEOUT }
+          options[:ca_file] = @ca_file if @ca_file
+          response = Net::HTTP.start(uri.host, uri.port, **options) do |http|
             http.request(request)
           end
           Response.new(status: response.code.to_i, body: response.body.to_s, headers: response.each_header.to_h)

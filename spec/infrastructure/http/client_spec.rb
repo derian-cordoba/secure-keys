@@ -28,4 +28,11 @@ describe(SecureKeys::Infrastructure::Http::Client) do
     expect { described_class.new.call(url: "http://127.0.0.1:#{port}/?token=secret") }
       .to(raise_error(described_class::Failed) { |error| expect(error.message).to(eq('127.0.0.1: ECONNREFUSED')) })
   end
+
+  it('should trust the given certificate authorities instead of the system ones') do
+    allow(Net::HTTP).to(receive(:start).and_raise(SocketError))
+
+    expect { described_class.new(ca_file: '/etc/vault-ca.pem').call(url: 'https://vault.example.com/v1/x') }.to(raise_error(described_class::Failed))
+    expect(Net::HTTP).to(have_received(:start).with('vault.example.com', 443, hash_including(use_ssl: true, ca_file: '/etc/vault-ca.pem')))
+  end
 end

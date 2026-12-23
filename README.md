@@ -622,6 +622,40 @@ permissions:
 - The secret is read into memory only. `doctor` checks every secret with the same single call.
 - `AWS_ENDPOINT_URL_SECRETS_MANAGER`, `AWS_ENDPOINT_URL_STS` and `AWS_ENDPOINT_URL` replace AWS's endpoints, as in the AWS SDKs: for a VPC endpoint, or LocalStack. `https_proxy` is honoured.
 
+### HashiCorp Vault: `source: vault`
+
+> New in 3.6.0.
+
+Read every secret from one Vault KV secret, with one key per secret name. secure-keys calls Vault's HTTP API itself, **once per build**, without the `vault` CLI, and in CI it logs in with the job's OIDC token, so no Vault token is stored anywhere.
+
+```yaml
+# .secure-keys.yml
+environments:
+  production:
+    source: vault
+    vault:
+      address: https://vault.example.com:8200   # optional with VAULT_ADDR
+      path: mobile/ios/production               # the secret, under the mount
+      mount: secret                             # optional: the KV mount (default secret)
+      kv_version: 2                             # optional: 1 or 2 (default 2)
+      namespace: admin                          # optional: Vault Enterprise or HCP Vault, or VAULT_NAMESPACE
+      role: secure-keys-ci                      # optional: the JWT role CI logs in to with its OIDC token
+      auth_mount: jwt                           # optional: where the JWT auth method is mounted (default jwt)
+      audience: vault                           # optional: the audience the role expects (default vault)
+    keys: [apiKey, mapsKey]
+```
+
+The token comes from the first of these that is available:
+
+1. **A JWT role and an OIDC token**, for CI: `role:` is logged in to at `auth/<auth_mount>/login`, with GitHub Actions' token for `audience:` (the job needs `permissions: id-token: write`) or `SECURE_KEYS_VAULT_ID_TOKEN` (GitLab CI's `id_tokens:`, or any CI that issues one). The role's `bound_audiences` and `bound_claims` decide which repositories and branches may log in.
+2. **`VAULT_TOKEN`**, as `hashicorp/vault-action` or any CI sets it.
+3. **`~/.vault-token`**, which `vault login` writes on a Mac.
+
+The token's policy needs `read` on the secret (`secret/data/mobile/ios/production` for KV v2). `VAULT_CACERT` points to a PEM file of certificate authorities, for a Vault with a private CA.
+
+- **Errors name Vault's own message**, such as `permission denied` or a claim that doesn't match the role, the path and where the token came from, and a missing key (`has no key 'mapsKey'`). Values and tokens are never printed.
+- The secret is read into memory only. `doctor` checks every secret with the same single call.
+
 ### External secret managers: `source: command`
 
 > New in 3.2.0.
@@ -647,7 +681,7 @@ The table shows the command for each manager. [`docs/secret-managers.md`](docs/s
 | 1Password | `op read "op://Mobile/iOS Production/{name}"`, though [`source: 1password`](#1password-source-1password) reads them all in one call |
 | AWS Secrets Manager | `aws secretsmanager get-secret-value --secret-id mobile/ios/{name} --query SecretString --output text`, though [`source: aws`](#aws-secrets-manager-source-aws) reads them all in one call, with OIDC in CI |
 | AWS Systems Manager Parameter Store | `aws ssm get-parameter --name /mobile/ios/{name} --with-decryption --query Parameter.Value --output text` |
-| HashiCorp Vault (KV v2) | `vault kv get -mount=secret -field={name} mobile/ios` |
+| HashiCorp Vault (KV v2) | `vault kv get -mount=secret -field={name} mobile/ios`, though [`source: vault`](#hashicorp-vault-source-vault) reads them all in one call, with OIDC in CI |
 | Doppler | `doppler secrets get {name} --plain --project ios --config prd` |
 | Infisical | `infisical secrets get {name} --plain --env=prod --path=/ios --projectId=<id>` (keep `--plain`) |
 | Google Secret Manager | `gcloud secrets versions access latest --secret={name} --project=my-project` |
@@ -697,11 +731,12 @@ environments:
 |---|---|
 | `identifier` | Keychain service name (local), or the environment variable holding the key list (CI). In CI, `my-app-prod` is read as `MY_APP_PROD` |
 | `delimiter` | Separator for key lists stored as one string (default `,`) |
-| `source` | `keychain`, `environment`, `command` ([external secret managers](#external-secret-managers-source-command)), `1password` ([1Password](#1password-source-1password)) or `aws` ([AWS Secrets Manager](#aws-secrets-manager-source-aws)). Any other value is an error |
+| `source` | `keychain`, `environment`, `command` ([external secret managers](#external-secret-managers-source-command)), `1password` ([1Password](#1password-source-1password)), `aws` ([AWS Secrets Manager](#aws-secrets-manager-source-aws)) or `vault` ([HashiCorp Vault](#hashicorp-vault-source-vault)). Any other value is an error |
 | `command` | With `source: command`, the command that prints one secret's value, with `{name}` where the name goes |
 | `1password` | With `source: 1password`: `vault` and `item` (required), `section`, `account` and `cli` |
 | `aws` | With `source: aws`: `secret` (required), `region`, `role` and `profile` |
-| `keys` | Secret names, as a YAML list or a delimited string. Required with `source: command`, `source: 1password` and `source: aws` |
+| `vault` | With `source: vault`: `path` (required), `address`, `mount`, `kv_version`, `namespace`, `role`, `auth_mount` and `audience` |
+| `keys` | Secret names, as a YAML list or a delimited string. Required with `source: command`, `source: 1password`, `source: aws` and `source: vault` |
 | `server_only` | Names that must never be embedded in an app |
 
 Other `env` commands:
@@ -1438,7 +1473,7 @@ jq -r '.checks[] | select(.status == "fail") | "\(.label): \(.fix.text)"' doctor
 |---|---|
 | `schema_version` | The layout's version. Within a version, fields may be added but never renamed or removed |
 | `tool` | `secure-keys` and its version |
-| `context` | What was checked: the `environment` from `.secure-keys.yml` (or `null`), the `source` (`keychain`, `environment`, `command`, `1password`, `aws`), the Keychain `identifier` or CI name list, a secret manager's `label`, and whether it read environment variables (`ci`) |
+| `context` | What was checked: the `environment` from `.secure-keys.yml` (or `null`), the `source` (`keychain`, `environment`, `command`, `1password`, `aws`, `vault`), the Keychain `identifier` or CI name list, a secret manager's `label`, and whether it read environment variables (`ci`) |
 | `ok` | `false` when a check failed. Warnings don't change it, as they don't change the exit status |
 | `summary` | How many checks `passed`, gave `warnings`, are `failures` and were `skipped` |
 | `checks` | Every check, in the text report's order: `group`, `status` (`pass`, `warn`, `fail`, `skip`), `label`, `detail` and `fix`. `fix` is `null` for a pass; otherwise it has a `kind` and `details` for tools, and the `text` that the text report prints |

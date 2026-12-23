@@ -3,7 +3,7 @@ module SecureKeys
     module Environments
       Comparison = Data.define(:changed, :shared, :removed, :added) do
         def self.between(left:, right:)
-          changed = %i[identifier source delimiter command onepassword aws].reject do |field|
+          changed = %i[identifier source delimiter command onepassword aws vault].reject do |field|
             left.public_send(field) == right.public_send(field)
           end
 

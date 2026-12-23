@@ -11,6 +11,13 @@
 
   The region comes from `region:`, the secret's ARN or `AWS_REGION`. `doctor` checks every name with the same single call and suggests how to check the secret. Errors name AWS's error code and where the credentials came from, never a value. `AWS_ENDPOINT_URL_SECRETS_MANAGER`, `AWS_ENDPOINT_URL_STS` and `AWS_ENDPOINT_URL` replace the endpoints, as in the AWS SDKs.
 
+- **HashiCorp Vault, natively: `source: vault`.** An environment can read every secret from one Vault KV secret (version 2 by default, or `kv_version: 1`), one key per name, with one call per build, over Vault's HTTP API: the `vault` CLI isn't needed. The token comes from the first source available:
+  - in CI, a JWT login to `role:` with the job's OIDC token, so no Vault token is stored. The token comes from GitHub Actions (`permissions: id-token: write`, for `audience:`, default `vault`) or `SECURE_KEYS_VAULT_ID_TOKEN` (GitLab CI's `id_tokens:`);
+  - `VAULT_TOKEN`, as `hashicorp/vault-action` sets it;
+  - on a Mac, `~/.vault-token`, written by `vault login`.
+
+  `address:` defaults to `VAULT_ADDR`, `namespace:` to `VAULT_NAMESPACE` (Vault Enterprise, HCP Vault), and `VAULT_CACERT` trusts a private certificate authority. `doctor` checks every name with one read. Errors carry Vault's own message (`permission denied`, a claim that doesn't match the role), never a value or a token.
+
 ## 3.5.0
 
 ### Features

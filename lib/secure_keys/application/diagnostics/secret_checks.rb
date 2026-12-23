@@ -16,7 +16,7 @@ module SecureKeys
         POLICY = 'Policy'.freeze
 
         # The fix for a secret a secret manager doesn't have; a command source gets :check_secret_command
-        EXTERNAL_FIXES = { '1password' => :check_onepassword_item, 'aws' => :check_aws_secret }.freeze
+        EXTERNAL_FIXES = { '1password' => :check_onepassword_item, 'aws' => :check_aws_secret, 'vault' => :check_vault_secret }.freeze
 
         # @param source [#fetch, #locate] the secret store; #locate never reads a value
         # @param inspector [#detect_type] live-credential patterns
