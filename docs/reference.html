@@ -144,6 +144,10 @@ secure-keys doctor (environment 'development', Keychain, identifier: my-app-dev)
   <span class="ok">✓ Swift 6.1.2: key-path helpers and --strict are available</span>
 
 1 problem</code></pre></div>
+<p><strong>For dashboards and other tools,</strong> <code>secure-keys doctor --format json</code> prints the same report as JSON on stdout, and exits with the same status. Each check has its <code>group</code>, <code>status</code>, <code>label</code>, <code>detail</code> and, when it isn't a pass, a <code>fix</code> with a <code>kind</code> and <code>details</code> for tools and the <code>text</code> a person would follow. The document starts with a <code>schema_version</code>: within a version, fields may be added but never renamed or removed. The <a href="https://github.com/derian-cordoba/secure-keys#troubleshooting">README</a> lists every field.</p>
+<div class="code"><div class="code-title"><span>Terminal</span></div><pre><code data-lang="bash">secure-keys doctor --format json &gt; doctor.json
+jq -r '.checks[] | select(.status == "fail") | "\(.label): \(.fix.text)"' doctor.json
+# mapsKey: Export MAPSKEY in the CI job</code></pre></div>
 
 <h2 id="troubleshooting">Troubleshooting</h2>
 <div class="table-wrap"><table>

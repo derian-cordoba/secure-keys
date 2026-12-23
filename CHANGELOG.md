@@ -10,6 +10,7 @@
   - the build settings for `--environments`, `--strict` and `--disable-script-sandboxing`.
 
   It takes the same options as `install` and touches no project. Tuist adds only files that exist when it generates the project, so `--placeholder` writes one to run before every `tuist generate`. A new documentation page, Tuist and XcodeGen, covers both, and CI. Two new fixtures, `TuistApp` and `XcodeGenApp`, show it working: each needs its generator installed, and the fixture smoke tests build them twice a week.
+- **`doctor --format json`** prints the report as a JSON document, for dashboards, audits and other tools. It holds the tool's version, what was checked (environment, source, identifier), `ok`, a summary of the counts, and every check with its status, label, detail and fix. A fix is data (`kind`, `details`) plus the text the report prints. The exit status is the same as the text report's, stdout holds only the document, and it never contains a secret value. `schema_version` versions the layout: fields may be added, never renamed or removed.
 
 ### Fixes
 
