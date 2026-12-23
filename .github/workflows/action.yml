@@ -35,7 +35,9 @@ jobs:
         working-directory: fixtures/SwiftUIApp+Backend/client
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Run the action
         id: secure-keys
@@ -70,7 +72,9 @@ jobs:
     runs-on: ${{ vars.RUNS_ON || 'macos-latest' }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # The repository's Gemfile.lock lists secure-keys, so the action runs this checkout
       - name: Run the action

@@ -1,11 +1,22 @@
 name: Run linter
 
+# RuboCop runs on Linux (it doesn't need macOS), and only when Ruby or its configuration changes.
+# It isn't a required check, so a pull request that skips it can still merge.
 on:
   push:
     branches:
       - main
+    paths: &paths
+      - "**.rb"
+      - bin/**
+      - Gemfile
+      - Gemfile.lock
+      - "*.gemspec"
+      - .rubocop.yml
+      - .github/workflows/run-linter.yml
 
   pull_request:
+    paths: *paths
 
   workflow_dispatch:
     inputs:
@@ -14,14 +25,20 @@ on:
         required: false
         type: string
 
+permissions:
+  contents: read
+
 jobs:
   run-linter:
-    runs-on: ${{ inputs.runs-on || vars.RUNS_ON || 'macos-latest' }}
+    # Not ubuntu-latest: setup-ruby has no build of the Ruby in .ruby-version (3.3.6) for Ubuntu 26.04
+    runs-on: ${{ inputs.runs-on || 'ubuntu-24.04' }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
 
       - name: Install dependencies
         run: bundle install

@@ -5,6 +5,7 @@
   <img src="https://img.shields.io/badge/iOS-^13.0-blue" alt="iOS version 13.0">
   <img src="https://img.shields.io/badge/Ruby-^3.3.6-red" alt="Ruby version 3.3.6">
   <img src="https://img.shields.io/badge/Swift-6.1%2B%20for%20key%20paths-orange" alt="Swift 6.1+ for key paths">
+  <a href="https://scorecard.dev/viewer/?uri=github.com/derian-cordoba/secure-keys"><img src="https://api.scorecard.dev/projects/github.com/derian-cordoba/secure-keys/badge" alt="OpenSSF Scorecard"></a>
 </div>
 
 `secure-keys` is a Ruby CLI that puts secrets into Apple apps without keeping them in your repository.

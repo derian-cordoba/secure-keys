@@ -24,11 +24,12 @@ jobs:
       pull-requests: write
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           token: ${{ secrets.GH_PAT }}
 
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           bundler-cache: ${{ github.event_name == 'workflow_dispatch' && (inputs.use-bundle-cache || false) || vars.USE_BUNDLE_CACHE == 'true' }}
 
@@ -38,15 +39,17 @@ jobs:
 
       - name: Get release version from branch
         id: release
+        env:
+          REF: ${{ github.ref }}
         run: |
-          version=$(echo "${{ github.ref }}" | sed -E 's|refs/heads/release/v([0-9]+\.[0-9]+\.[0-9]+)|\1|')
+          version=$(echo "$REF" | sed -E 's|refs/heads/release/v([0-9]+\.[0-9]+\.[0-9]+)|\1|')
 
           if [ -z "$version" ]; then
             echo "❌ No version found in branch name"
             exit 1
           fi
 
-          echo "version=$version" >> $GITHUB_OUTPUT
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       # Exit code 78 ("neutral") is not supported by GitHub Actions and fails the job,
       # so expose the result as an output and skip the remaining steps instead.
@@ -75,7 +78,7 @@ jobs:
           bundle install
           bundle config set frozen true
 
-      - uses: peter-evans/create-pull-request@v7
+      - uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676 # v7.0.11
         if: steps.release.outputs.version != '' && steps.current.outputs.bumped != 'true'
         with:
           token: ${{ secrets.GH_PAT }}
