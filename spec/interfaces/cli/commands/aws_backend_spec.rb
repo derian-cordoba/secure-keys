@@ -47,13 +47,13 @@ describe('secure-keys with an aws source') do
     FileUtils.rm_rf(dir)
   end
 
-  def write_config(keys: %w[apiKey mapsKey], secret: 'mobile/ios/production')
+  def write_config(keys: %w[apiKey mapsKey], secret_id: 'mobile/ios/production')
     File.write(File.join(dir, '.secure-keys.yml'), <<~YAML)
       environments:
         production:
           source: aws
           aws:
-            secret: #{secret}
+            secret: #{secret_id}
             region: us-east-1
             role: #{role}
           keys: #{keys.inspect}
@@ -101,7 +101,7 @@ describe('secure-keys with an aws source') do
   end
 
   it("should name AWS's error for an unknown secret") do
-    write_config(secret: 'mobile/ios/prod')
+    write_config(secret_id: 'mobile/ios/prod')
 
     log, code = run('source', '--env', 'production')
 
