@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en" data-root=".">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GitLab CI and Bitrise · secure-keys</title>
+<meta name="description" content="Use secure-keys in GitLab CI and Bitrise: a GitLab CI template and a Bitrise Step install it, point the build phase at it, and check every secret before the build.">
+<meta property="og:title" content="GitLab CI and Bitrise · secure-keys">
+<meta property="og:description" content="Use secure-keys in GitLab CI and Bitrise: a GitLab CI template and a Bitrise Step install it, point the build phase at it, and check every secret before the build.">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23121418'/%3E%3Cpath d='M14 10.5a5.5 5.5 0 0 0 0 11z' fill='%2319c39a'/%3E%3Cpath d='M15.4 10.5a5.5 5.5 0 0 1 0 11z' fill='%23f7f6f2'/%3E%3Crect x='20.6' y='15' width='6.4' height='2' rx='1' fill='%23f7f6f2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;family=Instrument+Serif:ital@0;1&amp;display=swap">
+<link rel="stylesheet" href="./assets/site.css">
+<script>try { var t = localStorage.getItem('sk-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body data-page="ci.html">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <button class="icon-btn menu-btn" type="button" aria-label="Open the documentation menu" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <a class="brand" href="./index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M14 10.5a5.5 5.5 0 0 0 0 11z" fill="#19c39a"/><path d="M15.4 10.5a5.5 5.5 0 0 1 0 11z" fill="var(--paper)"/><rect x="20.6" y="15" width="6.4" height="2" rx="1" fill="var(--paper)"/><rect x="23.4" y="16" width="2" height="4" rx="1" fill="var(--paper)"/></svg><span>secure-keys</span><span class="pill" data-version></span></a>
+    <nav aria-label="Primary">
+      <a href="./how-it-works.html" data-section="docs">Docs</a>
+      <a href="./examples/index.html" data-section="examples">Examples</a>
+      <a href="./recipes.html">Recipes</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+    <button class="icon-btn theme-btn" type="button" aria-label="Switch color theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+  </div>
+</header>
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Documentation">
+    <noscript><a href="./index.html">Overview</a> · <a href="./how-it-works.html">How it works</a> · <a href="./examples/index.html">Examples</a> · <a href="./reference.html">Reference</a></noscript>
+  </aside>
+  <main id="main" class="content">
+    <article class="article">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">secure-keys</a><span aria-hidden="true">/</span><span>Guides</span></nav>
+<span class="eyebrow">Guides</span>
+<h1>GitLab CI and Bitrise</h1>
+<p class="lede">A CI build needs three things from secure-keys: a copy installed with your Ruby, the build phase pointed at that copy, and every secret checked before a long build starts. The <a href="recipes.html#github-actions">GitHub Action</a> does that in GitHub Actions. A GitLab CI template and a Bitrise Step do the same, the same way.</p>
+
+<div class="grid two">
+  <a class="card" href="#gitlab"><h3>GitLab CI</h3><p>A template to include, with a hidden job to extend in the job that builds.</p></a>
+  <a class="card" href="#bitrise"><h3>Bitrise</h3><p>A Step to add before the Xcode archive Step.</p></a>
+  <a class="card" href="#what-they-do"><h3>What they do</h3><p>Install, export <code>SECURE_KEYS_COMMAND</code>, run doctor.</p></a>
+  <a class="card" href="#other"><h3>Other CI services</h3><p>The same three commands in any shell.</p></a>
+</div>
+
+<h2 id="what-they-do">What they do</h2>
+<ol>
+  <li><strong>Install secure-keys.</strong> Through Bundler when your <code>Gemfile.lock</code> lists it, so CI runs the version you locked; as a gem otherwise. They need Ruby 3.3 or later on the runner: pin one with <code>.ruby-version</code> or <code>.tool-versions</code>.</li>
+  <li><strong>Export <code>SECURE_KEYS_COMMAND</code>.</strong> The build phase runs that command instead of looking for <code>secure-keys</code> on Xcode's <code>PATH</code>: <code>bundle exec secure-keys</code>, or the gem's absolute path. With Bundler, <code>BUNDLE_GEMFILE</code> too, since the phase runs from the project folder. And <code>SECURE_KEYS_CI=true</code>, so values come from environment variables.</li>
+  <li><strong>Run <code>secure-keys doctor</code>.</strong> It fails in seconds with every missing secret at once, without printing values, instead of failing a build twenty minutes in.</li>
+</ol>
+<p>The values are the CI service's secret variables, named as the build phase looks them up: the exact name (<code>apiKey</code>), uppercased (<code>APIKEY</code>), or with a <code>SECURE_KEYS_</code> prefix. <code>xcodebuild</code> passes the job's environment to the build phase, so nothing else is needed.</p>
+
+<h2 id="gitlab">GitLab CI</h2>
+<p>Include the template at a release tag. It defines only hidden jobs, so including it adds nothing to the pipeline until a job extends one:</p>
+<div class="code"><div class="code-title"><span>.gitlab-ci.yml</span></div><pre><code data-lang="yaml">include:
+  - remote: https://raw.githubusercontent.com/derian-cordoba/secure-keys/v3.5.0/ci/gitlab/secure-keys.gitlab-ci.yml
+
+stages: [check, build]
+
+secret-scan:
+  stage: check
+  extends: .secure-keys-scan              # Linux, no Mac minutes
+  variables:
+    SECURE_KEYS_SETUP_SCAN_ARGS: "--excludes Pods,vendor"
+
+build:
+  stage: build
+  extends: .secure-keys                   # installs, exports SECURE_KEYS_COMMAND, runs doctor
+  image: macos-15-xcode-16                # your macOS runner's image and tags
+  tags: [saas-macos-medium-m1]
+  variables:
+    SECURE_KEYS_SETUP_TARGET: MyApp
+  script:
+    - xcodebuild -project MyApp.xcodeproj -scheme MyApp
+        -destination 'generic/platform=iOS Simulator' build</code></pre></div>
+<p>Add the secrets in <strong>Settings › CI/CD › Variables</strong>, masked and protected. A protected variable reaches only protected branches and tags, so a merge request from a fork can't read it.</p>
+
+<h3 id="gitlab-jobs">The jobs</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th>Job</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>.secure-keys</code></td><td>Its <code>before_script</code> installs secure-keys, exports <code>SECURE_KEYS_COMMAND</code>, <code>SECURE_KEYS_CI</code> and, with Bundler, <code>BUNDLE_GEMFILE</code>, then runs doctor. Extend it in the job that builds; your <code>script</code> runs after it, in the same shell</td></tr>
+    <tr><td><code>.secure-keys-scan</code></td><td>Runs <code>validate scan</code> in a <code>ruby:3.3</code> container, and keeps <code>secure-keys-scan.json</code> as an artifact, even when it finds something</td></tr>
+  </tbody>
+</table></div>
+
+<h3 id="gitlab-variables">Variables</h3>
+<p>Set them in the job that extends a template job. They all start with <code>SECURE_KEYS_SETUP_</code>, which no secure-keys option or secret lookup reads.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Variable</th><th>Default</th><th>Description</th></tr></thead>
+  <tbody>
+    <tr><td><code>SECURE_KEYS_SETUP_VERSION</code></td><td><code>~&gt; 3.0</code></td><td>The gem version requirement, such as <code>3.5.0</code>. Ignored when secure-keys comes from your <code>Gemfile.lock</code></td></tr>
+    <tr><td><code>SECURE_KEYS_SETUP_INSTALL</code></td><td><code>auto</code></td><td><code>auto</code>, <code>bundler</code> or <code>gem</code></td></tr>
+    <tr><td><code>SECURE_KEYS_SETUP_DOCTOR</code></td><td><code>"true"</code></td><td><code>"false"</code> skips doctor, for a project that is generated later in the job</td></tr>
+    <tr><td><code>SECURE_KEYS_SETUP_TARGET</code></td><td></td><td>The app target doctor checks, when the project has several</td></tr>
+    <tr><td><code>SECURE_KEYS_SETUP_ENVIRONMENT</code></td><td></td><td>The environment in <code>.secure-keys.yml</code> doctor checks</td></tr>
+    <tr><td><code>SECURE_KEYS_SETUP_DIRECTORY</code></td><td><code>.</code></td><td>The folder with your <code>.xcodeproj</code> (and <code>Gemfile</code>)</td></tr>
+    <tr><td><code>SECURE_KEYS_SETUP_SCAN_ARGS</code></td><td></td><td>Extra arguments for <code>validate scan</code> in <code>.secure-keys-scan</code></td></tr>
+  </tbody>
+</table></div>
+
+<h3 id="gitlab-before-script">Your own <code>before_script</code></h3>
+<p>A job's <code>before_script</code> replaces the template's. To keep both, reference it:</p>
+<div class="code"><div class="code-title"><span>.gitlab-ci.yml</span></div><pre><code data-lang="yaml">build:
+  extends: .secure-keys
+  before_script:
+    - bundle config set path vendor/bundle
+    - !reference [.secure-keys, before_script]
+  script:
+    - bundle exec fastlane beta</code></pre></div>
+
+<div class="callout note">
+  <p><strong>Pin the tag.</strong> A remote include runs with your pipeline's secrets, so include it at a release tag (<code>v3.5.0</code>), never <code>main</code>. GitLab can also check the file against a hash you recorded, with <code>integrity:</code>:</p>
+  <div class="cmd"><code>curl -fsSL &lt;the URL&gt; | openssl dgst -sha256 -binary | openssl base64 -A</code></div>
+  <p>Then add <code>integrity: sha256-&lt;that value&gt;</code> under <code>remote:</code>.</p>
+</div>
+
+<h2 id="bitrise">Bitrise</h2>
+<p>The <a href="https://github.com/derian-cordoba/bitrise-step-secure-keys">secure-keys Step</a> runs before the Step that builds. Add it at a release tag:</p>
+<div class="code"><div class="code-title"><span>bitrise.yml</span></div><pre><code data-lang="yaml">workflows:
+  archive:
+    steps:
+      - git-clone@8: {}
+      - git::https://github.com/derian-cordoba/bitrise-step-secure-keys.git@1.0.0:
+          title: secure-keys
+          inputs:
+            - target: MyApp
+      - xcode-archive@5:
+          inputs:
+            - project_path: MyApp.xcodeproj
+            - scheme: MyApp</code></pre></div>
+<p>Add the secrets in <strong>Secrets</strong>, and mark them <strong>Protected</strong>. Bitrise doesn't expose secrets to pull requests from forks unless you allow it.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Input</th><th>Default</th><th>Description</th></tr></thead>
+  <tbody>
+    <tr><td><code>version</code></td><td><code>~&gt; 3.0</code></td><td>The gem version requirement. Ignored when secure-keys comes from your <code>Gemfile.lock</code></td></tr>
+    <tr><td><code>install</code></td><td><code>auto</code></td><td><code>auto</code>, <code>bundler</code> or <code>gem</code></td></tr>
+    <tr><td><code>doctor</code></td><td><code>yes</code></td><td><code>no</code> skips doctor</td></tr>
+    <tr><td><code>target</code></td><td></td><td>The app target doctor checks</td></tr>
+    <tr><td><code>environment</code></td><td></td><td>The environment in <code>.secure-keys.yml</code> doctor checks</td></tr>
+    <tr><td><code>working_dir</code></td><td><code>$BITRISE_SOURCE_DIR</code></td><td>The folder with your <code>.xcodeproj</code> (and <code>Gemfile</code>)</td></tr>
+  </tbody>
+</table></div>
+<p>It exports <code>SECURE_KEYS_COMMAND</code> and <code>SECURE_KEYS_INSTALLED_VERSION</code> to the following Steps, plus <code>SECURE_KEYS_CI=true</code>, and <code>BUNDLE_GEMFILE</code> with Bundler.</p>
+
+<h2 id="other">Other CI services</h2>
+<p>Jenkins, CircleCI, Codemagic, Azure Pipelines: any shell can do the same in three commands. With Bundler:</p>
+<div class="code"><div class="code-title"><span>Terminal</span></div><pre><code data-lang="bash">bundle install
+export SECURE_KEYS_COMMAND="bundle exec secure-keys" BUNDLE_GEMFILE="$PWD/Gemfile"
+$SECURE_KEYS_COMMAND doctor --target MyApp      # fails fast, with every missing secret
+xcodebuild -scheme MyApp build</code></pre></div>
+<p>Without Bundler, install the gem and export its absolute path, so the build phase doesn't depend on Xcode's <code>PATH</code>:</p>
+<div class="code"><div class="code-title"><span>Terminal</span></div><pre><code data-lang="bash">gem install secure-keys --version "~> 3.0" --no-document
+export SECURE_KEYS_COMMAND="$(ruby -e 'print Gem.bindir')/secure-keys"</code></pre></div>
+<p>The secure-keys CI detection counts any non-empty <code>CI</code> variable, which every service sets, so values come from environment variables there.</p>
+
+    </article>
+    <nav class="pager" id="pager" aria-label="Previous and next page"></nav>
+  </main>
+  <aside class="toc" id="toc" aria-label="On this page"></aside>
+</div>
+<footer class="site-footer">
+  <div class="bar">
+    <span>secure-keys <span data-version-plain></span> · MIT License</span>
+    <nav aria-label="Footer">
+      <a href="./how-it-works.html">Docs</a>
+      <a href="./examples/index.html">Examples</a>
+      <a href="./security.html">Security</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/SECURITY.md">Report a vulnerability</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+  </div>
+</footer>
+<script src="./assets/site.js"></script>
+</body>
+</html>

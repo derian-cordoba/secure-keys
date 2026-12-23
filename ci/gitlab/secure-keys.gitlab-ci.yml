@@ -1,0 +1,127 @@
+# secure-keys for GitLab CI
+#
+# Include it at a release tag (3.5.0 or later), so a new release never changes your pipeline unseen:
+#
+#   include:
+#     - remote: https://raw.githubusercontent.com/derian-cordoba/secure-keys/v3.5.0/ci/gitlab/secure-keys.gitlab-ci.yml
+#
+# It only defines hidden jobs, so including it adds no job to the pipeline:
+#
+#   .secure-keys       Extend it in the job that builds the app. Its before_script installs secure-keys (through
+#                      Bundler when your Gemfile.lock lists it), exports SECURE_KEYS_COMMAND so the Xcode build phase
+#                      runs that copy, and runs `secure-keys doctor`, which fails before the build with every
+#                      missing secret at once, without printing values.
+#   .secure-keys-scan  A Linux job that runs `secure-keys validate scan` and keeps the JSON report.
+#
+# Settings are job variables. Set them in the job that extends one of these:
+#
+#   SECURE_KEYS_SETUP_VERSION      The gem version requirement, such as "3.5.0" (default: the latest 3.x).
+#                                  Ignored when secure-keys comes from your Gemfile.lock.
+#   SECURE_KEYS_SETUP_INSTALL      auto (default), bundler or gem.
+#   SECURE_KEYS_SETUP_DOCTOR       "true" (default) runs doctor in before_script; "false" skips it.
+#   SECURE_KEYS_SETUP_TARGET       The app target doctor checks (--target), when the project has several.
+#   SECURE_KEYS_SETUP_ENVIRONMENT  The environment in .secure-keys.yml doctor checks (--env).
+#   SECURE_KEYS_SETUP_DIRECTORY    The folder with your .xcodeproj (and Gemfile, if you use one). Default: ".".
+#   SECURE_KEYS_SETUP_SCAN_ARGS    Extra arguments for `validate scan` in .secure-keys-scan, such as "--excludes Pods,vendor".
+#
+# The secret values are CI/CD variables (Settings > CI/CD > Variables), masked and protected, named as the build
+# phase looks them up: the exact name (apiKey), uppercased (APIKEY), or with a SECURE_KEYS_ prefix.
+#
+# Needs bash and Ruby 3.3 or later on the runner. Your job's own before_script replaces this one; to keep both, use
+#   before_script:
+#     - !reference [.secure-keys, before_script]
+#     - your commands
+
+.secure-keys:
+  variables:
+    SECURE_KEYS_SETUP_VERSION: "~> 3.0"
+    SECURE_KEYS_SETUP_INSTALL: auto
+    SECURE_KEYS_SETUP_DOCTOR: "true"
+    SECURE_KEYS_SETUP_TARGET: ""
+    SECURE_KEYS_SETUP_ENVIRONMENT: ""
+    SECURE_KEYS_SETUP_DIRECTORY: "."
+  before_script:
+    - |
+      # A function, not a subshell, so the exports reach the job's script; it never changes the working directory
+      secure_keys_setup() {
+        local directory gemfile mode version
+        directory="$(cd "${SECURE_KEYS_SETUP_DIRECTORY:-.}" && pwd)" || {
+          echo "secure-keys: SECURE_KEYS_SETUP_DIRECTORY '${SECURE_KEYS_SETUP_DIRECTORY}' is not a folder" >&2
+          return 1
+        }
+
+        if ! command -v ruby > /dev/null 2>&1; then
+          echo "secure-keys: Ruby 3.3 or later is needed on the runner, and none was found" >&2
+          return 1
+        fi
+        if ! ruby -e 'exit(Gem::Version.new(RUBY_VERSION) >= Gem::Version.new("3.3"))'; then
+          echo "secure-keys: Ruby 3.3 or later is needed on the runner, found $(ruby -e 'print RUBY_VERSION')" >&2
+          return 1
+        fi
+
+        gemfile="${BUNDLE_GEMFILE:-$directory/Gemfile}"
+        case "${SECURE_KEYS_SETUP_INSTALL:-auto}" in
+          auto)
+            if [ -f "${gemfile}.lock" ] && grep -Eq '^    secure-keys \(' "${gemfile}.lock"; then
+              mode=bundler
+            else
+              mode=gem
+            fi
+            ;;
+          bundler)
+            if [ ! -f "${gemfile}.lock" ]; then
+              echo "secure-keys: SECURE_KEYS_SETUP_INSTALL=bundler needs ${gemfile}.lock" >&2
+              return 1
+            fi
+            mode=bundler
+            ;;
+          gem) mode=gem ;;
+          *)
+            echo "secure-keys: SECURE_KEYS_SETUP_INSTALL must be auto, bundler or gem, got '${SECURE_KEYS_SETUP_INSTALL}'" >&2
+            return 1
+            ;;
+        esac
+
+        if [ "$mode" = bundler ]; then
+          BUNDLE_GEMFILE="$gemfile" bundle check > /dev/null || BUNDLE_GEMFILE="$gemfile" bundle install || return 1
+          # The build phase runs from $SRCROOT, so name the Gemfile explicitly
+          export BUNDLE_GEMFILE="$gemfile"
+          SECURE_KEYS_COMMAND="bundle exec secure-keys"
+          version="$(bundle exec secure-keys --version | sed 's/^.* v//')" || return 1
+        else
+          gem install secure-keys --version "${SECURE_KEYS_SETUP_VERSION:->= 0}" --no-document || return 1
+          version="$(ruby -e 'print Gem::Specification.find_by_name("secure-keys", ARGV[0]).version' "${SECURE_KEYS_SETUP_VERSION:->= 0}")" || return 1
+          # RubyGems' wrapper, by absolute path: its shebang names this Ruby, so the build phase doesn't depend on PATH
+          SECURE_KEYS_COMMAND="$(ruby -e 'print Gem.bindir')/secure-keys"
+        fi
+
+        export SECURE_KEYS_COMMAND
+        export SECURE_KEYS_CI=true
+        echo "secure-keys ${version} (${mode}): the build phase runs '${SECURE_KEYS_COMMAND}'"
+
+        if [ "${SECURE_KEYS_SETUP_DOCTOR:-true}" = "true" ]; then
+          local args=(doctor)
+          if [ -n "${SECURE_KEYS_SETUP_TARGET:-}" ]; then args+=(--target "$SECURE_KEYS_SETUP_TARGET"); fi
+          if [ -n "${SECURE_KEYS_SETUP_ENVIRONMENT:-}" ]; then args+=(--env "$SECURE_KEYS_SETUP_ENVIRONMENT"); fi
+          # SECURE_KEYS_COMMAND is "bundle exec secure-keys" or a path, never user input
+          (cd "$directory" && $SECURE_KEYS_COMMAND "${args[@]}") || return 1
+        fi
+      }
+      secure_keys_setup
+
+.secure-keys-scan:
+  extends: .secure-keys
+  image: ruby:3.3
+  variables:
+    SECURE_KEYS_SETUP_DOCTOR: "false"
+    SECURE_KEYS_SETUP_SCAN_ARGS: ""
+  script:
+    - |
+      # Word splitting is wanted: SECURE_KEYS_SETUP_SCAN_ARGS holds several arguments
+      # shellcheck disable=SC2086
+      (cd "${SECURE_KEYS_SETUP_DIRECTORY:-.}" && $SECURE_KEYS_COMMAND validate scan --output "${CI_PROJECT_DIR:-$PWD}/secure-keys-scan.json" ${SECURE_KEYS_SETUP_SCAN_ARGS})
+  artifacts:
+    when: always
+    expose_as: secure-keys scan
+    paths:
+      - secure-keys-scan.json

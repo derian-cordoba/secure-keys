@@ -46,6 +46,10 @@ fixtures/TuistApp, XcodeGenApp  apps whose project is generated from a manifest 
 script/test-xcode               builds fixtures/SwiftUIApp with real xcodebuild (needs full Xcode; the
                                 project.xcproj variant needs Xcode 27.2+ and is skipped before)
 script/test-docker              RuboCop + RSpec on Linux in an offline container
+ci/gitlab/secure-keys.gitlab-ci.yml  the GitLab CI template: hidden jobs .secure-keys (install, SECURE_KEYS_COMMAND, doctor)
+                                and .secure-keys-scan; settings are SECURE_KEYS_SETUP_* variables; spec/ci runs its scripts
+                                with bash against fake ruby/gem/bundle. The Bitrise Step is its own repo
+                                (derian-cordoba/bitrise-step-secure-keys); keep the three (and action.yml) in step
 action.yml                      the GitHub Action (derian-cordoba/secure-keys@v3): sets up Ruby, installs the gem or
                                 uses Bundler, exports SECURE_KEYS_COMMAND, runs doctor; tested by workflows/action.yml
 docs/                           the GitHub Pages site (*.html, assets/, examples/), design notes
@@ -64,7 +68,7 @@ script/test-xcode                                   # full Xcode only; also runs
 gem build secure-keys.gemspec                       # check packaging
 ```
 
-CI (`.github/workflows/tests.yml`) runs RSpec, `script/test-xcode` and the macro package tests on macOS. The `tests` check is required on `main`. To save macOS minutes, the macOS job runs only when a change touches Ruby, `lib/`, `bin/`, `spec/`, `swift/`, `fixtures/` (except Markdown), `script/test-xcode`, the dependencies or the workflow itself. On pull requests, a `changes` job on Linux decides and the macOS job is skipped by `if:` otherwise, which still reports `tests` as passed (a workflow skipped by `paths:` would leave the required check pending forever). Pushes to `main` use a `paths:` filter. Keep the two lists in sync, and widen them when the tests start depending on another path.
+CI (`.github/workflows/tests.yml`) runs RSpec, `script/test-xcode` and the macro package tests on macOS. The `tests` check is required on `main`. To save macOS minutes, the macOS job runs only when a change touches Ruby, `lib/`, `bin/`, `spec/`, `swift/`, `fixtures/` (except Markdown), `script/test-xcode`, `ci/`, the dependencies or the workflow itself. On pull requests, a `changes` job on Linux decides and the macOS job is skipped by `if:` otherwise, which still reports `tests` as passed (a workflow skipped by `paths:` would leave the required check pending forever). Pushes to `main` use a `paths:` filter. Keep the two lists in sync, and widen them when the tests start depending on another path.
 
 ## Testing notes
 
@@ -122,7 +126,7 @@ Templates use `<#placeholder#>` markers filled by `infrastructure/generation/sou
 ## Documentation
 
 - `README.md` is the reference: update it with every CLI or behavior change.
-- **The GitHub Pages site** is static HTML in `docs/`, served as-is: `index.html` (landing), `guide.html` (step by step), `how-it-works.html`, `sources.html`, `examples/*.html` (one page per fixture), `recipes.html`, `fastlane.html` (the fastlane plugin), `generators.html` (Tuist and XcodeGen), `best-practices.html`, `security.html` and `reference.html`. There is no build step and no dependency besides Google Fonts. The pages have no Jekyll front matter, so `${{ }}` and Liquid-like text stay literal.
+- **The GitHub Pages site** is static HTML in `docs/`, served as-is: `index.html` (landing), `guide.html` (step by step), `how-it-works.html`, `sources.html`, `examples/*.html` (one page per fixture), `recipes.html`, `fastlane.html` (the fastlane plugin), `generators.html` (Tuist and XcodeGen), `ci.html` (GitLab CI and Bitrise), `best-practices.html`, `security.html` and `reference.html`. There is no build step and no dependency besides Google Fonts. The pages have no Jekyll front matter, so `${{ }}` and Liquid-like text stay literal.
   - `docs/assets/site.css` holds the shared styles, and `docs/assets/site.js` the shell. Its `NAV` list is the only place pages are listed: the sidebar and the previous and next links come from it. Its `VERSION` is the only place the site states the version. Each page sets `<html data-root>` (`.` or `..`) and `<body data-page>` (its `NAV` path).
   - `docs/assets/widgets.js` runs the interactive parts. Its lint playground mirrors the `SinkRule` patterns, so update it when that rule changes.
   - The example pages describe `fixtures/` and quote their code. Update both together.
