@@ -6,6 +6,7 @@ require_relative '../../infrastructure/secrets/command_secret_source'
 require_relative '../../infrastructure/secrets/environment_secret_source'
 require_relative '../../infrastructure/secrets/keychain_secret_source'
 require_relative '../../infrastructure/secrets/one_password_source'
+require_relative '../../infrastructure/secrets/vault_source'
 
 module SecureKeys
   module CLI
@@ -39,7 +40,7 @@ module SecureKeys
         environment ? environment.ci_mode? : @settings.ci?
       end
 
-      # Where values come from: "keychain", "environment", "command", "1password" or "aws"
+      # Where values come from: "keychain", "environment", "command", "1password", "aws" or "vault"
       def backend
         return environment.source if environment
 
@@ -53,6 +54,7 @@ module SecureKeys
                     when 'command' then Infrastructure::Secrets::CommandSource.new(command: environment.command)
                     when '1password' then Infrastructure::Secrets::OnePasswordSource.new(settings: environment.onepassword)
                     when 'aws' then Infrastructure::Secrets::AwsSecretsManagerSource.new(settings: environment.aws)
+                    when 'vault' then Infrastructure::Secrets::VaultSource.new(settings: environment.vault)
                     when 'environment' then Infrastructure::Secrets::EnvironmentSource.new(delimiter:)
                     else Infrastructure::Secrets::KeychainSource.new(identifier:)
                     end
@@ -71,7 +73,7 @@ module SecureKeys
         environment&.keys&.then { |keys| keys.empty? ? nil : keys }
       end
 
-      # True when values come from a secret manager (a command, 1Password or AWS)
+      # True when values come from a secret manager (a command, 1Password, AWS or Vault)
       def external?
         Domain::Environments::EnvironmentConfig::EXTERNAL_SOURCES.include?(backend)
       end

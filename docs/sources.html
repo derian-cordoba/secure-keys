@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Where values come from · secure-keys</title>
-<meta name="description" content="Read secrets from the macOS Keychain, CI environment variables, AWS Secrets Manager, 1Password or any secret manager CLI, per environment.">
+<meta name="description" content="Read secrets from the macOS Keychain, CI environment variables, AWS Secrets Manager, HashiCorp Vault, 1Password or any secret manager CLI, per environment.">
 <meta property="og:title" content="Where values come from · secure-keys">
-<meta property="og:description" content="Read secrets from the macOS Keychain, CI environment variables, AWS Secrets Manager, 1Password or any secret manager CLI, per environment.">
+<meta property="og:description" content="Read secrets from the macOS Keychain, CI environment variables, AWS Secrets Manager, HashiCorp Vault, 1Password or any secret manager CLI, per environment.">
 <meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23121418'/%3E%3Cpath d='M14 10.5a5.5 5.5 0 0 0 0 11z' fill='%2319c39a'/%3E%3Cpath d='M15.4 10.5a5.5 5.5 0 0 1 0 11z' fill='%23f7f6f2'/%3E%3Crect x='20.6' y='15' width='6.4' height='2' rx='1' fill='%23f7f6f2'/%3E%3C/svg%3E">
@@ -40,7 +40,7 @@
 <nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">secure-keys</a><span aria-hidden="true">/</span><span>Start</span></nav>
 <span class="eyebrow">Start</span>
 <h1>Where values <em>come from</em></h1>
-<p class="lede">Values are read at build time from one of five sources. Choose one per environment in <code>.secure-keys.yml</code>; your Swift code doesn't change.</p>
+<p class="lede">Values are read at build time from one of six sources. Choose one per environment in <code>.secure-keys.yml</code>; your Swift code doesn't change.</p>
 
 <div class="table-wrap"><table>
   <thead><tr><th>Source</th><th>Best for</th><th>Set with</th></tr></thead>
@@ -49,7 +49,8 @@
     <tr><th scope="row"><a href="#ci">Environment variables</a></th><td>CI jobs</td><td>Detected automatically, or <code>source: environment</code></td></tr>
     <tr><th scope="row"><a href="#1password">1Password</a></th><td>Teams on 1Password, locally and in CI</td><td><code>source: 1password</code></td></tr>
     <tr><th scope="row"><a href="#aws">AWS Secrets Manager</a></th><td>Teams on AWS: SSO on a Mac, OIDC in CI, no stored keys</td><td><code>source: aws</code></td></tr>
-    <tr><th scope="row"><a href="#command">Any secret manager</a></th><td>AWS Parameter Store, Vault, Doppler, Infisical, Google, Azure…</td><td><code>source: command</code></td></tr>
+    <tr><th scope="row"><a href="#vault">HashiCorp Vault</a></th><td>Teams on Vault: vault login on a Mac, OIDC in CI, no stored token</td><td><code>source: vault</code></td></tr>
+    <tr><th scope="row"><a href="#command">Any secret manager</a></th><td>AWS Parameter Store, Doppler, Infisical, Google, Azure…</td><td><code>source: command</code></td></tr>
   </tbody>
 </table></div>
 
@@ -164,6 +165,38 @@ secure-keys keys remove mapsKey</code></pre></div>
   <li><strong>Permissions.</strong> The role or user needs <code>secretsmanager:GetSecretValue</code> on the secret, and <code>kms:Decrypt</code> with a customer managed key.</li>
   <li><strong>Errors name AWS's error</strong>, such as <code>AccessDenied</code> or <code>ResourceNotFoundException</code>, and where the credentials came from. Never a value.</li>
   <li><strong>Other endpoints.</strong> <code>AWS_ENDPOINT_URL_SECRETS_MANAGER</code>, <code>AWS_ENDPOINT_URL_STS</code> and <code>AWS_ENDPOINT_URL</code> work as in the AWS SDKs, for a VPC endpoint or LocalStack.</li>
+</ul>
+
+<h2 id="vault">HashiCorp Vault</h2>
+<p>Read every secret from one Vault KV secret, with one key per secret name. secure-keys calls Vault's HTTP API itself, <strong>once per build</strong>, without the <code>vault</code> CLI. In CI it logs in with the job's OIDC token, so no Vault token is stored anywhere.</p>
+<div class="code"><div class="code-title"><span>.secure-keys.yml</span></div><pre><code data-lang="yaml">environments:
+  production:
+    source: vault
+    vault:
+      address: https://vault.example.com:8200   # optional with VAULT_ADDR
+      path: mobile/ios/production               # the secret, under the mount
+      mount: secret                             # optional (default secret); kv_version: 1 for KV v1
+      role: secure-keys-ci                      # the JWT role CI logs in to with its OIDC token
+      audience: vault                           # optional: the audience the role expects (default vault)
+    keys: [apiKey, mapsKey]</code></pre></div>
+<p>The token comes from the first of these that is available:</p>
+<ol>
+  <li><strong>A JWT role and an OIDC token</strong>, for CI: <code>role:</code> is logged in to at <code>auth/jwt/login</code> (<code>auth_mount:</code> to change it), with GitHub Actions' token (<code>permissions: id-token: write</code>) or <code>SECURE_KEYS_VAULT_ID_TOKEN</code> (GitLab CI's <code>id_tokens:</code>). The role's <code>bound_audiences</code> and <code>bound_claims</code> decide which repositories and branches may log in.</li>
+  <li><strong><code>VAULT_TOKEN</code></strong>, as <code>hashicorp/vault-action</code> or any CI sets it.</li>
+  <li><strong><code>~/.vault-token</code></strong>, which <code>vault login</code> writes on a Mac.</li>
+</ol>
+<div class="code"><div class="code-title"><span>Terminal</span></div><pre><code data-lang="bash"># The JWT role for GitHub Actions, for the main branch of one repository
+vault write auth/jwt/role/secure-keys-ci role_type=jwt user_claim=repository \
+  bound_audiences=vault bound_claims='{"repository":"acme/ios","ref":"refs/heads/main"}' \
+  policies=mobile-ios-read ttl=10m</code></pre></div>
+<div class="code"><div class="code-title"><span>.gitlab-ci.yml</span></div><pre><code data-lang="yaml">build:
+  id_tokens:
+    SECURE_KEYS_VAULT_ID_TOKEN:
+      aud: vault</code></pre></div>
+<ul>
+  <li><strong>Policy.</strong> The token needs <code>read</code> on the secret: <code>secret/data/mobile/ios/production</code> for KV v2.</li>
+  <li><strong>Enterprise.</strong> <code>namespace:</code> (or <code>VAULT_NAMESPACE</code>) for Vault Enterprise and HCP Vault; <code>VAULT_CACERT</code> for a private certificate authority.</li>
+  <li><strong>Errors name Vault's message</strong>, such as <code>permission denied</code> or a claim that doesn't match the role, and where the token came from. Never a value or a token.</li>
 </ul>
 
 <h2 id="command">Any secret manager: <code>source: command</code></h2>

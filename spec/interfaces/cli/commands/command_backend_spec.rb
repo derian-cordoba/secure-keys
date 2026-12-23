@@ -118,11 +118,11 @@ describe('secure-keys with a command source') do
   end
 
   it('should fail on an unknown source instead of reading the Keychain') do
-    write_config(keys: %w[apiKey], source: 'vault')
+    write_config(keys: %w[apiKey], source: 'doppler')
 
     log, code = run('source', '--env', 'production')
 
     expect(code).to(eq(1))
-    expect(log).to(include("Environment 'production' has an unknown source 'vault' (expected keychain, environment, command, 1password, aws)"))
+    expect(log).to(include("Environment 'production' has an unknown source 'doppler' (expected keychain, environment, command, 1password, aws, vault)"))
   end
 end

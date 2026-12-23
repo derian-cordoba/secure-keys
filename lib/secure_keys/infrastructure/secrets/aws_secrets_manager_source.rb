@@ -34,7 +34,7 @@ module SecureKeys
           raise Domain::SecretUnavailable, "#{describe} has no key '#{key}'" unless values.key?(key)
 
           value = values[key]
-          raise Domain::SecretUnavailable, "#{describe}: '#{key}' is a #{value.class.name.downcase}, not a string" if value.is_a?(Hash) || value.is_a?(Array)
+          raise Domain::SecretUnavailable, "#{describe}: '#{key}' is a JSON #{value.is_a?(Hash) ? 'object' : 'array'}, not a string" if value.is_a?(Hash) || value.is_a?(Array)
 
           value.to_s.empty? ? nil : value.to_s
         end

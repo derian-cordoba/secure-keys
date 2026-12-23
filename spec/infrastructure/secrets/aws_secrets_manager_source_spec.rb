@@ -31,7 +31,7 @@ describe(SecureKeys::Infrastructure::Secrets::AwsSecretsManagerSource) do
   it('should return nil for an empty value, and name a missing key or a nested one') do
     expect(source.fetch(key: 'emptyKey')).to(be_nil)
     expect { source.fetch(key: 'stripeKey') }.to(raise_error(SecureKeys::Domain::SecretUnavailable, "AWS secret 'mobile/ios/production' (us-east-1) has no key 'stripeKey'"))
-    expect { source.fetch(key: 'nested') }.to(raise_error(SecureKeys::Domain::SecretUnavailable, /'nested' is a hash, not a string/))
+    expect { source.fetch(key: 'nested') }.to(raise_error(SecureKeys::Domain::SecretUnavailable, /'nested' is a JSON object, not a string/))
   end
 
   it('should locate a secret, and say why one is not found') do
