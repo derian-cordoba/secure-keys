@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en" data-root=".">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tuist and XcodeGen · secure-keys</title>
+<meta name="description" content="Use secure-keys with Tuist and XcodeGen: secure-keys source phase prints the build phase, its outputs and settings, ready for Project.swift or project.yml.">
+<meta property="og:title" content="Tuist and XcodeGen · secure-keys">
+<meta property="og:description" content="Use secure-keys with Tuist and XcodeGen: secure-keys source phase prints the build phase, its outputs and settings, ready for Project.swift or project.yml.">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23121418'/%3E%3Cpath d='M14 10.5a5.5 5.5 0 0 0 0 11z' fill='%2319c39a'/%3E%3Cpath d='M15.4 10.5a5.5 5.5 0 0 1 0 11z' fill='%23f7f6f2'/%3E%3Crect x='20.6' y='15' width='6.4' height='2' rx='1' fill='%23f7f6f2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;family=Instrument+Serif:ital@0;1&amp;display=swap">
+<link rel="stylesheet" href="./assets/site.css">
+<script>try { var t = localStorage.getItem('sk-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body data-page="generators.html">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <button class="icon-btn menu-btn" type="button" aria-label="Open the documentation menu" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <a class="brand" href="./index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M14 10.5a5.5 5.5 0 0 0 0 11z" fill="#19c39a"/><path d="M15.4 10.5a5.5 5.5 0 0 1 0 11z" fill="var(--paper)"/><rect x="20.6" y="15" width="6.4" height="2" rx="1" fill="var(--paper)"/><rect x="23.4" y="16" width="2" height="4" rx="1" fill="var(--paper)"/></svg><span>secure-keys</span><span class="pill" data-version></span></a>
+    <nav aria-label="Primary">
+      <a href="./how-it-works.html" data-section="docs">Docs</a>
+      <a href="./examples/index.html" data-section="examples">Examples</a>
+      <a href="./recipes.html">Recipes</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+    <button class="icon-btn theme-btn" type="button" aria-label="Switch color theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+  </div>
+</header>
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Documentation">
+    <noscript><a href="./index.html">Overview</a> · <a href="./how-it-works.html">How it works</a> · <a href="./examples/index.html">Examples</a> · <a href="./reference.html">Reference</a></noscript>
+  </aside>
+  <main id="main" class="content">
+    <article class="article">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">secure-keys</a><span aria-hidden="true">/</span><span>Guides</span></nav>
+<span class="eyebrow">Guides</span>
+<h1>Tuist and XcodeGen</h1>
+<p class="lede">When a manifest generates your <code>.xcodeproj</code>, a phase added by <code>source install</code> is gone the next time you generate it. Declare the phase in the manifest instead: <code>secure-keys source phase</code> prints exactly what <code>install</code> would add, ready to paste.</p>
+
+<div class="grid two">
+  <a class="card" href="#xcodegen"><h3>XcodeGen</h3><p>A <code>preBuildScripts</code> entry and an optional source in <code>project.yml</code>.</p></a>
+  <a class="card" href="#tuist"><h3>Tuist</h3><p>A <code>.pre</code> script in <code>Project.swift</code>, and a placeholder before <code>tuist generate</code>.</p></a>
+  <a class="card" href="#ci"><h3>In CI</h3><p>Generate, check with doctor, build.</p></a>
+  <a class="card" href="#upgrades"><h3>Keeping it current</h3><p>What to do after a secure-keys upgrade.</p></a>
+</div>
+
+<div class="callout note">
+  <p><strong>Two working examples.</strong> <a href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures/TuistApp"><code>fixtures/TuistApp</code></a> and <a href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures/XcodeGenApp"><code>fixtures/XcodeGenApp</code></a> are small SwiftUI apps with their manifests, a <code>Makefile</code> (<code>make generate</code>, <code>make doctor</code>, <code>make build</code>) and their own Keychain identifier. They need the generator installed: Tuist 4 (<code>mise install</code> or <code>brew install tuist</code>) or XcodeGen 2 (<code>brew install xcodegen</code>). CI smoke-tests both twice a week.</p>
+</div>
+
+<h2 id="phase">What <code>source phase</code> prints</h2>
+<p>The same phase <code>install</code> writes, in four formats. It takes the same options as <code>install</code> (<code>--command</code>, <code>--environments</code>, <code>--strict</code>, <code>--redacted</code>, <code>--disable-script-sandboxing</code>, <code>--output</code>), reads <code>.secure-keys.yml</code> from the current folder, and never touches a project.</p>
+<div class="code"><div class="code-title"><span>Terminal</span></div><pre><code data-lang="bash">secure-keys source phase --format xcodegen --target MyApp   # a project.yml snippet
+secure-keys source phase --format tuist                     # a Project.swift snippet
+secure-keys source phase --format json                      # for other tools
+secure-keys source phase                                    # the bare script</code></pre></div>
+<div class="table-wrap"><table>
+  <thead><tr><th>Part</th><th>Why it matters</th></tr></thead>
+  <tbody>
+    <tr><td>The script</td><td>Generates <code>.secure-keys/Generated/SecureKeys.swift</code> on every build, with the Ruby managers' folders on <code>PATH</code></td></tr>
+    <tr><td>Output files</td><td>The generated file first (<code>$SCRIPT_OUTPUT_FILE_0</code>), then <code>.secure-keys/.gitignore</code>, and the analytics ID map when analytics is on. Xcode's script sandbox, on by default, lets the phase create only these</td></tr>
+    <tr><td>Input files</td><td><code>.secure-keys.yml</code>, when you have one</td></tr>
+    <tr><td><code>basedOnDependencyAnalysis: false</code></td><td>Xcode can't see changes in the Keychain or the environment, so the phase must run on every build. An unchanged result leaves the file untouched, so nothing recompiles</td></tr>
+    <tr><td>The generated file</td><td>Compiled by the target, like a file <code>install</code> adds</td></tr>
+    <tr><td>Settings</td><td><code>SECURE_KEYS_ENV</code> per configuration (<code>--environments</code>), <code>OTHER_SWIFT_FLAGS</code> (<code>--strict</code>), <code>ENABLE_USER_SCRIPT_SANDBOXING</code> (<code>--disable-script-sandboxing</code>)</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="xcodegen">XcodeGen</h2>
+<div class="cmd"><code>secure-keys source phase --format xcodegen --target MyApp</code></div>
+<p>Merge the snippet into the app target. <code>optional: true</code> lets XcodeGen add the generated file before it exists; the phase writes it before anything compiles, so a fresh checkout builds without any extra step.</p>
+<div class="code"><div class="code-title"><span>project.yml</span></div><pre><code data-lang="yaml">name: MyApp
+options:
+  bundleIdPrefix: com.example
+targets:
+  MyApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: MyApp
+      - path: ".secure-keys/Generated/SecureKeys.swift"
+        optional: true
+    preBuildScripts:
+      - name: "[secure-keys] Generate secrets"
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          - "$(SRCROOT)/.secure-keys.yml"
+        outputFiles:
+          - "$(SRCROOT)/.secure-keys/Generated/SecureKeys.swift"
+          - "$(SRCROOT)/.secure-keys/.gitignore"
+        script: |
+          # paste the script that `secure-keys source phase` prints
+    settings:
+      configs:
+        Debug:
+          SECURE_KEYS_ENV: "development"
+        Release:
+          SECURE_KEYS_ENV: "production"</code></pre></div>
+<p>Then <code>xcodegen generate</code> and build as usual. Leave out <code>inputFiles</code> without a <code>.secure-keys.yml</code>, and <code>settings</code> without environments: the printed snippet already does.</p>
+
+<h2 id="tuist">Tuist</h2>
+<div class="cmd"><code>secure-keys source phase --format tuist</code></div>
+<p>Add the snippet's <code>.pre(...)</code> to the target's <code>scripts</code>, and the generated file to its <code>sources</code>:</p>
+<div class="code"><div class="code-title"><span>Project.swift</span></div><pre><code data-lang="swift">import ProjectDescription
+
+let project = Project(
+    name: "MyApp",
+    targets: [
+        .target(
+            name: "MyApp",
+            destinations: .iOS,
+            product: .app,
+            bundleId: "com.example.MyApp",
+            sources: ["MyApp/**", ".secure-keys/Generated/SecureKeys.swift"],
+            scripts: [
+                .pre(
+                    script: """
+                    # paste the script that `secure-keys source phase` prints
+                    """,
+                    name: "[secure-keys] Generate secrets",
+                    outputPaths: [".secure-keys/Generated/SecureKeys.swift", ".secure-keys/.gitignore"],
+                    basedOnDependencyAnalysis: false
+                ),
+            ]
+        ),
+    ]
+)</code></pre></div>
+<div class="callout warn">
+  <p><strong>Write a placeholder before every <code>tuist generate</code>.</strong> Tuist only adds files that exist when it generates the project, and <code>.secure-keys/</code> is git-ignored, so on a fresh checkout or in CI the generated file is missing. Tuist then leaves it out of Compile Sources <em>without a warning</em>, and the build fails on <code>SecureKeys</code>. <code>--placeholder</code> writes a one-line file, and does nothing when the file exists:</p>
+  <div class="cmd"><code>secure-keys source phase --placeholder &amp;&amp; tuist generate</code></div>
+</div>
+<p>Put that line wherever your team runs <code>tuist generate</code>: a Makefile target, a mise task, or the CI job.</p>
+
+<h2 id="ci">In CI</h2>
+<p>Generate the project, check it with doctor, then build. With the <a href="recipes.html#github-actions">GitHub Action</a>, doctor runs as a step of its own; this job runs it after generation, since the project doesn't exist before:</p>
+<div class="code"><div class="code-title"><span>.github/workflows/ios.yml</span></div><pre><code data-lang="yaml">jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      SECURE_KEYS_IDENTIFIER: apiKey,mapsKey
+      APIKEY: ${{ secrets.APP_API_KEY }}
+      MAPSKEY: ${{ secrets.APP_MAPS_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: derian-cordoba/secure-keys@v3
+        with:
+          doctor: false                      # the project doesn't exist yet
+      - uses: jdx/mise-action@v2             # installs tuist (or xcodegen) from mise.toml
+      - run: |
+          $SECURE_KEYS_COMMAND source phase --placeholder   # Tuist only
+          tuist generate --no-open                          # or: xcodegen generate
+          $SECURE_KEYS_COMMAND doctor --target MyApp
+          xcodebuild -workspace MyApp.xcworkspace -scheme MyApp \
+            -destination 'generic/platform=iOS Simulator' build</code></pre></div>
+
+<h2 id="upgrades">Keeping it current</h2>
+<ul>
+  <li><strong>Keep the phase's name,</strong> <code>[secure-keys] Generate secrets</code>. doctor finds the phase by name, then checks the generated project like any other: it runs first, the file compiles, the file is git-ignored.</li>
+  <li><strong>Print the phase again after a secure-keys upgrade.</strong> The script can change between releases, as the <code>PATH</code> line did after 3.4. doctor warns about a phase that still has the old line.</li>
+  <li><strong>Don't add <code>.secure-keys/</code> to the manifest's resources or to git.</strong> The generated file holds the encrypted values, and the folder stays ignored.</li>
+</ul>
+
+    </article>
+    <nav class="pager" id="pager" aria-label="Previous and next page"></nav>
+  </main>
+  <aside class="toc" id="toc" aria-label="On this page"></aside>
+</div>
+<footer class="site-footer">
+  <div class="bar">
+    <span>secure-keys <span data-version-plain></span> · MIT License</span>
+    <nav aria-label="Footer">
+      <a href="./how-it-works.html">Docs</a>
+      <a href="./examples/index.html">Examples</a>
+      <a href="./security.html">Security</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/SECURITY.md">Report a vulnerability</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+  </div>
+</footer>
+<script src="./assets/site.js"></script>
+</body>
+</html>

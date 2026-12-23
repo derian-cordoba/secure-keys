@@ -2,24 +2,27 @@ require_relative '../command'
 require_relative '../../../application/generate_source'
 require_relative '../../../infrastructure/generation/build_phase_installer'
 require_relative '../../../infrastructure/generation/source_file'
+require_relative '../presenters/build_phase'
 
 module SecureKeys
   module CLI
     module Commands
-      # `secure-keys source [install|uninstall]`: write the encrypted Swift source (what the build
-      # phase runs), or add / remove that build phase in an Xcode target.
+      # `secure-keys source [install|uninstall|phase]`: write the encrypted Swift source (what the
+      # build phase runs), add / remove that build phase in an Xcode target, or print it for a
+      # project generator (Tuist, XcodeGen) that would drop a phase added by `install`.
       class Source < Command
-        SUBCOMMANDS = %w[install uninstall].freeze
+        SUBCOMMANDS = %w[install uninstall phase].freeze
 
         def call(argv)
           subcommand = SUBCOMMANDS.include?(argv.first) ? argv.shift : nil
-          option_parser, options = parser('Usage: secure-keys source [install|uninstall] [--options]') { |parser, values| define(parser, values) }
+          option_parser, options = parser('Usage: secure-keys source [install|uninstall|phase] [--options]') { |parser, values| define(parser, values) }
           parse!(option_parser, options, argv)
           return help(option_parser) if options.given?(:help)
 
           case subcommand
           when 'install' then install(options)
           when 'uninstall' then uninstall(options)
+          when 'phase' then phase(options)
           else generate(options)
           end
         end
@@ -125,6 +128,36 @@ module SecureKeys
           0
         end
 
+        # Prints the build phase (and its settings) for a project generator; touches no project.
+        # Paths are relative to the current folder, the project's, where .secure-keys.yml is read.
+        def phase(options)
+          strict = options.flag?(:strict)
+          output = options.fetch(:output, Infrastructure::Generation::SourceFile::DEFAULT_PATH)
+          definition = container.phase_definition(
+            output:,
+            command: options.fetch(:command, Infrastructure::Generation::PhaseDefinition::DEFAULT_COMMAND),
+            redacted: strict || options.flag?(:redacted),
+            analytics: analytics_enabled?,
+            config_file: File.exist?(Infrastructure::Generation::PhaseDefinition::CONFIG_FILE),
+            environments: environments(options),
+            strict:,
+            disable_sandboxing: options.flag?(:disable_script_sandboxing)
+          )
+
+          # Tuist adds only files that exist when it generates the project. With --format, the
+          # output is only the snippet, so it can be redirected to a file.
+          if options.flag?(:placeholder)
+            written = container.source_file.write_placeholder(path: output)
+            unless options.given?(:format)
+              logger.message(message: written ? "Wrote a placeholder #{output} for the project generator" : "#{output} already exists")
+              return 0
+            end
+          end
+
+          out.print(Presenters::BuildPhase.render(definition, format: options.fetch(:format, 'script'), target: options[:target]))
+          0
+        end
+
         # @raise [UsageError] without --target, or without an Xcode project
         def target_and_project(options, purpose:)
           target_name = options[:target].to_s
@@ -222,6 +255,15 @@ module SecureKeys
           end
 
           parser.separator('')
+          parser.separator('Print the build phase for Tuist or XcodeGen (secure-keys source phase); takes the install options above:')
+          parser.on('--format FORMAT', Presenters::BuildPhase::FORMATS, "#{Presenters::BuildPhase::FORMATS.join(', ')} (default: script)") do |value|
+            values[:format] = value
+          end
+          parser.on('--placeholder', 'Write a placeholder generated file, so the generator adds it to the target') do
+            values[:placeholder] = true
+          end
+
+          parser.separator('')
           parser.separator('Remove the build phase (secure-keys source uninstall --target NAME):')
           parser.on('--clean', 'Also delete the generated file') do
             values[:clean] = true
@@ -233,6 +275,8 @@ module SecureKeys
           parser.separator("\tsecure-keys source install --target MyApp --strict")
           parser.separator("\tsecure-keys source install --target MyApp --environments Debug=development,Release=production")
           parser.separator("\tsecure-keys source uninstall --target MyApp --clean")
+          parser.separator("\tsecure-keys source phase --format xcodegen --target MyApp")
+          parser.separator("\tsecure-keys source phase --format tuist --placeholder")
           parser.separator("\tsecure-keys source --env production --output Generated/SecureKeys.swift")
         end
       end

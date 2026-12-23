@@ -13,6 +13,7 @@ require_relative '../infrastructure/encryption/aes_gcm'
 require_relative '../infrastructure/environments/yaml_repository'
 require_relative '../infrastructure/generation/build_phase_installer'
 require_relative '../infrastructure/generation/build_phase_uninstaller'
+require_relative '../infrastructure/generation/phase_definition'
 require_relative '../infrastructure/generation/source_file'
 require_relative '../infrastructure/generation/source_renderer'
 require_relative '../infrastructure/git/hook_installer'
@@ -82,6 +83,15 @@ module SecureKeys
 
       def build_phase_uninstaller(**)
         Infrastructure::Generation::BuildPhaseUninstaller.new(**)
+      end
+
+      # The build phase, for `source phase` to print for project generators
+      def phase_definition(**)
+        Infrastructure::Generation::PhaseDefinition.new(**)
+      end
+
+      def source_file
+        Infrastructure::Generation::SourceFile.new
       end
 
       # MARK: doctor

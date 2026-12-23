@@ -27,6 +27,48 @@ describe('secure-keys source') do
     [stdout + stderr, status.exitstatus]
   end
 
+  # MARK: phase
+
+  describe('phase') do
+    it('should print the script by default, and touch no project') do
+      log, code = run('phase')
+
+      expect(code).to(eq(0), log)
+      expect(log).to(start_with("set -e\n").and(include('${SECURE_KEYS_COMMAND:-secure-keys} source --output "$SCRIPT_OUTPUT_FILE_0"')))
+      expect(Dir.children(dir)).to(be_empty)
+    end
+
+    it('should take the install options, and read .secure-keys.yml from the current folder') do
+      File.write(File.join(dir, '.secure-keys.yml'), "environments:\n  development:\n    source: keychain\n")
+
+      log, code = run('phase', '--format', 'json', '--command', 'bundle exec secure-keys', '--strict', '--environments', 'Debug=development')
+      json = JSON.parse(log)
+
+      expect(code).to(eq(0), log)
+      expect(json['script']).to(include('${SECURE_KEYS_COMMAND:-bundle exec secure-keys} source --output "$SCRIPT_OUTPUT_FILE_0" --redacted'))
+      expect(json['input_paths']).to(eq(['.secure-keys.yml']))
+      expect(json.dig('settings', 'configurations')).to(eq('Debug' => { 'SECURE_KEYS_ENV' => 'development' }))
+    end
+
+    it('should write a placeholder for Tuist, and print only the snippet with --format') do
+      log, code = run('phase', '--placeholder')
+      expect(code).to(eq(0), log)
+      expect(log).to(include('Wrote a placeholder .secure-keys/Generated/SecureKeys.swift'))
+      expect(File.read(output)).to(eq(SecureKeys::Infrastructure::Generation::SourceFile::PLACEHOLDER))
+
+      stdout, status = Open3.capture2(ci_env, bin, 'source', 'phase', '--placeholder', '--format', 'xcodegen', '--target', 'App', chdir: dir)
+      expect(status.exitstatus).to(eq(0))
+      expect(stdout).to(start_with('# In project.yml'))
+    end
+
+    it('should refuse an unknown format') do
+      log, code = run('phase', '--format', 'cmake')
+
+      expect(code).not_to(eq(0))
+      expect(log).to(include('cmake'))
+    end
+  end
+
   # MARK: generate
 
   it('should write the hardened Swift source to the default path') do

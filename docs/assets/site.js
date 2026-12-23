@@ -27,6 +27,7 @@
     { title: 'Guides', items: [
       { path: 'recipes.html', label: 'Recipes' },
       { path: 'fastlane.html', label: 'fastlane' },
+      { path: 'generators.html', label: 'Tuist and XcodeGen' },
       { path: 'best-practices.html', label: 'Best practices' },
     ] },
     { title: 'Reference', items: [

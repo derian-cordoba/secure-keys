@@ -1,0 +1,15 @@
+# The development environment keeps this app's secrets under its own Keychain identifier, so
+# they never mix with another project's (the default identifier is "secure-keys"). The ci
+# environment reads the same names from environment variables.
+environments:
+  development:
+    identifier: tuist-app
+    source: keychain
+    keys:
+      - apiKey
+      - mapsKey
+  ci:
+    source: environment
+    keys:
+      - apiKey
+      - mapsKey

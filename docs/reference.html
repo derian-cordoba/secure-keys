@@ -48,6 +48,7 @@
   <tbody>
     <tr><td><code>source</code></td><td>Generates the encrypted Swift file. The build phase runs it; you rarely do</td></tr>
     <tr><td><code>source install --target NAME</code></td><td>Adds the build phase to a target. Safe to run again</td></tr>
+    <tr><td><code>source phase [--format FORMAT] [--placeholder]</code></td><td>Prints the build phase (script, inputs, outputs, settings) for <a href="generators.html">Tuist and XcodeGen</a>, as <code>script</code>, <code>json</code>, <code>tuist</code> or <code>xcodegen</code>. Takes the <code>install</code> options; touches no project</td></tr>
     <tr><td><code>source uninstall --target NAME [--clean]</code></td><td>Removes exactly what <code>install</code> added; <code>--clean</code> also deletes the generated file</td></tr>
     <tr><td><code>keys add|list|remove</code></td><td>Manages Keychain secrets. Values come from a hidden prompt or stdin, never an argument</td></tr>
     <tr><td><code>doctor</code></td><td>Checks secrets, policy, the Xcode integration and the toolchain without building or printing values. Exits 1 on a failure</td></tr>

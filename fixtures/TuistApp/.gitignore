@@ -1,0 +1,15 @@
+# The project is generated from the manifest: never commit it
+TuistApp.xcodeproj/
+TuistApp.xcworkspace/
+Derived/
+
+# Generated secrets — never commit these
+.secure-keys/
+
+# Xcode
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# macOS
+.DS_Store
