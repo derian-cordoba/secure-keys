@@ -1,11 +1,19 @@
 name: Tests
 
-# macOS minutes are expensive, so the tests run only when a change can affect them
+# macOS minutes are expensive, so the macOS job runs only when a change can affect it.
+#
+# `tests` is a required check on main, and a workflow skipped by a `paths:` filter never reports
+# it: the pull request waits for it forever. A job skipped by `if:` reports success instead. So on
+# pull requests the workflow always runs, a quick job on Linux looks at the changed files, and the
+# macOS job is skipped when none of them matters. Pushes to main aren't gated by a check, so they
+# keep the `paths:` filter.
+#
+# Keep the paths list and the case patterns in the `changes` job in sync.
 on:
   push:
     branches:
       - main
-    paths: &paths
+    paths:
       # Ruby code and specs, the Swift templates and macros, the fixtures that script/test-xcode
       # builds, the dependencies, and this workflow
       - "**.rb"
@@ -24,7 +32,6 @@ on:
       - .github/workflows/tests.yml
 
   pull_request:
-    paths: *paths
 
   workflow_dispatch:
     inputs:
@@ -37,14 +44,64 @@ on:
         required: true
         type: boolean
 
+permissions:
+  contents: read
+
 jobs:
+  changes:
+    name: Changed files
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+
+    steps:
+      - name: Look for changes the tests depend on
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPOSITORY: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+
+          # Pushes passed the paths filter, and a run started by hand always tests
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          code=false
+          while IFS= read -r file; do
+            case "$file" in
+              fixtures/*.md) ;;
+              *.rb | lib/* | bin/* | spec/* | swift/* | fixtures/* | script/test-xcode | \
+                Gemfile | Gemfile.lock | *.gemspec | .ruby-version | .rspec | .github/workflows/tests.yml)
+                echo "Tests needed for ${file}"
+                code=true
+                ;;
+            esac
+          done < <(gh api --paginate "repos/${REPOSITORY}/pulls/${NUMBER}/files" --jq '.[].filename')
+
+          [ "$code" = true ] || echo "No change the tests depend on; the macOS job is skipped and reports success"
+          echo "code=${code}" >> "$GITHUB_OUTPUT"
+
   tests:
+    needs: changes
+    # Runs unless the changes job found nothing to test. If that job itself failed, the tests run
+    # anyway: a skipped job would report success for the required check.
+    if: always() && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true')
     runs-on: ${{ inputs.runs-on || vars.RUNS_ON || 'macos-latest' }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           bundler-cache: ${{ (github.event_name == 'workflow_dispatch' && inputs.use-bundle-cache || false) || (github.event_name != 'workflow_dispatch' && (vars.USE_BUNDLE_CACHE == 'true') || false) }}
 
