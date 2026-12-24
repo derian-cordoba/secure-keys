@@ -23,7 +23,7 @@ public struct RedactedMacro: ExtensionMacro {
         }
 
         let typeName = type.trimmedDescription
-        let visibility = declaration.modifiers.contains { ["public", "open"].contains($0.name.text) } ? "public " : ""
+        let visibility = visibility(of: declaration)
         let fields = properties.map { property in
             property.sensitive
                 ? "\(property.name): <redacted>"
@@ -54,6 +54,13 @@ public struct RedactedMacro: ExtensionMacro {
 
         guard let extensionDecl = source.as(ExtensionDeclSyntax.self) else { return [] }
         return [extensionDecl]
+    }
+
+    private static func visibility(of declaration: some DeclGroupSyntax) -> String {
+        let modifiers = declaration.modifiers.map(\.name.text)
+        if modifiers.contains("public") || modifiers.contains("open") { return "public " }
+        
+        return modifiers.contains("package") ? "package " : ""
     }
 
     private struct StoredProperty {

@@ -49,6 +49,37 @@ private let macros: [String: MacroSpec] = [
         )
     }
 
+    @Test func matchesPackageAccess() {
+        assertExpansion(
+            """
+            @Redacted
+            package struct Session {
+                @Sensitive let accessToken: String
+            }
+            """,
+            expandedSource: """
+            package struct Session {
+                let accessToken: String
+            }
+
+            extension Session: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+                package var description: String {
+                    "Session(accessToken: <redacted>)"
+                }
+
+                package var debugDescription: String {
+                    description
+                }
+
+                package var customMirror: Mirror {
+                    Mirror(self, children: ["accessToken": "<redacted>"], displayStyle: .struct)
+                }
+            }
+            """,
+            macros: macros
+        )
+    }
+
     @Test func warnsWhenNothingIsSensitive() {
         assertExpansion(
             """
@@ -112,6 +143,12 @@ private struct Credentials {
     @Sensitive let password: String
 }
 
+@Redacted
+package struct PackageCredentials {
+    let username: String
+    @Sensitive let password: String
+}
+
 @Suite struct RedactedRuntimeTests {
     @Test func printsRedactedEverywhere() {
         let credentials = Credentials(username: "demo-user", password: "not-a-real-password")
@@ -123,5 +160,11 @@ private struct Credentials {
             #expect(output.contains("<redacted>"), "\(output)")
             #expect(output.contains("demo-user"), "\(output)")
         }
+    }
+
+    @Test func redactsPackageTypes() {
+        let credentials = PackageCredentials(username: "demo-user", password: "not-a-real-password")
+
+        #expect(String(describing: credentials) == "PackageCredentials(username: \"demo-user\", password: <redacted>)")
     }
 }
