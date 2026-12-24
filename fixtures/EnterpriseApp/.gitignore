@@ -1,0 +1,13 @@
+# Generated secrets — never commit these
+.secure-keys/
+
+# Xcode
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# The local Vault dev server (make vault)
+.vault/
+
+# macOS
+.DS_Store

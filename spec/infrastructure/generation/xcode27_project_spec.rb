@@ -213,6 +213,11 @@ describe('A project in the Xcode 27 format') do
               sandboxed_configurations: [],
               environments: { 'Debug' => 'development', 'Release' => 'production' },
               legacy_path: false,
+              configurations: %w[Debug Release],
+              unsandboxed_configurations: %w[Debug Release],
+              redacted: true,
+              strict_configurations: %w[Debug Release],
+              inputs: [],
             }
           ]
         )

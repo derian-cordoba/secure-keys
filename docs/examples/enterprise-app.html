@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en" data-root="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Enterprise policy · secure-keys</title>
+<meta name="description" content="An app under a strict organization policy: Debug reads the Keychain, Staging reads Vault, Release reads AWS, and every broken rule is refused.">
+<meta property="og:title" content="Enterprise policy · secure-keys">
+<meta property="og:description" content="An app under a strict organization policy: Debug reads the Keychain, Staging reads Vault, Release reads AWS, and every broken rule is refused.">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23121418'/%3E%3Cpath d='M14 10.5a5.5 5.5 0 0 0 0 11z' fill='%2319c39a'/%3E%3Cpath d='M15.4 10.5a5.5 5.5 0 0 1 0 11z' fill='%23f7f6f2'/%3E%3Crect x='20.6' y='15' width='6.4' height='2' rx='1' fill='%23f7f6f2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;family=Instrument+Serif:ital@0;1&amp;display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+<script>try { var t = localStorage.getItem('sk-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body data-page="examples/enterprise-app.html">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <button class="icon-btn menu-btn" type="button" aria-label="Open the documentation menu" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <a class="brand" href="../index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M14 10.5a5.5 5.5 0 0 0 0 11z" fill="#19c39a"/><path d="M15.4 10.5a5.5 5.5 0 0 1 0 11z" fill="var(--paper)"/><rect x="20.6" y="15" width="6.4" height="2" rx="1" fill="var(--paper)"/><rect x="23.4" y="16" width="2" height="4" rx="1" fill="var(--paper)"/></svg><span>secure-keys</span><span class="pill" data-version></span></a>
+    <nav aria-label="Primary">
+      <a href="../how-it-works.html" data-section="docs">Docs</a>
+      <a href="../examples/index.html" data-section="examples">Examples</a>
+      <a href="../recipes.html">Recipes</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+    <button class="icon-btn theme-btn" type="button" aria-label="Switch color theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+  </div>
+</header>
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Documentation">
+    <noscript><a href="../index.html">Overview</a> · <a href="../how-it-works.html">How it works</a> · <a href="../examples/index.html">Examples</a> · <a href="../reference.html">Reference</a></noscript>
+  </aside>
+  <main id="main" class="content">
+    <article class="article">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">secure-keys</a><span aria-hidden="true">/</span><a href="index.html">Examples</a><span aria-hidden="true">/</span><span>Enterprise policy</span></nav>
+<span class="eyebrow">Example</span>
+<h1>Enterprise <em>policy</em></h1>
+<p class="lede">A SwiftUI app at a company with a mobile security team. The team's rules live in <code>.secure-keys-policy.yml</code>, and every build, <code>source install</code> and <code>doctor</code> enforces them. Each build configuration reads a different secret store, and CI holds no secret values and no long-lived credentials.</p>
+
+<dl class="facts-table">
+  <dt>Source</dt><dd><a href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures/EnterpriseApp"><code>fixtures/EnterpriseApp</code></a></dd>
+  <dt>Stack</dt><dd>SwiftUI, a committed <code>.xcodeproj</code> with Debug, Staging and Release, the phase installed with <code>--strict</code></dd>
+  <dt>Sources</dt><dd>Keychain (Debug), HashiCorp Vault (Staging), AWS Secrets Manager (Release)</dd>
+  <dt>Verified</dt><dd>Smoke-tested twice a week: every rule broken and refused, then Staging built against a local OpenBao server, sandboxed and strict</dd>
+</dl>
+
+<h2 id="stores">One store per configuration</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Configuration</th><th>Environment</th><th>Values come from</th></tr></thead>
+  <tbody>
+    <tr><td>Debug</td><td><code>development</code></td><td>Each developer's login Keychain</td></tr>
+    <tr><td>Staging</td><td><code>staging</code></td><td>Vault KV v2. CI logs in with the job's OIDC token (JWT role <code>enterprise-app-ci</code>)</td></tr>
+    <tr><td>Release</td><td><code>production</code></td><td>One AWS Secrets Manager secret. CI assumes a role with the job's OIDC token</td></tr>
+  </tbody>
+</table></div>
+<div class="code"><div class="code-title"><span>.secure-keys.yml</span></div><pre><code data-lang="yaml">environments:
+  development:
+    identifier: enterprise-app-dev
+    source: keychain
+    keys: [apiKey, mapsKey, sentryDsn]
+
+  staging:
+    source: vault
+    vault:
+      path: mobile/enterprise-app/staging
+      role: enterprise-app-ci
+    keys: [apiKey, mapsKey, sentryDsn]
+
+  production:
+    source: aws
+    aws:
+      secret: mobile/enterprise-app/production
+      region: us-east-1
+      role: arn:aws:iam::123456789012:role/enterprise-app-ci
+    keys: [apiKey, mapsKey, sentryDsn]</code></pre></div>
+
+<h2 id="policy">The policy</h2>
+<div class="code"><div class="code-title"><span>.secure-keys-policy.yml</span></div><pre><code data-lang="yaml">version: 1
+
+sources:
+  allowed: [keychain, vault, aws]   # nothing reads plain variables or runs a command
+  ci: [vault, aws]                  # CI reads only from a secret manager, through OIDC
+
+secrets:
+  forbidden: ["*SecretKey", "*AdminToken", "*PrivateKey", "{db,database}*"]
+
+generation:
+  allow_production: false
+  script_sandboxing: required
+  redaction: strict
+
+analytics: forbidden</code></pre></div>
+<div class="table-wrap"><table>
+  <thead><tr><th>Rule</th><th>What in the project satisfies it</th></tr></thead>
+  <tbody>
+    <tr><td><code>sources</code></td><td>The Keychain, Vault and AWS only</td></tr>
+    <tr><td><code>secrets.forbidden</code></td><td>Only client keys: <code>apiKey</code>, <code>mapsKey</code>, <code>sentryDsn</code></td></tr>
+    <tr><td><code>generation.script_sandboxing</code></td><td><code>ENABLE_USER_SCRIPT_SANDBOXING = YES</code> everywhere. The phase lists <code>.secure-keys-policy.yml</code> as an input, because the sandbox denies the phase any file it doesn't declare</td></tr>
+    <tr><td><code>generation.redaction</code></td><td>The phase runs <code>source --redacted</code>, and every configuration has <code>-Werror DeprecatedDeclaration</code></td></tr>
+    <tr><td><code>analytics</code></td><td>No <code>analytics:</code> section</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="refusals">Each rule, broken and refused</h2>
+<p><code>make policy-check</code> breaks one rule at a time in a throwaway copy of the fixture, and checks that secure-keys refuses with the message a developer would see. Then it checks that the committed setup follows every rule. It needs no Xcode, Keychain or Vault.</p>
+<div class="code"><div class="code-title"><span>make policy-check</span></div><pre><code>Breaking each rule of .secure-keys-policy.yml
+  ✓ sources: CI may not read plain environment variables
+      The organization policy (.secure-keys-policy.yml) forbids this: source 'environment' is not allowed (allowed: keychain, vault, aws); CI builds must read secrets from vault or aws, not 'environment'
+  ✓ secrets.forbidden: a server credential is refused before any value is read
+      The organization policy (.secure-keys-policy.yml) forbids this: forbidden secret names: stripeSecretKey (*SecretKey)
+  ✓ generation.allow_production: --allow-production is refused
+  ✓ generation.script_sandboxing: the sandbox can't be turned off
+  ✓ generation.redaction: the phase must be installed with --strict
+  ✓ generation.redaction: a project generator gets the same rule
+  ✓ analytics: analytics can't be turned on
+  ✓ secure_keys.minimum_version: an old secure-keys is refused
+  ✓ a typo in the policy is an error, never a rule turned off
+  ✓ SECURE_KEYS_POLICY must name a file that exists
+
+The committed setup follows every rule
+  ✓ source install --strict, as committed
+  ✓ doctor: the project and the Organization policy groups pass</code></pre></div>
+<p>In Xcode, setting <code>ENABLE_USER_SCRIPT_SANDBOXING</code> to <code>NO</code> or removing the strict flags fails the build phase before it writes anything. Adding <code>print(SecureKeys.apiKey)</code> stops the compiler with <code>Secrets must not be printed</code>.</p>
+
+<h2 id="swift">Reading the secrets</h2>
+<p>With strict redaction, every secret is a <code>SecureKeys.Secret</code>. The key is revealed only where it is consumed:</p>
+<div class="code"><div class="code-title"><span>EnterpriseApp/APIClient.swift</span></div><pre><code data-lang="swift">func request(path: String) -&gt; URLRequest {
+    var request = URLRequest(url: baseURL.appending(path: path))
+    request.setValue(SecureKeys.apiKey.reveal(), forHTTPHeaderField: "X-Api-Key")
+    return request
+}</code></pre></div>
+
+<h2 id="build">Build it</h2>
+<ol class="steps">
+  <li><strong>Debug.</strong> Add the three secrets with <code>secure-keys keys add &lt;name&gt; --env development</code>, then run <code>make doctor</code> and <code>make build</code>.</li>
+  <li><strong>Staging.</strong> <code>make staging</code> starts a local Vault dev server with fake values (<code>brew install openbao</code>), builds Staging against it and runs <code>doctor</code>. Stop it with <code>make vault-stop</code>.</li>
+  <li><strong>Release.</strong> Put your AWS account in <code>.secure-keys.yml</code>. On a Mac, secure-keys uses your AWS CLI credentials, and in CI it assumes the role.</li>
+</ol>
+
+<h2 id="ci">In CI</h2>
+<p><code>ci/release.yml</code> builds Staging and Release with <code>id-token: write</code>. It checks out the security team's policy repository and copies the policy over <code>.secure-keys-policy.yml</code>, so a change to the app's copy can't loosen it. It copies the file rather than setting <code>SECURE_KEYS_POLICY</code>, because the sandboxed build phase can read only the files it lists. <code>doctor</code> runs before the build, so a broken rule fails in seconds, with its fix.</p>
+<div class="code"><div class="code-title"><span>ci/release.yml</span></div><pre><code data-lang="yaml">permissions:
+  contents: read
+  id-token: write   # the OIDC token Vault and AWS trust
+
+steps:
+  - uses: actions/checkout@v5
+  - uses: actions/checkout@v5
+    with:
+      repository: acme/mobile-security-policy
+      path: .policy
+  - run: cp .policy/secure-keys-policy.yml .secure-keys-policy.yml
+  - run: bundle exec secure-keys doctor --target EnterpriseApp --env staging
+  - run: xcodebuild -project EnterpriseApp.xcodeproj -scheme EnterpriseApp -configuration Staging build</code></pre></div>
+<p>The <a href="../policy.html">Organization policy</a> guide explains every rule, and <a href="../sources.html">Where values come from</a> explains the Vault and AWS settings.</p>
+
+    </article>
+    <nav class="pager" id="pager" aria-label="Previous and next page"></nav>
+  </main>
+  <aside class="toc" id="toc" aria-label="On this page"></aside>
+</div>
+<footer class="site-footer">
+  <div class="bar">
+    <span>secure-keys <span data-version-plain></span> · MIT License</span>
+    <nav aria-label="Footer">
+      <a href="../how-it-works.html">Docs</a>
+      <a href="../examples/index.html">Examples</a>
+      <a href="../security.html">Security</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/SECURITY.md">Report a vulnerability</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+  </div>
+</footer>
+<script src="../assets/site.js"></script>
+</body>
+</html>

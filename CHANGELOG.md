@@ -18,6 +18,17 @@
 
   `address:` defaults to `VAULT_ADDR`, `namespace:` to `VAULT_NAMESPACE` (Vault Enterprise, HCP Vault), and `VAULT_CACERT` trusts a private certificate authority. `doctor` checks every name with one read. Errors carry Vault's own message (`permission denied`, a claim that doesn't match the role), never a value or a token.
 
+- **Organization policy: `.secure-keys-policy.yml`.** A security team sets rules once and every app follows them:
+  - `sources.allowed` and `sources.ci`: which `source:` environments may read from, and which CI builds must use, such as `[aws, vault]` to replace plain CI variables with a secret manager and OIDC;
+  - `secrets.forbidden`: case-insensitive globs of names no app embeds, an organization-wide `server_only` that `--allow-production` doesn't lift;
+  - `generation`: `allow_production: false` refuses `--allow-production`, `script_sandboxing: required` refuses a disabled user script sandbox, and `redaction: redacted` or `strict` sets the least redaction;
+  - `analytics`: `allowed`, `forbidden` or `required`;
+  - `secure_keys.minimum_version`.
+
+  The build fails before writing anything, reading the target's sandbox and `--strict` flags from the build settings Xcode gives the phase; `source install` and `source phase` refuse before touching the project; `doctor` adds an *Organization policy* group with each broken rule, per target, and its fix. The file is `--policy PATH` or `SECURE_KEYS_POLICY`, else `.secure-keys-policy.yml` in the project folder. Unknown versions, sections and keys are errors, so a typo never turns a rule off, and there is no option to skip the policy. A new documentation page, Organization policy, shows how to protect the file with CODEOWNERS or provide it from CI.
+  - The build phase lists `.secure-keys-policy.yml` as an input when it exists, because Xcode's user script sandbox denies the phase any file it doesn't declare. `doctor` fails a sandboxed phase installed before the policy, and no longer suggests turning the sandbox off when the policy requires it. A policy the build can't read fails the build with what to do.
+  - A new fixture, `fixtures/EnterpriseApp`, builds Debug from the Keychain, Staging from Vault and Release from AWS under a strict policy. `make policy-check` breaks each rule and checks the refusal, and the fixture smoke tests build Staging against a local OpenBao server.
+
 ### Fixes
 
 - **`@Redacted` hides a property however `@Sensitive` is written** ([GHSA-g72j-j7p9-62g8](https://github.com/derian-cordoba/secure-keys/security/advisories/GHSA-g72j-j7p9-62g8)). The macro compared the attribute's text with `Sensitive`, so `@SecureKeysMacros.Sensitive`, `@SecureKeysMacros::Sensitive`, `` @`Sensitive` `` and an `@Sensitive` inside `#if` compiled, but the value appeared in `description`, `debugDescription` and `customMirror`, and so in `print`, `dump` and logs. It now compares the last part of the name and looks inside every `#if` branch. This affects only the optional `swift/SecureKeysMacros` package, from 2.0.0 through 3.5.0, not the gem. Reported and fixed by @santelizvargas.

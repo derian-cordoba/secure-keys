@@ -33,6 +33,20 @@ module SecureKeys
             "Check the environment's vault: secret in a terminal with `vault kv get -mount=<mount> <path>` " \
             '(VAULT_ADDR set and vault login done? in CI, a JWT role: whose bound claims and audience match the job\'s OIDC token, or VAULT_TOKEN? ' \
             'does the token\'s policy allow read on the path? is each name in keys: a key of the secret?)'
+          when :policy_file then 'Fix .secure-keys-policy.yml (or the file --policy names); ask whoever owns it'
+          when :policy_source then "Read secrets from #{Array(details[:allowed]).join(' or ')} (source: in .secure-keys.yml), as the organization policy requires"
+          when :policy_forbidden_names
+            names = Array(details[:names])
+            "Remove #{names.join(', ')} from the app, and keep #{names.length == 1 ? 'it' : 'them'} on a server"
+          when :policy_allow_production then 'Remove --allow-production, and keep live credentials on a server'
+          when :policy_sandboxing
+            "Turn the sandbox back on: secure-keys source install --target #{details[:target] || '<target>'} (without --disable-script-sandboxing), " \
+            'or set ENABLE_USER_SCRIPT_SANDBOXING to YES'
+          when :policy_redaction
+            "secure-keys source install --target #{details[:target] || '<target>'} #{details[:level] == 'strict' ? '--strict' : '--redacted'}"
+          when :policy_analytics_off then 'Turn analytics off: enabled: false under analytics: in .secure-keys.yml'
+          when :policy_analytics_on then 'secure-keys analytics init, then enabled: true under analytics: in .secure-keys.yml'
+          when :policy_upgrade then "Upgrade secure-keys to #{details[:version]} or later (brew upgrade secure-keys, or bundle update secure-keys)"
           when :check_secret_command
             "Run the environment's command: from .secure-keys.yml in a terminal with the secret's name to see why " \
             '(signed in? the right vault or project? an absolute path, since Xcode build phases have a minimal PATH)'

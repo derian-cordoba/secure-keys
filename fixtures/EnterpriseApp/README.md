@@ -1,0 +1,151 @@
+# EnterpriseApp
+
+A SwiftUI app at a company with a mobile security team. The team's rules live in `.secure-keys-policy.yml`, and secure-keys enforces them on every build, `source install` and `doctor`. Each build configuration reads its secrets from a different place:
+
+| Configuration | Environment | Where the values come from |
+|---|---|---|
+| Debug | `development` | Each developer's login Keychain |
+| Staging | `staging` | HashiCorp Vault (KV v2), with a JWT login in CI |
+| Release | `production` | AWS Secrets Manager, with a role assumed through OIDC in CI |
+
+CI holds no secret values and no long-lived credentials. The policy makes sure it stays that way.
+
+## Contents
+
+1. [Requirements](#requirements)
+2. [The policy](#the-policy)
+3. [See each rule refuse](#see-each-rule-refuse)
+4. [Build it](#build-it)
+5. [How the project follows the policy](#how-the-project-follows-the-policy)
+6. [Protecting the policy](#protecting-the-policy)
+7. [In CI](#in-ci)
+8. [Files](#files)
+
+## Requirements
+
+- secure-keys 3.6.0 or later (`brew install derian-cordoba/secure-keys/secure-keys`).
+- Xcode 16.3 or later (Swift 6.1), for `--strict`.
+- For Staging, Vault or OpenBao: `brew install openbao`. `make staging` starts a throwaway dev server, so you don't need a real Vault.
+
+## The policy
+
+```yaml
+version: 1
+
+sources:
+  allowed: [keychain, vault, aws]   # a Mac reads the Keychain; nothing reads plain variables or runs a command
+  ci: [vault, aws]                  # CI reads only from a secret manager, through OIDC
+
+secrets:
+  forbidden: ["*SecretKey", "*AdminToken", "*PrivateKey", "{db,database}*"]
+
+generation:
+  allow_production: false       # a value that looks like a live credential stops the build
+  script_sandboxing: required   # the build phase runs in Xcode's user script sandbox
+  redaction: strict             # SecureKeys.Secret values, and printing one fails the build
+
+analytics: forbidden            # until the privacy review approves it
+
+secure_keys:
+  minimum_version: 3.5.0
+```
+
+The [Organization policy guide](https://derian-cordoba.github.io/secure-keys/policy.html) explains each rule.
+
+## See each rule refuse
+
+`make policy-check` breaks one rule at a time in a throwaway copy of this folder, and checks that secure-keys refuses with the message a developer would see. Then it checks that the committed setup follows every rule. It needs no Xcode, Keychain or Vault:
+
+```text
+$ make policy-check
+Breaking each rule of .secure-keys-policy.yml
+  ✓ sources: CI may not read plain environment variables
+      The organization policy (.secure-keys-policy.yml) forbids this: source 'environment' is not allowed (allowed: keychain, vault, aws); CI builds must read secrets from vault or aws, not 'environment'
+  ✓ secrets.forbidden: a server credential is refused before any value is read
+      The organization policy (.secure-keys-policy.yml) forbids this: forbidden secret names: stripeSecretKey (*SecretKey)
+  ✓ generation.allow_production: --allow-production is refused
+  ✓ generation.script_sandboxing: the sandbox can't be turned off
+  ✓ generation.redaction: the phase must be installed with --strict
+  ✓ generation.redaction: a project generator gets the same rule
+  ✓ analytics: analytics can't be turned on
+  ✓ secure_keys.minimum_version: an old secure-keys is refused
+  ✓ a typo in the policy is an error, never a rule turned off
+  ✓ SECURE_KEYS_POLICY must name a file that exists
+
+The committed setup follows every rule
+  ✓ source install --strict, as committed
+  ✓ doctor: the project and the Organization policy groups pass
+```
+
+The build enforces the same rules. You can try them in Xcode:
+
+- Set `ENABLE_USER_SCRIPT_SANDBOXING` to `NO`, or remove `-Werror DeprecatedDeclaration` from `OTHER_SWIFT_FLAGS`. The `[secure-keys] Generate secrets` phase then fails before it writes anything.
+- Add `print(SecureKeys.apiKey)` to `APIClient.swift`. The compiler then stops with `'print(_:separator:terminator:)' is deprecated: Secrets must not be printed`.
+
+## Build it
+
+**Debug** reads your Keychain:
+
+```bash
+secure-keys keys add apiKey --env development
+secure-keys keys add mapsKey --env development
+secure-keys keys add sentryDsn --env development
+make doctor                  # secrets, project and policy, without building
+make build                   # or open EnterpriseApp.xcodeproj and press ⌘B
+```
+
+**Staging** reads Vault. `make staging` starts a local dev server with fake values (`scripts/vault-dev`), builds the Staging configuration against it, and runs `doctor`:
+
+```bash
+make staging
+make vault-stop
+```
+
+**Release** reads AWS Secrets Manager: the `mobile/enterprise-app/production` secret, a JSON object with one entry per name. On a Mac, secure-keys uses your AWS CLI credentials (`aws sso login`). In CI, it assumes `enterprise-app-ci` with the job's OIDC token. The account in `.secure-keys.yml` is a placeholder, so put yours there to build Release.
+
+## How the project follows the policy
+
+The build phase was installed with:
+
+```bash
+secure-keys source install --target EnterpriseApp --strict \
+  --environments Debug=development,Staging=staging,Release=production
+```
+
+| Rule | What in the project satisfies it |
+|---|---|
+| `sources` | `.secure-keys.yml` reads the Keychain, Vault and AWS. No environment uses `environment` or `command` |
+| `secrets.forbidden` | Only client keys are listed: `apiKey`, `mapsKey`, `sentryDsn` |
+| `generation.script_sandboxing` | `ENABLE_USER_SCRIPT_SANDBOXING = YES` in every configuration. The phase lists `.secure-keys-policy.yml` as an input, since the sandbox denies the phase any file it doesn't declare |
+| `generation.redaction` | The phase runs `source --redacted`, and every configuration has `-Werror DeprecatedDeclaration`. `APIClient` calls `reveal()` only where the key goes into a header |
+| `analytics` | `.secure-keys.yml` has no `analytics:` section |
+
+> [!IMPORTANT]
+> Commit `.secure-keys-policy.yml` before running `source install`. The phase lists the policy as an input only when the file exists. If you add the policy to a project that already has the phase, run `install` again. `doctor` reports a phase that is missing the input.
+
+## Protecting the policy
+
+A policy is only as strong as the review of changes to it. Choose one of these:
+
+- **In the repository.** `CODEOWNERS` gives the policy to `@acme/security`. Copy it into `.github/CODEOWNERS`, and require code-owner review on the default branch.
+- **From a central repository.** The workflow in `ci/release.yml` checks out `acme/mobile-security-policy` and copies its policy over `.secure-keys-policy.yml` before building, so a change to the app's copy has no effect in CI. Copy the file rather than pointing `SECURE_KEYS_POLICY` at it: Xcode's user script sandbox only lets the phase read the files it lists as inputs.
+
+## In CI
+
+`ci/release.yml` builds Staging and Release on GitHub Actions with `id-token: write`. secure-keys gets the job's OIDC token, logs in to Vault with the `enterprise-app-ci` JWT role, and assumes the AWS role. `doctor` runs first, so a broken rule fails in seconds, with its fix, instead of halfway through the build.
+
+## Files
+
+```text
+EnterpriseApp/
+├── .secure-keys.yml             secret names and where each configuration reads them
+├── .secure-keys-policy.yml      the security team's rules
+├── CODEOWNERS                   who may change them (copy into .github/)
+├── EnterpriseApp.xcodeproj      Debug, Staging and Release, with the phase installed --strict
+├── EnterpriseApp/               SwiftUI sources (APIClient reveals the key only in its header)
+├── Makefile
+├── ci/release.yml               GitHub Actions: Vault and AWS through OIDC, with the central policy
+└── scripts/
+    ├── policy-check             each rule, broken and refused
+    └── vault-dev                a local Vault dev server with fake staging secrets
+```

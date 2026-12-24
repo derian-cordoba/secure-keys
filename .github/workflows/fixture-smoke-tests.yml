@@ -25,6 +25,7 @@ on:
           - UIKitFirebaseApp
           - TuistApp
           - XcodeGenApp
+          - EnterpriseApp
       runs-on:
         description: "GitHub runner label (leave blank for default)"
         required: false
@@ -382,6 +383,66 @@ jobs:
       - name: "[doctor] the generated project passes every check"
         run: make doctor SECURE_KEYS="$SECURE_KEYS_COMMAND" DOCTOR_FLAGS="--env ci"
 
+  enterprise-app:
+    name: "Smoke · EnterpriseApp"
+    runs-on: ${{ inputs.runs-on || vars.RUNS_ON || 'macos-latest' }}
+    if: >
+      github.event_name == 'schedule' ||
+      inputs.fixture == 'all' ||
+      inputs.fixture == 'EnterpriseApp'
+
+    defaults:
+      run:
+        working-directory: fixtures/EnterpriseApp
+
+    env:
+      BUNDLE_GEMFILE: ${{ github.workspace }}/Gemfile
+      # The branch's secure-keys, in the scripts and in the build phase
+      SECURE_KEYS: bundle exec secure-keys
+      SECURE_KEYS_COMMAND: bundle exec secure-keys
+      # The local OpenBao dev server that scripts/vault-dev starts, with fake staging values
+      VAULT_ADDR: http://127.0.0.1:8200
+      VAULT_TOKEN: root
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.3.6"
+          bundler-cache: false
+
+      - name: Install dependencies
+        working-directory: .
+        run: bundle install
+
+      - name: "[policy] each broken rule is refused, and the committed setup passes"
+        run: make policy-check SECURE_KEYS="$SECURE_KEYS"
+
+      - name: Install OpenBao
+        run: brew install openbao
+
+      - name: "[build] Staging reads Vault inside the script sandbox, with --strict"
+        run: make staging SECURE_KEYS="$SECURE_KEYS"
+
+      - name: "[build] the phase wrote the generated file"
+        run: test -f .secure-keys/Generated/SecureKeys.swift && echo "✓ SecureKeys.swift generated"
+
+      - name: "[build] a build with the sandbox off is refused by the policy"
+        run: |
+          if make build CONFIGURATION=Staging XCODEBUILD_FLAGS="ENABLE_USER_SCRIPT_SANDBOXING=NO" > build.log 2>&1; then
+            echo "❌ The build passed with the sandbox off"; exit 1
+          fi
+          grep -F "the user script sandbox must stay on" build.log && echo "✓ refused"
+
+      - name: Stop OpenBao
+        if: always()
+        run: scripts/vault-dev stop
+
   summary:
     name: Smoke test summary
     runs-on: ubuntu-latest
@@ -392,6 +453,7 @@ jobs:
       - uitkit-firebase
       - tuist-app
       - xcodegen-app
+      - enterprise-app
 
     steps:
       - name: Report results
@@ -405,6 +467,7 @@ jobs:
           echo "| UIKitFirebaseApp     | ${{ needs.uitkit-firebase.result }} |"       >> $GITHUB_STEP_SUMMARY
           echo "| TuistApp             | ${{ needs.tuist-app.result }} |"             >> $GITHUB_STEP_SUMMARY
           echo "| XcodeGenApp          | ${{ needs.xcodegen-app.result }} |"          >> $GITHUB_STEP_SUMMARY
+          echo "| EnterpriseApp        | ${{ needs.enterprise-app.result }} |"        >> $GITHUB_STEP_SUMMARY
 
           # A cancelled job (a timeout, or a newer run on the same ref) didn't pass either
           if [[ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" == "true" ]]; then

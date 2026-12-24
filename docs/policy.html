@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en" data-root=".">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Organization policy · secure-keys</title>
+<meta name="description" content="An organization policy for secure-keys: which secret sources apps may use, names no app may embed, how the build phase generates the file, analytics and the minimum version. The build, source install and doctor enforce it.">
+<meta property="og:title" content="Organization policy · secure-keys">
+<meta property="og:description" content="An organization policy for secure-keys: which secret sources apps may use, names no app may embed, how the build phase generates the file, analytics and the minimum version. The build, source install and doctor enforce it.">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23121418'/%3E%3Cpath d='M14 10.5a5.5 5.5 0 0 0 0 11z' fill='%2319c39a'/%3E%3Cpath d='M15.4 10.5a5.5 5.5 0 0 1 0 11z' fill='%23f7f6f2'/%3E%3Crect x='20.6' y='15' width='6.4' height='2' rx='1' fill='%23f7f6f2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;family=Instrument+Serif:ital@0;1&amp;display=swap">
+<link rel="stylesheet" href="./assets/site.css">
+<script>try { var t = localStorage.getItem('sk-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body data-page="policy.html">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <button class="icon-btn menu-btn" type="button" aria-label="Open the documentation menu" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <a class="brand" href="./index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M14 10.5a5.5 5.5 0 0 0 0 11z" fill="#19c39a"/><path d="M15.4 10.5a5.5 5.5 0 0 1 0 11z" fill="var(--paper)"/><rect x="20.6" y="15" width="6.4" height="2" rx="1" fill="var(--paper)"/><rect x="23.4" y="16" width="2" height="4" rx="1" fill="var(--paper)"/></svg><span>secure-keys</span><span class="pill" data-version></span></a>
+    <nav aria-label="Primary">
+      <a href="./how-it-works.html" data-section="docs">Docs</a>
+      <a href="./examples/index.html" data-section="examples">Examples</a>
+      <a href="./recipes.html">Recipes</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+    <button class="icon-btn theme-btn" type="button" aria-label="Switch color theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+  </div>
+</header>
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Documentation">
+    <noscript><a href="./index.html">Overview</a> · <a href="./how-it-works.html">How it works</a> · <a href="./examples/index.html">Examples</a> · <a href="./reference.html">Reference</a></noscript>
+  </aside>
+  <main id="main" class="content">
+    <article class="article">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">secure-keys</a><span aria-hidden="true">/</span><span>Guides</span></nav>
+<span class="eyebrow">Guides</span>
+<h1>Organization policy</h1>
+<p class="lede">A security team sets the rules once, in <code>.secure-keys-policy.yml</code>, and every app follows them: which sources secrets may come from, names no app may embed, how the build phase must generate the file, analytics, and the oldest secure-keys accepted. The build fails, <code>source install</code> refuses, and <code>doctor</code> reports each broken rule with its fix.</p>
+
+<div class="grid two">
+  <a class="card" href="#file"><h3>The policy file</h3><p>Every rule, and where secure-keys finds the file.</p></a>
+  <a class="card" href="#enforcement"><h3>Where it applies</h3><p>The build, <code>source install</code>, <code>source phase</code> and <code>doctor</code>.</p></a>
+  <a class="card" href="#protect"><h3>Protect it</h3><p>CODEOWNERS, or a copy CI provides.</p></a>
+  <a class="card" href="#doctor"><h3>In doctor</h3><p>One line per broken rule, with what to change.</p></a>
+</div>
+
+<h2 id="file">The policy file</h2>
+<p>Commit <code>.secure-keys-policy.yml</code> next to <code>.secure-keys.yml</code>. Every section is optional; a rule that isn't set restricts nothing.</p>
+<div class="code"><div class="code-title"><span>.secure-keys-policy.yml</span></div><pre><code data-lang="yaml">version: 1
+
+sources:
+  allowed: [keychain, aws, vault, 1password]   # what any environment may read from
+  ci: [aws, vault]                             # what CI builds must read from: no plain CI variables
+
+secrets:
+  forbidden: ["*SecretKey", "stripe*", "*AdminToken"]   # names no app embeds (case-insensitive globs)
+
+generation:
+  allow_production: false       # refuse --allow-production
+  script_sandboxing: required   # refuse --disable-script-sandboxing, and a target with the sandbox off
+  redaction: strict             # the least: none (default), redacted or strict
+
+analytics: forbidden            # allowed (default), forbidden or required
+
+secure_keys:
+  minimum_version: 3.6.0</code></pre></div>
+<div class="table-wrap"><table>
+  <thead><tr><th>Rule</th><th>What it checks</th></tr></thead>
+  <tbody>
+    <tr><td><code>sources.allowed</code></td><td>The <code>source:</code> of the environment in use, or <code>keychain</code> / <code>environment</code> without one</td></tr>
+    <tr><td><code>sources.ci</code></td><td>The same, on CI only. <code>[aws, vault]</code> makes CI use a secret manager with OIDC instead of long-lived CI variables</td></tr>
+    <tr><td><code>secrets.forbidden</code></td><td>Each secret name, against globs like <code>*SecretKey</code> or <code>{aws,gcp}Admin*</code>. An organization-wide <code>server_only</code>, which <code>--allow-production</code> doesn't lift</td></tr>
+    <tr><td><code>generation.allow_production</code></td><td><code>false</code> refuses <code>--allow-production</code>, so a live credential is never embedded</td></tr>
+    <tr><td><code>generation.script_sandboxing</code></td><td><code>required</code> refuses <code>--disable-script-sandboxing</code>, and a build or target with <code>ENABLE_USER_SCRIPT_SANDBOXING = NO</code></td></tr>
+    <tr><td><code>generation.redaction</code></td><td><code>redacted</code> requires <code>SecureKeys.Secret</code> values (<code>--redacted</code>); <code>strict</code> also requires the build to fail when one is printed or logged (<code>--strict</code>)</td></tr>
+    <tr><td><code>analytics</code></td><td>Whether <code>.secure-keys.yml</code> may, or must, turn analytics on</td></tr>
+    <tr><td><code>secure_keys.minimum_version</code></td><td>The running secure-keys, compared as a version</td></tr>
+  </tbody>
+</table></div>
+<p><strong>Where it is read from:</strong> the file passed with <code>--policy</code>, or named by <code>SECURE_KEYS_POLICY</code>, which must exist; else <code>.secure-keys-policy.yml</code> in the current folder (the project folder, in the build phase). A file with an unknown version, section or key, or an invalid value, is an error rather than ignored, so a typo never turns a rule off.</p>
+
+<h2 id="enforcement">Where it applies</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Command</th><th>Checks</th></tr></thead>
+  <tbody>
+    <tr><td>The build (<code>secure-keys source</code>)</td><td>Sources, names, <code>--allow-production</code>, analytics and the version. In a build started by Xcode, also the target's sandbox and <code>--strict</code> flags, from the build settings Xcode gives the phase. Fails before writing anything.</td></tr>
+    <tr><td><code>source install</code>, <code>source phase</code></td><td>The sandbox and redaction options, analytics and the version. Refuses before touching the project.</td></tr>
+    <tr><td><code>doctor</code></td><td>Everything, with each target's build settings, in an <em>Organization policy</em> group.</td></tr>
+  </tbody>
+</table></div>
+<p>There is no option to skip the policy. Errors name the file and every broken rule at once, never a secret value:</p>
+<div class="code"><div class="code-title"><span>Build log</span></div><pre><code>The organization policy (.secure-keys-policy.yml) forbids this: CI builds must read secrets from aws or vault, not 'environment'; forbidden secret names: stripeSecretKey (*SecretKey)</code></pre></div>
+
+<h2 id="protect">Protect it</h2>
+<p>The file is only as strong as the review of changes to it. Give it to the security team in <code>CODEOWNERS</code>, with a branch rule that requires code-owner review:</p>
+<div class="code"><div class="code-title"><span>.github/CODEOWNERS</span></div><pre><code>/.secure-keys-policy.yml  @acme/security</code></pre></div>
+<p>Or keep one policy for every repository and let CI provide it, so app teams can't loosen it: check out the policy repository in the job and copy its file over the app's <code>.secure-keys-policy.yml</code>.</p>
+<div class="code"><div class="code-title"><span>.github/workflows/release.yml</span></div><pre><code data-lang="yaml">- uses: actions/checkout@v5
+  with:
+    repository: acme/mobile-security-policy
+    path: .policy
+- run: cp .policy/secure-keys-policy.yml .secure-keys-policy.yml</code></pre></div>
+<div class="callout"><strong>Copy it rather than pointing <code>SECURE_KEYS_POLICY</code> at it.</strong> Xcode's user script sandbox lets the build phase read only the files it lists as inputs. <code>source install</code> (and <code>source phase</code>) lists <code>.secure-keys-policy.yml</code> when the file exists, so commit the policy before installing the phase, or install it again afterwards. <code>doctor</code> fails a sandboxed phase that doesn't list it, and a build that can't read the policy fails instead of skipping it. <code>SECURE_KEYS_POLICY</code> suits commands outside the build, such as <code>doctor</code>.</div>
+<p>The <a href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures/EnterpriseApp">EnterpriseApp fixture</a> puts it all together: Debug reads the Keychain, Staging reads Vault and Release reads AWS, under a strict policy, with a script that breaks each rule and shows the refusal.</p>
+
+<h2 id="doctor">In doctor</h2>
+<div class="code"><div class="code-title"><span>secure-keys doctor</span></div><pre><code>Organization policy
+  ✗ sources           CI builds must read secrets from vault, not 'environment'
+      → Read secrets from vault (source: in .secure-keys.yml), as the organization policy requires
+  ✗ generation (App)  secrets must be generated strict (--strict), not none
+      → secure-keys source install --target App --strict</code></pre></div>
+<p>With every rule followed, the group has one line: <code>✓ Every rule passes</code>. <code>doctor --format json</code> carries the same checks, for dashboards that track compliance across apps.</p>
+    </article>
+    <nav class="pager" id="pager" aria-label="Previous and next page"></nav>
+  </main>
+  <aside class="toc" id="toc" aria-label="On this page"></aside>
+</div>
+<footer class="site-footer">
+  <div class="bar">
+    <span>secure-keys <span data-version-plain></span> · MIT License</span>
+    <nav aria-label="Footer">
+      <a href="./how-it-works.html">Docs</a>
+      <a href="./examples/index.html">Examples</a>
+      <a href="./security.html">Security</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/SECURITY.md">Report a vulnerability</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+  </div>
+</footer>
+<script src="./assets/site.js"></script>
+</body>
+</html>

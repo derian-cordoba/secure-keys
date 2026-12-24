@@ -7,6 +7,7 @@ require 'secure_keys/domain/secret_policy/validate_secret'
 require 'secure_keys/infrastructure/configuration/min_length'
 require 'secure_keys/infrastructure/encryption/aes_gcm'
 require 'secure_keys/infrastructure/generation/source_renderer'
+require 'secure_keys/domain/policy/organization_policy'
 
 describe(SecureKeys::Application::GenerateSource) do
   let(:secrets) { { 'keys' => 'apiKey,github-token', 'apiKey' => 'api-value', 'github-token' => 'gh-value' } }
@@ -37,6 +38,16 @@ describe(SecureKeys::Application::GenerateSource) do
     allow(renderer).to(receive(:render)) { |secrets:, **| captured = secrets }
     yield
     captured
+  end
+
+  it('should refuse a name the organization policy forbids, before reading any value') do
+    policy = SecureKeys::Domain::Policy::OrganizationPolicy.parse(data: { 'version' => 1, 'secrets' => { 'forbidden' => ['github-*'] } }, origin: 'org.yml')
+    forbidden = SecureKeys::Application::SourceRequest.new(identifier: 'keys', delimiter: ',', names: nil, server_only: [], allow_production: true, policy:)
+
+    expect { use_case.call(request: forbidden, output: 'x') }
+      .to(raise_error(SecureKeys::Domain::Policy::PolicyViolation, 'The organization policy (org.yml) forbids this: forbidden secret names: github-token (github-*)'))
+    expect(source).to(have_received(:fetch).once.with(key: 'keys'))
+    expect(writer).not_to(have_received(:write))
   end
 
   it('should write the rendered source to the output path') do

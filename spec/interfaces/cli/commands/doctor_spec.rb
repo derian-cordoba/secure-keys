@@ -39,6 +39,7 @@ describe('secure-keys doctor') do
       '--xcodeproj PATH             Xcode project (default: first *.xcodeproj in the current directory)',
       '--allow-production           Report live production credentials as a warning instead of a failure',
       '--ci                         Check environment variables instead of the Keychain (default: auto-detected)',
+      '--policy PATH                Organization policy (default: $SECURE_KEYS_POLICY, else .secure-keys-policy.yml)',
       '--format FORMAT              text or json, for dashboards and other tools (default: text)',
       '-i, --identifier IDENTIFIER      Key list identifier (default: "secure-keys")',
       '-d, --delimiter DELIMITER        Key list delimiter (default: ",")',

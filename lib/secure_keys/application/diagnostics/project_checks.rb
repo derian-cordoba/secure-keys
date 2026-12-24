@@ -9,13 +9,17 @@ module SecureKeys
         Check = Domain::Diagnostics::Check
         Fix = Domain::Diagnostics::Fix
 
+        # Where the build phase reads the organization policy, relative to the project folder
+        POLICY_FILE = '.secure-keys-policy.yml'.freeze
+
         # @param targets [Array<#name, #phase_position, ...>] TargetFacts for the targets with the phase
         # @param project [String] project file name, for the group heading
         # @param defined_environments [Array<String>, nil] environments in .secure-keys.yml, nil without the file
         # @param keychain [Boolean] whether the phase reads the Keychain or runs a secret manager's CLI,
         #   which user script sandboxing can block
+        # @param policy [Domain::Policy::OrganizationPolicy, nil] the organization policy, if any
         # @return [Array<Check>]
-        def call(targets:, project:, defined_environments:, keychain:)
+        def call(targets:, project:, defined_environments:, keychain:, policy: nil)
           if targets.empty?
             return [Check.new(
               group: "Project (#{project})",
@@ -25,7 +29,7 @@ module SecureKeys
             )]
           end
 
-          targets.flat_map { |target| target_checks(target:, project:, defined_environments:, keychain:) }
+          targets.flat_map { |target| target_checks(target:, project:, defined_environments:, keychain:, policy:) }
         end
 
         # A project that couldn't be inspected
@@ -35,7 +39,7 @@ module SecureKeys
 
         private
 
-        def target_checks(target:, project:, defined_environments:, keychain:)
+        def target_checks(target:, project:, defined_environments:, keychain:, policy:)
           group = "Project (#{project}, target #{target.name})"
           reinstall = Fix.new(kind: :install_build_phase, details: { target: target.name })
           return [Check.new(group:, status: :fail, label: 'The secure-keys build phase is not installed', fix: reinstall)] if target.phase_position.nil?
@@ -45,7 +49,8 @@ module SecureKeys
             (outdated_path(group:, reinstall:) if target.legacy_path),
             compiled(group:, target:, reinstall:),
             ignored(group:, target:),
-            (sandboxing(group:, target:) if keychain),
+            (policy_input(group:, target:, reinstall:) if policy),
+            (sandboxing(group:, target:, required: policy&.sandbox_required?) if keychain),
             environments(group:, target:, defined_environments:)
           ].compact
         end
@@ -97,8 +102,30 @@ module SecureKeys
           end
         end
 
-        def sandboxing(group:, target:)
+        # The sandbox denies the phase a file it doesn't list, so a build would fail to read the policy
+        def policy_input(group:, target:, reinstall:)
+          return if target.inputs.include?(POLICY_FILE) || target.sandboxed_configurations.empty?
+
+          Check.new(
+            group:,
+            status: :fail,
+            label: "The build phase doesn't list #{POLICY_FILE} as an input",
+            detail: "Xcode's user script sandbox will stop the build from reading the organization policy",
+            fix: reinstall
+          )
+        end
+
+        def sandboxing(group:, target:, required:)
           return if target.sandboxed_configurations.empty?
+
+          if required
+            return Check.new(
+              group:,
+              status: :pass,
+              label: "User script sandboxing is on (#{target.sandboxed_configurations.join(', ')})",
+              detail: 'the organization policy requires it'
+            )
+          end
 
           Check.new(
             group:,

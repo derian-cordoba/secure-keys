@@ -1,5 +1,6 @@
 require_relative '../domain/environments/environment_configuration'
 require_relative 'diagnostics/configuration_checks'
+require_relative 'diagnostics/policy_checks'
 require_relative 'diagnostics/project_checks'
 require_relative 'diagnostics/secret_checks'
 require_relative 'diagnostics/toolchain_checks'
@@ -37,14 +38,15 @@ module SecureKeys
         @project = Diagnostics::ProjectChecks.new
         @toolchain = Diagnostics::ToolchainChecks.new
         @configuration = Diagnostics::ConfigurationChecks.new
+        @policy = Diagnostics::PolicyChecks.new
       end
 
       def secrets(request:)
         @secrets.call(request:)
       end
 
-      def project(targets:, project:, defined_environments:, keychain:)
-        @project.call(targets:, project:, defined_environments:, keychain:)
+      def project(targets:, project:, defined_environments:, keychain:, policy: nil)
+        @project.call(targets:, project:, defined_environments:, keychain:, policy:)
       end
 
       def project_skipped(reason:, status: :skip, fix: nil)
@@ -57,6 +59,23 @@ module SecureKeys
 
       def env_file(loaded:)
         @configuration.call(loaded:)
+      end
+
+      # @param policy [Domain::Policy::OrganizationPolicy]
+      # @param facts [Hash{String, nil => Domain::Policy::Facts}]
+      def policy(policy:, facts:)
+        @policy.call(policy:, facts:)
+      end
+
+      def policy_invalid(message:)
+        @policy.invalid(message:)
+      end
+
+      # The secret names of +request+, or nil when they can't be read (the Secrets group says why)
+      def names(request:)
+        @secrets.names(request:)
+      rescue Domain::SecretUnavailable
+        nil
       end
 
       def analytics(settings:, salt_source:, ci_mode:)

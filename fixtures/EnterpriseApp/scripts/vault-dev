@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# A throwaway Vault for the Staging configuration, so the fixture builds without a real one.
+#
+#   scripts/vault-dev start   Start a dev server on 127.0.0.1:8200 and write fake staging secrets
+#   scripts/vault-dev stop    Stop it
+#
+# Then point secure-keys at it:  export VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=root
+#
+# Uses `vault` (HashiCorp) or `bao` (OpenBao: brew install openbao). A dev server keeps
+# everything in memory, so stopping it forgets the secrets.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+state=.vault
+address=http://127.0.0.1:8200
+
+cli=$(command -v vault || command -v bao || true)
+if [[ -z "$cli" ]]; then
+  echo "Vault or OpenBao is required: brew install openbao (or hashicorp/tap/vault)" >&2
+  exit 1
+fi
+
+case "${1:-}" in
+  start)
+    mkdir -p "$state"
+    if [[ -f "$state/pid" ]] && kill -0 "$(cat "$state/pid")" 2>/dev/null; then
+      echo "Already running ($address)"
+    else
+      "$cli" server -dev -dev-root-token-id=root -dev-listen-address=127.0.0.1:8200 >"$state/server.log" 2>&1 &
+      echo $! >"$state/pid"
+      for _ in $(seq 1 50); do
+        VAULT_ADDR=$address "$cli" status >/dev/null 2>&1 && break
+        sleep 0.2
+      done
+    fi
+
+    # The dev server mounts KV v2 at secret/. Fake values only: never put real ones here.
+    VAULT_ADDR=$address VAULT_TOKEN=root "$cli" kv put -mount=secret mobile/enterprise-app/staging \
+      apiKey=staging-api-key-not-a-real-one \
+      mapsKey=staging-maps-key-not-a-real-one \
+      sentryDsn=https://staging-dsn-not-a-real-one.example.com/1 >/dev/null
+    echo "Vault dev server on $address with the staging secrets."
+    echo "  export VAULT_ADDR=$address VAULT_TOKEN=root"
+    ;;
+  stop)
+    if [[ -f "$state/pid" ]]; then
+      kill "$(cat "$state/pid")" 2>/dev/null || true
+      rm -f "$state/pid"
+    fi
+    echo "Stopped."
+    ;;
+  *)
+    echo "Usage: scripts/vault-dev start|stop" >&2
+    exit 64
+    ;;
+esac

@@ -54,6 +54,14 @@ describe(SecureKeys::Infrastructure::Generation::BuildPhaseInstaller) do
     expect(phase.input_paths).to(eq(['$(SRCROOT)/.secure-keys.yml']))
   end
 
+  it('should declare the organization policy as an input when it exists, so the sandbox lets the build read it') do
+    File.write(File.join(dir, '.secure-keys.yml'), "environments: {}\n")
+    File.write(File.join(dir, '.secure-keys-policy.yml'), "version: 1\n")
+    install
+
+    expect(phase.input_paths).to(eq(['$(SRCROOT)/.secure-keys.yml', '$(SRCROOT)/.secure-keys-policy.yml']))
+  end
+
   it('should compile the generated file in the target') do
     install
 

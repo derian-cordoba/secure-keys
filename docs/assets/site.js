@@ -23,12 +23,14 @@
       { path: 'examples/swiftui-backend.html', label: 'SwiftUI + team backend' },
       { path: 'examples/multi-environment.html', label: 'Several environments' },
       { path: 'examples/uikit-firebase.html', label: 'UIKit + Firebase' },
+      { path: 'examples/enterprise-app.html', label: 'Enterprise policy' },
     ] },
     { title: 'Guides', items: [
       { path: 'recipes.html', label: 'Recipes' },
       { path: 'fastlane.html', label: 'fastlane' },
       { path: 'generators.html', label: 'Tuist and XcodeGen' },
       { path: 'ci.html', label: 'GitLab CI and Bitrise' },
+      { path: 'policy.html', label: 'Organization policy' },
       { path: 'best-practices.html', label: 'Best practices' },
     ] },
     { title: 'Reference', items: [
