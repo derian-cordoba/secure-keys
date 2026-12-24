@@ -53,7 +53,7 @@ rotation:
   enforce: doctor               # doctor blocks the release; builds only warn
 
 secure_keys:
-  minimum_version: 3.5.0
+  minimum_version: 3.6.0
 ```
 
 The [Organization policy guide](https://derian-cordoba.github.io/secure-keys/policy.html) explains each rule.
