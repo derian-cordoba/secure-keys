@@ -23,7 +23,6 @@ public struct RedactedMacro: ExtensionMacro {
         }
 
         let typeName = type.trimmedDescription
-        // The protocols call these members synchronously, from outside the actor
         let isolation = declaration.is(ActorDeclSyntax.self) ? "nonisolated " : ""
         let visibility = isolation + visibility(of: declaration)
         let fields = properties.map { property in
@@ -101,7 +100,6 @@ public struct RedactedMacro: ExtensionMacro {
         }
     }
     
-    /// A `let` is readable from outside the actor when its type is `Sendable`, which the syntax doesn't tell
     private static func isIsolatedVariable(_ variable: VariableDeclSyntax) -> Bool {
         variable.bindingSpecifier.tokenKind == .keyword(.var)
             && !variable.modifiers.contains { $0.name.text == "nonisolated" }

@@ -1,7 +1,6 @@
 import SecureKeysMacros
 import Testing
 
-// Compiles only if the generated members are nonisolated and don't read isolated state
 @Redacted
 private actor Session {
     let userID = "demo-user"
