@@ -1219,6 +1219,7 @@ extension Session: CustomStringConvertible, CustomDebugStringConvertible, Custom
 - The first build compiles swift-syntax, and Xcode asks you to **Trust & Enable** the macro. On CI, pass `-skipMacroValidation` to `xcodebuild`.
 - Macros run sandboxed, with no Keychain, environment or network access, so they can't fetch secrets. Secrets still come from the build phase.
 - In a struct, `@Redacted` shows a `lazy var` as `<lazy>`, because reading it would mutate the struct.
+- In an actor, `@Redacted` shows each `var` as `<isolated>`, because reading it needs `await`. A `let` must have a `Sendable` type or be `@Sensitive`; otherwise the expansion doesn't compile in the Swift 6 language mode.
 - `@Redacted` doesn't change `Codable`. Leave sensitive properties out of encoding yourself.
 
 ## Security model

@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-/// Generates `description`, `debugDescription` and `customMirror` for a struct or class,
+/// Generates `description`, `debugDescription` and `customMirror` for a struct, class or actor,
 /// showing `<redacted>` for every stored property marked `@Sensitive`.
 ///
 /// ```swift
