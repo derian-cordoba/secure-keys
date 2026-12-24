@@ -81,9 +81,7 @@ public struct RedactedMacro: ExtensionMacro {
                   !variable.modifiers.contains(where: { ["static", "class"].contains($0.name.text) })
             else { return [] }
 
-            let sensitive = variable.attributes.contains { attribute in
-                attribute.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "Sensitive"
-            }
+            let sensitive = isMarkedSensitive(variable.attributes)
 
             return variable.bindings.compactMap { binding in
                 guard let identifier = binding.pattern.as(IdentifierPatternSyntax.self), isStored(binding) else { return nil }
@@ -93,6 +91,21 @@ public struct RedactedMacro: ExtensionMacro {
                     sensitive: sensitive,
                     lazyInStruct: declaration.is(StructDeclSyntax.self) && variable.modifiers.contains { $0.name.text == "lazy" }
                 )
+            }
+        }
+    }
+    
+    private static func isMarkedSensitive(_ attributes: AttributeListSyntax) -> Bool {
+        attributes.contains { element in
+            switch element {
+                case let .attribute(attribute):
+                    attribute.attributeName.lastToken(viewMode: .sourceAccurate)?.identifier?.name == "Sensitive"
+                    
+                case let .ifConfigDecl(conditional):
+                    conditional.clauses.contains { clause in
+                        guard case let .attributes(nested) = clause.elements else { return false }
+                        return isMarkedSensitive(nested)
+                    }
             }
         }
     }

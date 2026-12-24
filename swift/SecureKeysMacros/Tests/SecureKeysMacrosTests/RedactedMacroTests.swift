@@ -138,6 +138,17 @@ private let macros: [String: MacroSpec] = [
 // MARK: - Runtime
 
 @Redacted
+private struct MarkerSpellings {
+    @Sensitive let plain = "not-a-real-password"
+    @SecureKeysMacros.Sensitive var qualified = "not-a-real-password"
+    @`Sensitive` var escaped = "not-a-real-password"
+    #if true
+    @Sensitive
+    #endif
+    var conditional = "not-a-real-password"
+}
+
+@Redacted
 private struct Credentials {
     let username: String
     @Sensitive let password: String
@@ -150,6 +161,15 @@ package struct PackageCredentials {
 }
 
 @Suite struct RedactedRuntimeTests {
+    @Test func hidesEverySpellingOfTheMarker() {
+        let value = MarkerSpellings()
+        var dumped = ""
+        dump(value, to: &dumped)
+
+        #expect(String(describing: value) == "MarkerSpellings(plain: <redacted>, qualified: <redacted>, escaped: <redacted>, conditional: <redacted>)")
+        #expect(!dumped.contains("not-a-real-password"), "\(dumped)")
+    }
+
     @Test func printsRedactedEverywhere() {
         let credentials = Credentials(username: "demo-user", password: "not-a-real-password")
         var dumped = ""
