@@ -25,12 +25,11 @@ public struct RedactedMacro: ExtensionMacro {
         let typeName = type.trimmedDescription
         let visibility = visibility(of: declaration)
         let fields = properties.map { property in
-            property.sensitive
-                ? "\(property.name): <redacted>"
-                : "\(property.name): \\(String(reflecting: self.\(property.name)))"
+            property.placeholder.map { "\(property.name): \($0)" }
+                ?? "\(property.name): \\(String(reflecting: self.\(property.name)))"
         }
         let children = properties.map { property in
-            property.sensitive ? "\"\(property.name)\": \"<redacted>\"" : "\"\(property.name)\": self.\(property.name)"
+            property.placeholder.map { "\"\(property.name)\": \"\($0)\"" } ?? "\"\(property.name)\": self.\(property.name)"
         }
         let style = declaration.is(StructDeclSyntax.self) ? ".struct" : ".class"
         let conformances = protocols.map(\.trimmedDescription)
@@ -66,6 +65,13 @@ public struct RedactedMacro: ExtensionMacro {
     private struct StoredProperty {
         let name: String
         let sensitive: Bool
+        let lazyInStruct: Bool
+
+        var placeholder: String? {
+            if sensitive { return "<redacted>" }
+            
+            return lazyInStruct ? "<lazy>" : nil
+        }
     }
 
     /// Instance stored properties: no `static`/`class`, and no getter (observers are allowed)
@@ -81,7 +87,12 @@ public struct RedactedMacro: ExtensionMacro {
 
             return variable.bindings.compactMap { binding in
                 guard let identifier = binding.pattern.as(IdentifierPatternSyntax.self), isStored(binding) else { return nil }
-                return StoredProperty(name: identifier.identifier.trimmedDescription, sensitive: sensitive)
+                
+                return StoredProperty(
+                    name: identifier.identifier.trimmedDescription,
+                    sensitive: sensitive,
+                    lazyInStruct: declaration.is(StructDeclSyntax.self) && variable.modifiers.contains { $0.name.text == "lazy" }
+                )
             }
         }
     }
