@@ -33,4 +33,4 @@ rotation:
                        # builds only warn, so an overdue key never blocks a hotfix
 
 secure_keys:
-  minimum_version: 3.5.0
+  minimum_version: 3.6.0
