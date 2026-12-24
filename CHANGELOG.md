@@ -29,6 +29,20 @@
   - The build phase lists `.secure-keys-policy.yml` as an input when it exists, because Xcode's user script sandbox denies the phase any file it doesn't declare. `doctor` fails a sandboxed phase installed before the policy, and no longer suggests turning the sandbox off when the policy requires it. A policy the build can't read fails the build with what to do.
   - A new fixture, `fixtures/EnterpriseApp`, builds Debug from the Keychain, Staging from Vault and Release from AWS under a strict policy. `make policy-check` breaks each rule and checks the refusal, and the fixture smoke tests build Staging against a local OpenBao server.
 
+- **Key rotation: `rotation:` in `.secure-keys.yml`.** Each environment can set a maximum age for its secrets, `max_age: 90d`, with per-key overrides (`d`, `w` or `y`, and `h` or `min` for trying it out). secure-keys learns when each value last changed from its store, without reading the value:
+  - the Keychain item's modification date, read with no access prompt;
+  - AWS's version `CreatedDate`, Vault KV v2's `created_time` and 1Password's `updated_at`, each from the call that already reads the values.
+
+  Environment variables and commands keep no date. Each surface reports the age differently:
+  - `doctor` has a *Rotation* group: it warns 14 days before the limit and fails an overdue secret with the way to rotate it. `doctor --format json` adds a `rotation` list.
+  - The build warns, as an Xcode build warning in the phase, and still builds.
+  - `keys list` shows when each value changed and whether it is due.
+  - `keys rotate <name>` replaces a Keychain value with a different one. For a secret manager, it prints where to change the value, without putting it in shell history.
+  - Each build writes `.secure-keys/inventory.json`: names, change dates and limits, plus the configuration and app version, never a value or a hash. Keep it as a CI artifact to tell which releases carry a rotated key. The build phase declares it as an output when rotation is configured.
+  - The organization policy gains a `rotation:` section. `max_age` caps every secret, even in projects without `rotation:`, and refuses a project limit above it. `unknown_age: fail` fails a secret with no date, and `enforce: build` fails builds, not only `doctor`.
+  - `fixtures/EnterpriseApp` now rotates its secrets under a 180-day cap and keeps the inventory in its release workflow.
+  - A new fixture, `fixtures/RotationClock`, plays the schedule out with 1- and 2-minute limits: `make clock` checks each state against the real Keychain in about a minute.
+
 ### Fixes
 
 - **`@Redacted` hides a property however `@Sensitive` is written** ([GHSA-g72j-j7p9-62g8](https://github.com/derian-cordoba/secure-keys/security/advisories/GHSA-g72j-j7p9-62g8)). The macro compared the attribute's text with `Sensitive`, so `@SecureKeysMacros.Sensitive`, `@SecureKeysMacros::Sensitive`, `` @`Sensitive` `` and an `@Sensitive` inside `#if` compiled, but the value appeared in `description`, `debugDescription` and `customMirror`, and so in `print`, `dump` and logs. It now compares the last part of the name and looks inside every `#if` branch. This affects only the optional `swift/SecureKeysMacros` package, from 2.0.0 through 3.5.0, not the gem. Reported and fixed by @santelizvargas.

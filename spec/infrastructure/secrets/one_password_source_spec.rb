@@ -171,4 +171,20 @@ describe(SecureKeys::Infrastructure::Secrets::OnePasswordSource) do
       expect(argv_for(source(cli: '/custom/op'))).to(eq('/custom/op'))
     end
   end
+
+  it('should give every field the date the item last changed, from the same op call') do
+    allow(runner).to(receive(:call).and_return(result(out: JSON.generate(item.merge('updated_at' => '2026-09-01T08:00:00Z')))))
+    store = source(section: 'Keys')
+
+    expect(store.changed_at(name: 'apiKey')).to(eq(Time.utc(2026, 9, 1, 8)))
+    expect(store.fetch(key: 'apiKey')).to(eq('api-value-123'))
+    expect(runner).to(have_received(:call).once)
+  end
+
+  it('should have no date for an item without one, or one that cannot be read') do
+    expect(source.changed_at(name: 'apiKey')).to(be_nil)
+
+    allow(runner).to(receive(:call).and_return(result(status: 1, out: '', err: 'not signed in')))
+    expect(source.changed_at(name: 'apiKey')).to(be_nil)
+  end
 end

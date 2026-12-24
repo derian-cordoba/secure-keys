@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# Plays the rotation schedule out in about a minute, with limits of 1 and 2 minutes instead of
+# 90 days, and checks each state as the clock passes it:
+#
+#   0s    both secrets are fresh: doctor passes, the build passes and records the inventory
+#   45s   apiKey enters the last quarter of its 1-minute limit: doctor and the build warn
+#   60s+  apiKey is overdue: doctor fails, and the policy (enforce: build) fails the build
+#         before any value is read
+#   then  `keys rotate apiKey` sets a new value, and both pass again
+#
+# It also checks that a project can't allow more than the organization's 3-minute cap.
+# The values are random and live in the login Keychain under the secure-keys-rotation-clock
+# identifier, which this script removes at the end. Needs a Mac; no Xcode.
+#
+#   scripts/rotation-clock
+#
+# SECURE_KEYS runs secure-keys (e.g. SECURE_KEYS="bundle exec secure-keys").
+set -uo pipefail
+
+fixture=$(cd "$(dirname "$0")/.." && pwd)
+read -r -a secure_keys <<<"${SECURE_KEYS:-secure-keys}"
+work=$(mktemp -d)
+failures=0
+
+cleanup() {
+  for name in apiKey mapsKey; do
+    (cd "$work" && "${secure_keys[@]}" keys remove "$name" --env demo >/dev/null 2>&1)
+  done
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+cp "$fixture/.secure-keys.yml" "$fixture/.secure-keys-policy.yml" "$work/"
+
+sk() {
+  (cd "$work" && "${secure_keys[@]}" "$@")
+}
+
+pass() {
+  printf '  ✓ %s\n' "$1"
+}
+
+fail() {
+  printf '  ✗ %s\n%s\n' "$1" "$2"
+  failures=$((failures + 1))
+}
+
+# The state doctor gives each secret, e.g. "apiKey=due_soon(47s/60s) mapsKey=ok(47s/120s)"
+states() {
+  # shellcheck disable=SC2016 # Ruby code, not shell
+  sk doctor --env demo --format json 2>/dev/null | ruby -rjson -e '
+    puts JSON.parse($stdin.read).fetch("rotation").map { |s| "#{s["name"]}=#{s["status"]}(#{s["age_seconds"]}s/#{s["max_age_seconds"]}s)" }.join(" ")'
+}
+
+# expect_states "<title>" "<apiKey state>" "<mapsKey state>"
+expect_states() {
+  local title=$1 api=$2 maps=$3 found
+  found=$(states)
+  if [[ "$found" =~ ^apiKey=$api\( && "$found" =~ \ mapsKey=$maps\( ]]; then
+    pass "$title   $found"
+  else
+    fail "$title (expected apiKey=$api, mapsKey=$maps)" "$found"
+  fi
+}
+
+# expect "<title>" <expected exit> "<expected text>" <command...>
+expect() {
+  local title=$1 expected_status=$2 expected=$3 output status
+  shift 3
+  output=$(sk "$@" 2>&1)
+  status=$?
+  if [[ $status -eq $expected_status && "$output" == *"$expected"* ]]; then
+    pass "$title"
+    printf '      %s\n' "$(grep -m1 -F -- "$expected" <<<"$output" | sed 's/^\[[0-9:]*\]: *//')"
+  else
+    fail "$title (exit $status, expected $expected_status and \"$expected\")" "$output"
+  fi
+}
+
+# Waits until the values are +seconds+ old, counting from when they were added
+wait_until() {
+  local target=$1 now
+  now=$(date +%s)
+  if ((now - start < target)); then
+    printf '  … waiting %ss\n' "$((target - (now - start)))"
+    sleep "$((target - (now - start)))"
+  fi
+}
+
+build() {
+  sk source --env demo --redacted --output Generated/SecureKeys.swift
+}
+
+echo "The organization's cap"
+sed 's/max_age: 1min /max_age: 5min /' "$fixture/.secure-keys.yml" >"$work/.secure-keys.yml"
+expect "a project can't allow more than 3 minutes" 1 \
+  "rotation max_age is above the organization's 3min: apiKey (5min)" \
+  source --env demo --redacted --output Generated/SecureKeys.swift
+cp "$fixture/.secure-keys.yml" "$work/.secure-keys.yml"
+
+echo
+echo "Adding apiKey (max 1 minute) and mapsKey (max 2 minutes) with random values"
+for name in apiKey mapsKey; do
+  sk keys remove "$name" --env demo >/dev/null 2>&1
+  openssl rand -hex 16 | sk keys add "$name" --env demo >/dev/null || exit 1
+done
+start=$(date +%s)
+expect_states "0s: both are fresh" ok ok
+expect "0s: the build passes and records the inventory" 0 "Generated 2 secret(s)" source --env demo --redacted --output Generated/SecureKeys.swift
+if ruby -rjson -e 'exit(JSON.parse(File.read(ARGV[0]))["secrets"].map { |s| s["status"] } == %w[ok ok])' "$work/.secure-keys/inventory.json"; then
+  pass "0s: inventory.json lists both secrets, without their values"
+else
+  fail "0s: inventory.json" "$(cat "$work/.secure-keys/inventory.json")"
+fi
+
+echo
+echo "The last quarter of apiKey's limit"
+wait_until 47
+expect_states "47s: apiKey is due soon, mapsKey isn't" due_soon ok
+expect "47s: doctor warns, and still passes" 0 "due in 1" doctor --env demo
+expect "47s: the build warns, and still builds" 0 "apiKey is due for rotation in 1" source --env demo --redacted --output Generated/SecureKeys.swift
+
+echo
+echo "Past apiKey's limit"
+wait_until 63
+expect_states "63s: apiKey is overdue" overdue ok
+expect "63s: doctor fails, and says how to rotate it" 1 "secure-keys keys rotate apiKey --env demo" doctor --env demo
+expect "63s: the policy (enforce: build) fails the build" 1 \
+  "secrets are past their rotation date: apiKey (1 minute" \
+  source --env demo --redacted --output Generated/SecureKeys.swift
+
+echo
+echo "Rotating apiKey"
+if openssl rand -hex 16 | sk keys rotate apiKey --env demo >/dev/null 2>&1; then
+  pass "keys rotate apiKey takes a new value"
+else
+  fail "keys rotate apiKey" "$(openssl rand -hex 16 | sk keys rotate apiKey --env demo 2>&1)"
+fi
+expect_states "apiKey is fresh again; mapsKey keeps its age" ok ok
+expect "the build passes again" 0 "Generated 2 secret(s)" source --env demo --redacted --output Generated/SecureKeys.swift
+
+echo
+if ((failures == 0)); then
+  echo "Every state came when the schedule says."
+else
+  echo "$failures check(s) failed."
+  exit 1
+fi

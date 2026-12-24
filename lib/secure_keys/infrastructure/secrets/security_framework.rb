@@ -1,4 +1,5 @@
 require 'fiddle'
+require 'time'
 require_relative '../../domain/secrets/secret_name'
 
 module SecureKeys
@@ -23,6 +24,13 @@ module SecureKeys
         VOIDP = Fiddle::TYPE_VOIDP
         INT = Fiddle::TYPE_INT
 
+        # kSecModDateItemAttr ('mdat'): when the item last changed, as "YYYYMMDDhhmmssZ"
+        MODIFICATION_DATE = 0x6d646174
+        # SecKeychainAttribute { UInt32 tag; UInt32 length; void *data } and
+        # SecKeychainAttributeList { UInt32 count; SecKeychainAttribute *attr }, on 64-bit
+        ATTRIBUTE = 'LLQ'.freeze
+        ATTRIBUTE_SIZE = 16
+
         # @return [String, nil] the value, or nil when there is no such item
         def read(service:, account:)
           length = Fiddle::Pointer.malloc(Fiddle::SIZEOF_INT, Fiddle::RUBY_FREE)
@@ -40,6 +48,24 @@ module SecureKeys
         # Never asks for the value, so it can't trigger a Keychain access prompt for it
         def exist?(service:, account:)
           with_item(service:, account:) { |_item| true } || false
+        end
+
+        # When the item's value (or another attribute) last changed. Reads only that attribute, never
+        # the value, so it can't trigger a Keychain access prompt.
+        # @return [Time, nil] nil when there is no such item
+        def modified_at(service:, account:)
+          with_item(service:, account:) do |item|
+            attribute = Fiddle::Pointer.malloc(ATTRIBUTE_SIZE, Fiddle::RUBY_FREE)
+            attribute[0, ATTRIBUTE_SIZE] = [MODIFICATION_DATE, 0, 0].pack(ATTRIBUTE)
+            list = Fiddle::Pointer.malloc(ATTRIBUTE_SIZE, Fiddle::RUBY_FREE)
+            list[0, ATTRIBUTE_SIZE] = [1, 0, attribute.to_i].pack(ATTRIBUTE)
+
+            check!(function(:SecKeychainItemCopyContent, [VOIDP, VOIDP, VOIDP, VOIDP, VOIDP], INT).call(item, nil, list, nil, nil), "read when '#{service}' changed in")
+            _, length, data = attribute[0, ATTRIBUTE_SIZE].unpack(ATTRIBUTE)
+            text = data.zero? ? '' : Fiddle::Pointer.new(data)[0, length].delete("\0")
+            function(:SecKeychainItemFreeContent, [VOIDP, VOIDP]).call(list, nil)
+            parse_date(text)
+          end
         end
 
         # Updates the item when it exists, otherwise adds it
@@ -86,6 +112,13 @@ module SecureKeys
         def find(service:, account:, length:, data:, item:)
           function(:SecKeychainFindGenericPassword, [VOIDP, INT, VOIDP, INT, VOIDP, VOIDP, VOIDP, VOIDP], INT)
             .call(nil, service.bytesize, service, account.bytesize, account, length, data, item)
+        end
+
+        # "20261223172535Z", in UTC
+        def parse_date(text)
+          Time.strptime("#{text.delete_suffix('Z')} UTC", '%Y%m%d%H%M%S %Z')
+        rescue ArgumentError
+          nil
         end
 
         def check!(status, action)

@@ -26,5 +26,11 @@ generation:
 # Access analytics stay off until the privacy review approves them
 analytics: forbidden
 
+rotation:
+  max_age: 180d        # no secret older than six months, and no project may allow more
+  unknown_age: fail    # every source must say when a value changed (the allowed ones all do)
+  enforce: doctor      # doctor fails an overdue secret, so CI's doctor step blocks the release;
+                       # builds only warn, so an overdue key never blocks a hotfix
+
 secure_keys:
   minimum_version: 3.5.0

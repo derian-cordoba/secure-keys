@@ -50,7 +50,41 @@ module SecureKeys
           else
             logger.success(message: "#{output} is up to date (#{result.names.length} secret(s) unchanged)#{suffix}")
           end
+          report_rotation(statuses: result.rotation, selection:)
           0
+        end
+
+        # Ages warn rather than fail, unless the organization policy says otherwise (it then failed
+        # the build before anything was written). The inventory records what this build embedded.
+        def report_rotation(statuses:, selection:)
+          return if statuses.empty?
+
+          statuses.each do |status|
+            case status.state
+            when :overdue
+              build_warning("#{status.name} is #{describe(status.age)} old, past its limit of #{describe(status.max_age)}: rotate it (secure-keys doctor shows how)")
+            when :due_soon
+              build_warning("#{status.name} is due for rotation in #{describe(status.remaining)} (limit: #{describe(status.max_age)})")
+            end
+          end
+
+          inventory = container.inventory_file(env: @context.env)
+          return if inventory.write(statuses:, environment: selection.environment_name, backend: selection.backend) == :written
+
+          logger.warning(message: "Skipped #{inventory.path}: the build phase doesn't declare it; run `secure-keys source install` again to record the inventory")
+        end
+
+        def describe(seconds)
+          Domain::Rotation::Duration.describe(seconds)
+        end
+
+        # Xcode shows a script's "warning: " lines as build warnings
+        def build_warning(message)
+          if @context.env.fetch('SRCROOT', '').to_s.empty?
+            logger.warning(message:)
+          else
+            @context.err.puts("warning: #{message}")
+          end
         end
 
         def analytics_suffix(hook)
@@ -86,8 +120,16 @@ module SecureKeys
             names: selection.names,
             server_only: selection.server_only,
             allow_production: options.flag?(:allow_production),
-            policy: policy(options)
+            policy: policy(options),
+            rotation: rotation_request(selection:, options:)
           )
+        end
+
+        def rotation_request(selection:, options:)
+          schedule = rotation_schedule(selection, policy(options))
+          return unless schedule.active?
+
+          Application::RotationRequest.new(schedule:, enforced: policy(options)&.rotation&.enforced_in_build? || false)
         end
 
         def install(options)
@@ -104,7 +146,8 @@ module SecureKeys
             disable_sandboxing: options.flag?(:disable_script_sandboxing),
             redacted:,
             strict:,
-            analytics: analytics_enabled?
+            analytics: analytics_enabled?,
+            inventory: rotation_configured?(options)
           ).install
 
           logger.success(message: "Installed the secure-keys build phase in target '#{target_name}' (#{project})")
@@ -136,6 +179,7 @@ module SecureKeys
             command: options.fetch(:command, Infrastructure::Generation::PhaseDefinition::DEFAULT_COMMAND),
             redacted: strict || options.flag?(:redacted),
             analytics: analytics_enabled?,
+            inventory: rotation_configured?(options),
             config_file: File.exist?(Infrastructure::Generation::PhaseDefinition::CONFIG_FILE),
             policy_file: File.exist?(Infrastructure::Generation::PhaseDefinition::POLICY_FILE),
             environments: environments(options),

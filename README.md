@@ -36,6 +36,7 @@ let apiKey = key(for: \.apiKey)
 - [Providing secrets: Keychain and CI](#providing-secrets-keychain-and-ci)
 - [Multiple environments](#multiple-environments)
 - [Organization policy](#organization-policy)
+- [Key rotation](#key-rotation)
 - [fastlane](#fastlane)
 - [Secret-access analytics](#secret-access-analytics)
 - [Secret scanning and linting](#secret-scanning-and-linting)
@@ -436,7 +437,8 @@ flowchart TD
 ```bash
 secure-keys keys add apiKey                     # prompts for the value
 pbpaste | secure-keys keys add apiKey --update  # replace an existing value
-secure-keys keys list                           # names only; flags names with no stored value
+secure-keys keys list                           # names, and when each value last changed
+secure-keys keys rotate apiKey                  # replace a value with a different one
 secure-keys keys remove apiKey
 
 # Custom identifier and delimiter, or an environment from .secure-keys.yml
@@ -783,6 +785,11 @@ generation:
 
 analytics: forbidden            # allowed (default), forbidden or required
 
+rotation:
+  max_age: 180d                 # no secret older, and no project limit above it (see Key rotation)
+  unknown_age: fail             # allow (default) or fail a secret whose source keeps no change date
+  enforce: doctor               # doctor (default) or build: also fail builds on an overdue secret
+
 secure_keys:
   minimum_version: 3.6.0
 ```
@@ -799,6 +806,63 @@ secure_keys:
 - **The build phase lists the policy as an input.** Xcode's user script sandbox lets the phase read only the files it declares, so `source install` and `source phase` add `.secure-keys-policy.yml` to the phase's inputs when the file exists. Commit the policy before installing the phase, or install it again afterwards; `doctor` fails a sandboxed phase that doesn't list it. For the same reason, a sandboxed build can't read a `SECURE_KEYS_POLICY` outside the project: copy that file over `.secure-keys-policy.yml` instead. A policy the build can't read fails the build; it is never skipped.
 - **A complete example.** [`fixtures/EnterpriseApp`](fixtures/EnterpriseApp) builds Debug from the Keychain, Staging from Vault and Release from AWS under a strict policy, and `make policy-check` breaks each rule to show the refusal.
 - Errors name the file and every broken rule at once, never a secret value: `The organization policy (.secure-keys-policy.yml) forbids this: CI builds must read secrets from aws or vault, not 'environment'`.
+
+## Key rotation
+
+> New in 3.6.0.
+
+Assume a key shipped in an app will leak eventually, and rotate it on a schedule. secure-keys tracks how old each value is, from the date its store records when the value last changed. It never reads the value for that.
+
+```yaml
+# .secure-keys.yml
+environments:
+  production:
+    source: aws
+    aws:
+      secret: mobile/ios/production
+    keys: [apiKey, mapsKey, sentryDsn]
+    rotation:
+      max_age: 90d          # every secret of the environment
+      keys:
+        sentryDsn: 180d     # one secret's own limit
+```
+
+A limit is a whole number followed by a unit. Letter case and a space before the unit don't matter (`90D`, `90 d`):
+
+| `max_age` | Means | Due soon from | Overdue after |
+|---|---|---|---|
+| `1min` | 1 minute | 45 seconds | 60 seconds |
+| `30min` | 30 minutes | 22 minutes 30 seconds | 30 minutes |
+| `12h` | 12 hours | 9 hours | 12 hours |
+| `7d` | 7 days | 5 days 6 hours | 7 days |
+| `90d`, or the number `90` | 90 days | 76 days | 90 days |
+| `12w` | 12 weeks (84 days) | 70 days | 84 days |
+| `1y` | 365 days | 351 days | 365 days |
+
+- **Due soon** starts 14 days before the limit, or in its last quarter when the limit is shorter than 56 days. **Overdue** means older than the limit, even by one second.
+- `min` and `h` are for trying the schedule out (see `fixtures/RotationClock` below). A real key wants days, weeks or years.
+- **Refused:** seconds (`30s`), a bare `m` (`3m` could mean minutes or months: write `3min`, or `90d` for about three months), fractions (`1.5d`, so write `36h`), and zero (`0d`). Each is a configuration error, never a silent default.
+- **The policy's `rotation.max_age` takes the same values,** and the two are compared exactly: under a `180d` cap, `26w` (182 days) is refused and `25w` (175 days) passes.
+- **Ages are reported in words,** rounded down: `45 seconds`, `1 minute 3 seconds` (minutes keep their seconds under an hour), `23 hours`, `100 days`. A value changed less than a day ago also shows the time, in UTC: `changed 49 seconds ago (2026-12-24 06:37 UTC)`. `doctor --format json` and the inventory give exact seconds instead: `"age_seconds": 2592000, "max_age_seconds": 7776000` is 30 days old against a 90-day limit.
+
+| Source | Where the date comes from |
+|---|---|
+| `keychain` | The Keychain item's modification date (no access prompt) |
+| `aws` | The current version's `CreatedDate`, from the same `GetSecretValue` call |
+| `vault` | KV v2's `metadata.created_time`, from the same read (KV v1 keeps none) |
+| `1password` | The item's `updated_at`, from the same `op item get` |
+| `environment`, `command` | None: the age is unknown |
+
+Each date is for the whole secret or item. With AWS, Vault and 1Password, the names it holds share one date.
+
+- **`doctor`** has a *Rotation* group. It passes a recent secret, warns 14 days before the limit (or a quarter of a shorter one), and fails an overdue secret with the way to rotate it. `doctor --format json` adds a `rotation` list (name, status, `changed_at`, `age_seconds`, `max_age_seconds`) for compliance dashboards.
+- **The build warns** about an overdue or soon-due secret and still builds, so an old key never blocks a hotfix. In Xcode, the warning shows as a build warning. The organization policy can make it fail the build instead (`rotation.enforce: build`).
+- **`secure-keys keys rotate apiKey`** replaces a Keychain value with a different one, from a hidden prompt or stdin. It refuses the same value, since rotating means a new value from the provider. For a secret manager, it prints where to change the value, keeping it out of shell history: `vault kv patch … apiKey=-`, or `aws secretsmanager put-secret-value --secret-string file://…`.
+- **`secure-keys keys list`** shows when each value changed, and whether it's due or overdue.
+- **The inventory.** Each build writes `.secure-keys/inventory.json`, which is git-ignored and readable by you only. It holds the environment, configuration, app version and build, and each secret's name, change date, age and limit, never a value or a hash of one. Keep it as a CI artifact to tell which releases carry a key you have since rotated. The build phase declares it as an output when rotation is configured, so install the phase again after adding `rotation:`; a sandboxed build skips the file with a warning until then.
+- **The organization policy** caps every secret's age with `rotation.max_age`, which also applies to projects without `rotation:`. It refuses a project limit above the cap, and with `unknown_age: fail` it fails a secret whose source keeps no date.
+
+To watch the whole schedule in about a minute, run `make clock` in [`fixtures/RotationClock`](fixtures/RotationClock). Its limits are 1 and 2 minutes, and it checks each state against the real Keychain as the clock passes it.
 
 ## fastlane
 
@@ -1272,7 +1336,7 @@ Remove the build phase (secure-keys source uninstall --target NAME):
 <summary><code>secure-keys keys --help</code></summary>
 
 ```text
-Usage: secure-keys keys <add|list|remove> [name] [--options]
+Usage: secure-keys keys <add|list|rotate|remove> [name] [--options]
 
     -h, --help                       Show help for the keys command
     -e, --env NAME                   Environment from .secure-keys.yml (default: $SECURE_KEYS_ENV)
@@ -1282,8 +1346,16 @@ Usage: secure-keys keys <add|list|remove> [name] [--options]
 
 Subcommands:
 	add <name>        Store a secret; the value is read from a hidden prompt or stdin
-	list              List secret names and whether each has a stored value
+	list              List secret names, and when each value last changed
+	rotate <name>     Replace a value with a new one; for a secret manager, show where to change it
 	remove <name>     Delete a secret and drop it from the name list
+
+Examples:
+	secure-keys keys add apiKey
+	pbpaste | secure-keys keys add apiKey --update
+	secure-keys keys list --env development
+	secure-keys keys rotate apiKey --env development
+	secure-keys keys remove apiKey
 ```
 
 </details>

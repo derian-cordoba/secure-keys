@@ -1,18 +1,19 @@
 require 'io/console'
 require_relative '../command'
 require_relative '../../../application/manage_keychain_secrets'
+require_relative '../presenters/rotation_guide'
 
 module SecureKeys
   module CLI
     module Commands
-      # `secure-keys keys <add|list|remove> [name]`: manage secrets in the Keychain layout that
+      # `secure-keys keys <add|list|rotate|remove> [name]`: manage secrets in the Keychain layout that
       # `secure-keys source` reads. Values come from a hidden prompt or stdin, never from an
       # argument, so they stay out of shell history and `ps` output.
       class Keys < Command
-        SUBCOMMANDS = %w[add list remove].freeze
+        SUBCOMMANDS = %w[add list rotate remove].freeze
 
         def call(argv)
-          option_parser, options = parser('Usage: secure-keys keys <add|list|remove> [name] [--options]') { |parser, values| define(parser, values) }
+          option_parser, options = parser('Usage: secure-keys keys <add|list|rotate|remove> [name] [--options]') { |parser, values| define(parser, values) }
           parse!(option_parser, options, argv)
           return help(option_parser) if options.given?(:help)
 
@@ -20,10 +21,14 @@ module SecureKeys
           return help(option_parser) if subcommand.nil?
           raise UsageError, "Unknown keys subcommand: '#{subcommand}'" unless SUBCOMMANDS.include?(subcommand)
 
+          # A secret manager is rotated where it lives; say where
+          return guide(name: required_name(argv, subcommand), options:) if subcommand == 'rotate' && !keychain?(options)
+
           use_case = container.manage_keychain(scope: scope(options))
           case subcommand
           when 'add' then add(use_case:, name: required_name(argv, subcommand), options:)
-          when 'list' then list(use_case:)
+          when 'list' then list(use_case:, options:)
+          when 'rotate' then rotate(use_case:, name: required_name(argv, subcommand))
           when 'remove' then remove(use_case:, name: required_name(argv, subcommand))
           end
           0
@@ -60,14 +65,58 @@ module SecureKeys
           logger.warning(message: "'#{name}' is not listed under keys: in .secure-keys.yml, so `secure-keys source` won't include it")
         end
 
-        def list(use_case:)
+        # One line per secret: its name, then when its value changed and how that stands against
+        # its maximum age
+        def list(use_case:, options:)
           entries = use_case.list
           if entries.empty?
             logger.message(message: "No secrets listed under '#{use_case.identifier}'. Add one with `secure-keys keys add <name>`")
             return
           end
 
-          entries.each { |entry| out.puts(entry.stored ? entry.name : "#{entry.name} (no value stored)") }
+          schedule = rotation_schedule(selection(options), list_policy(options))
+          width = entries.map { |entry| entry.name.length }.max
+          entries.each { |entry| out.puts("#{entry.name.ljust(width)}  #{describe(entry:, schedule:)}".rstrip) }
+        end
+
+        def describe(entry:, schedule:)
+          return '(no value stored)' unless entry.stored
+          return '' if entry.changed_at.nil?
+
+          status = schedule.assess(name: entry.name, changed_at: entry.changed_at, now: Time.now)
+          limit = status.max_age && Domain::Rotation::Duration.describe(status.max_age)
+          case status.state
+          when :overdue then "#{status.changed}, overdue: max #{limit}"
+          when :due_soon then "#{status.changed}, due in #{Domain::Rotation::Duration.describe(status.remaining)}"
+          when :ok then "#{status.changed}, max #{limit}"
+          else status.changed
+          end
+        end
+
+        # keys list still works with a broken policy; doctor reports it
+        def list_policy(options)
+          policy(options)
+        rescue Domain::Policy::InvalidPolicy
+          nil
+        end
+
+        def rotate(use_case:, name:)
+          raise Domain::SecretUnavailable, "'#{name}' isn't listed under '#{use_case.identifier}'; add it with `secure-keys keys add #{name}`" unless use_case.listed?(name:)
+
+          previous = use_case.rotate(name:, value: read_value(name, prompt: 'New value'))
+          since = previous ? " (set on #{previous.utc.strftime('%Y-%m-%d')})" : ''
+          logger.success(message: "Rotated '#{name}' in the Keychain (identifier: #{use_case.identifier})")
+          logger.message(message: "The next build embeds the new value. Revoke the old one#{since} at its provider once builds with the new value have shipped.")
+        end
+
+        def keychain?(options)
+          selection(options).backend == 'keychain'
+        end
+
+        def guide(name:, options:)
+          selection = selection(options)
+          out.puts(Presenters::RotationGuide.text(name:, environment: selection.environment, backend: selection.backend))
+          0
         end
 
         def remove(use_case:, name:)
@@ -80,10 +129,10 @@ module SecureKeys
 
         # A hidden prompt on a terminal, else everything on stdin. Only the line break a terminal
         # or `echo` adds is stripped.
-        def read_value(name)
+        def read_value(name, prompt: 'Value')
           input = @context.input
           value = if input.respond_to?(:tty?) && input.tty?
-                    @context.err.print("Value for '#{name}': ")
+                    @context.err.print("#{prompt} for '#{name}': ")
                     line = input.noecho(&:gets)
                     @context.err.puts
                     line
@@ -109,13 +158,15 @@ module SecureKeys
           parser.separator('')
           parser.separator('Subcommands:')
           parser.separator("\tadd <name>        Store a secret; the value is read from a hidden prompt or stdin")
-          parser.separator("\tlist              List secret names and whether each has a stored value")
+          parser.separator("\tlist              List secret names, and when each value last changed")
+          parser.separator("\trotate <name>     Replace a value with a new one; for a secret manager, show where to change it")
           parser.separator("\tremove <name>     Delete a secret and drop it from the name list")
           parser.separator('')
           parser.separator('Examples:')
           parser.separator("\tsecure-keys keys add apiKey")
           parser.separator("\tpbpaste | secure-keys keys add apiKey --update")
           parser.separator("\tsecure-keys keys list --env development")
+          parser.separator("\tsecure-keys keys rotate apiKey --env development")
           parser.separator("\tsecure-keys keys remove apiKey")
         end
       end

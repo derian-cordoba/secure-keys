@@ -2,6 +2,7 @@ require_relative 'errors'
 require_relative 'aws_settings'
 require_relative 'one_password_settings'
 require_relative 'vault_settings'
+require_relative '../rotation/settings'
 
 module SecureKeys
   module Domain
@@ -56,6 +57,9 @@ module SecureKeys
         # @return [Array<String>] Keys that must never be embedded in an app (kept on a server)
         attr_reader :server_only
 
+        # @return [Rotation::Settings, nil] How old each secret's value may get (rotation:)
+        attr_reader :rotation
+
         # Build an EnvironmentConfig from a raw YAML hash entry
         # @param name [String] The environment name
         # @param data [Hash] The raw YAML hash for this environment
@@ -77,7 +81,12 @@ module SecureKeys
             command: data['command'],
             onepassword: onepassword_settings(name:, data:),
             aws: aws_settings(name:, data:),
-            vault: vault_settings(name:, data:)
+            vault: vault_settings(name:, data:),
+            rotation: Rotation::Settings.from_hash(
+              environment: name,
+              data: data['rotation'],
+              names: keys
+            )
           )
         end
 
@@ -114,6 +123,7 @@ module SecureKeys
         # @param onepassword [OnePasswordSettings, nil] The vault and item of a `1password` source
         # @param aws [AwsSettings, nil] The secret of an `aws` source
         # @param vault [VaultSettings, nil] The KV secret of a `vault` source
+        # @param rotation [Rotation::Settings, nil] The maximum age of its secrets
         # @raise [ConfigurationError] for an unknown source, or a secret manager source without its settings or keys
         def initialize(
           name:,
@@ -125,7 +135,8 @@ module SecureKeys
           command: nil,
           onepassword: nil,
           aws: nil,
-          vault: nil
+          vault: nil,
+          rotation: nil
         )
           @name = name.to_s.freeze
           @identifier = identifier.to_s.freeze
@@ -137,6 +148,7 @@ module SecureKeys
           @onepassword = onepassword
           @aws = aws
           @vault = vault
+          @rotation = rotation
           validate!
           freeze
         end

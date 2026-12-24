@@ -33,6 +33,11 @@ describe(SecureKeys::Infrastructure::Generation::PhaseDefinition) do
     expect(definition(analytics: true).output_paths.last).to(eq('.secure-keys/access-ids.json'))
   end
 
+  it('should declare the inventory when a secret has a maximum age') do
+    expect(definition(inventory: true).output_paths.last).to(eq('.secure-keys/inventory.json'))
+    expect(definition(analytics: true, inventory: true).output_paths.last(2)).to(eq(%w[.secure-keys/access-ids.json .secure-keys/inventory.json]))
+  end
+
   it('should read .secure-keys.yml as an input only when it exists') do
     expect(definition.input_paths).to(be_empty)
     expect(definition(config_file: true).input_paths).to(eq(['.secure-keys.yml']))

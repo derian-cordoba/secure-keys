@@ -18,6 +18,7 @@ require_relative '../infrastructure/generation/source_file'
 require_relative '../infrastructure/generation/source_renderer'
 require_relative '../infrastructure/git/hook_installer'
 require_relative '../infrastructure/policy/policy_file'
+require_relative '../infrastructure/rotation/inventory_file'
 require_relative '../infrastructure/scanning/baseline_file'
 require_relative '../infrastructure/scanning/sarif_report'
 require_relative '../infrastructure/secrets/security_framework'
@@ -110,6 +111,10 @@ module SecureKeys
       # @param path [String, nil] --policy, else .secure-keys-policy.yml in the current folder
       def policy_file(path: nil)
         Infrastructure::Policy::PolicyFile.new(path:)
+      end
+
+      def inventory_file(env: ENV)
+        Infrastructure::Rotation::InventoryFile.new(env:)
       end
 
       def project_inspector(project_path:)

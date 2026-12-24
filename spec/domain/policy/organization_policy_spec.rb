@@ -72,7 +72,7 @@ describe(SecureKeys::Domain::Policy::OrganizationPolicy) do
   it('should refuse an unknown version, section or key, prefixed with the file') do
     expect { parse(document.merge('version' => 2)) }.to(raise_error(SecureKeys::Domain::Policy::InvalidPolicy, '.secure-keys-policy.yml: version: must be 1'))
     expect { parse(document.except('version')) }.to(raise_error(SecureKeys::Domain::Policy::InvalidPolicy, /version: must be 1/))
-    expect { parse(document.merge('rotation' => {})) }.to(raise_error(SecureKeys::Domain::Policy::InvalidPolicy, /\A.secure-keys-policy.yml: unknown key rotation/))
+    expect { parse(document.merge('rotations' => {})) }.to(raise_error(SecureKeys::Domain::Policy::InvalidPolicy, /\A.secure-keys-policy.yml: unknown key rotations/))
     expect { parse(document.merge('generation' => { 'redacted' => true })) }
       .to(raise_error(SecureKeys::Domain::Policy::InvalidPolicy, '.secure-keys-policy.yml: generation: unknown key redacted (expected allow_production, script_sandboxing, redaction)'))
     expect { parse([]) }.to(raise_error(SecureKeys::Domain::Policy::InvalidPolicy, '.secure-keys-policy.yml: must be a mapping'))

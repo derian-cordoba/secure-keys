@@ -67,6 +67,11 @@ generation:
 
 analytics: forbidden            # allowed (default), forbidden or required
 
+rotation:
+  max_age: 180d                 # no secret older, and no project limit above it
+  unknown_age: fail             # allow (default) or fail a secret whose source keeps no change date
+  enforce: doctor               # doctor (default) or build: also fail builds on an overdue secret
+
 secure_keys:
   minimum_version: 3.6.0</code></pre></div>
 <div class="table-wrap"><table>
@@ -79,6 +84,9 @@ secure_keys:
     <tr><td><code>generation.script_sandboxing</code></td><td><code>required</code> refuses <code>--disable-script-sandboxing</code>, and a build or target with <code>ENABLE_USER_SCRIPT_SANDBOXING = NO</code></td></tr>
     <tr><td><code>generation.redaction</code></td><td><code>redacted</code> requires <code>SecureKeys.Secret</code> values (<code>--redacted</code>); <code>strict</code> also requires the build to fail when one is printed or logged (<code>--strict</code>)</td></tr>
     <tr><td><code>analytics</code></td><td>Whether <code>.secure-keys.yml</code> may, or must, turn analytics on</td></tr>
+    <tr><td><code>rotation.max_age</code></td><td>The oldest any secret's value may be, also for projects without <code>rotation:</code>, and the highest limit a project may set: <code>180d</code>, <code>26w</code>, <code>1y</code> (or <code>12h</code>, <code>30min</code> to try it out). See <a href="rotation.html#units">Writing a limit</a></td></tr>
+    <tr><td><code>rotation.unknown_age</code></td><td><code>fail</code> fails a secret whose source keeps no change date (environment variables, a command, Vault KV v1)</td></tr>
+    <tr><td><code>rotation.enforce</code></td><td><code>doctor</code> fails an overdue secret in <code>doctor</code> only, so builds just warn; <code>build</code> fails the build too</td></tr>
     <tr><td><code>secure_keys.minimum_version</code></td><td>The running secure-keys, compared as a version</td></tr>
   </tbody>
 </table></div>

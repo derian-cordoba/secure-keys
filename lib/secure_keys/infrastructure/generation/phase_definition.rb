@@ -1,5 +1,6 @@
 require_relative '../analytics/id_map'
 require_relative '../policy/policy_file'
+require_relative '../rotation/inventory_file'
 require_relative 'paths'
 require_relative 'strict_flags'
 
@@ -20,6 +21,7 @@ module SecureKeys
         # create only the files it declares as outputs; SCRIPT_OUTPUT_FILE_0 stays the generated file.
         IGNORE_OUTPUT = "#{KEYS_DIRECTORY}/.gitignore".freeze
         ANALYTICS_OUTPUT = Analytics::IdMap::DEFAULT_PATH
+        INVENTORY_OUTPUT = Rotation::InventoryFile::DEFAULT_PATH
 
         # Xcode does not load the user's shell profile, so make common Ruby version
         # managers and Homebrew visible to the script.
@@ -50,6 +52,7 @@ module SecureKeys
         # @param command [String] what the phase runs when SECURE_KEYS_COMMAND isn't set
         # @param redacted [Boolean] generate `SecureKeys.Secret` values (`source --redacted`)
         # @param analytics [Boolean] analytics is on in .secure-keys.yml, so the phase writes the ID map
+        # @param inventory [Boolean] a secret has a maximum age, so the phase writes the inventory
         # @param config_file [Boolean] .secure-keys.yml exists, so it is an input of the phase
         # @param policy_file [Boolean] .secure-keys-policy.yml exists, so it is an input of the phase:
         #   Xcode's user script sandbox denies reading a file the phase doesn't declare
@@ -61,6 +64,7 @@ module SecureKeys
           command: DEFAULT_COMMAND,
           redacted: false,
           analytics: false,
+          inventory: false,
           config_file: false,
           policy_file: false,
           environments: {},
@@ -71,6 +75,7 @@ module SecureKeys
           @command = command
           @redacted = redacted || strict
           @analytics = analytics
+          @inventory = inventory
           @config_file = config_file
           @policy_file = policy_file
           @environments = environments
@@ -101,7 +106,7 @@ module SecureKeys
         # The generated file comes first: the script writes it to SCRIPT_OUTPUT_FILE_0
         # @return [Array<String>] relative to the project folder
         def output_paths
-          [@output, IGNORE_OUTPUT, (ANALYTICS_OUTPUT if @analytics)].compact
+          [@output, IGNORE_OUTPUT, (ANALYTICS_OUTPUT if @analytics), (INVENTORY_OUTPUT if @inventory)].compact
         end
 
         # Settings for every configuration of the target

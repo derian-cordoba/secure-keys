@@ -1,4 +1,5 @@
 require 'json'
+require 'time'
 require_relative 'command_runner'
 require_relative '../../domain/errors'
 require_relative '../../domain/secrets/secret_location'
@@ -57,6 +58,15 @@ module SecureKeys
           Domain::SecretLocation.new(found: false, where: nil, tried: [e.message])
         end
 
+        # When the item last changed (its updated_at); every field in it shares that date
+        # @return [Time, nil] nil when the item can't be read or has no date
+        def changed_at(name: nil) # rubocop:disable Lint/UnusedMethodArgument -- one date for every name
+          updated = item['updated_at']
+          updated.is_a?(String) ? Time.iso8601(updated).utc : nil
+        rescue Domain::SecretUnavailable, ArgumentError
+          nil
+        end
+
         # For headings: "1Password Mobile/iOS Production"
         # @return [String]
         def label
@@ -78,6 +88,10 @@ module SecureKeys
         end
 
         def item
+          @item ||= read_item
+        end
+
+        def read_item
           result = run
           raise Domain::SecretUnavailable, "Reading #{describe} failed (#{failure(result)})" unless result.success?
 

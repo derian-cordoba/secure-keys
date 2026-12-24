@@ -67,6 +67,19 @@ describe('secret locations') do
     expect(source.locate(name: 'mapsKey').found).to(be(false))
   end
 
+  it('should tell when a Keychain value changed, and nothing for a missing or unreadable item') do
+    changed = Time.utc(2026, 9, 1)
+    framework = FakeKeychainStore.new(clock: -> { changed })
+    framework.write(service: 'apiKey', account: 'secure-keys', value: 'v')
+    source = SecureKeys::Infrastructure::Secrets::KeychainSource.new(identifier: 'secure-keys', framework:)
+
+    expect([source.changed_at(name: 'apiKey'), source.changed_at(name: 'mapsKey')]).to(eq([changed, nil]))
+
+    broken = double('framework')
+    allow(broken).to(receive(:modified_at).and_raise(SecureKeys::Domain::SecretUnavailable, 'OSStatus -1'))
+    expect(SecureKeys::Infrastructure::Secrets::KeychainSource.new(identifier: 'x', framework: broken).changed_at(name: 'apiKey')).to(be_nil)
+  end
+
   it('should name the environment variable that matched, skipping blank ones') do
     source = SecureKeys::Infrastructure::Secrets::EnvironmentSource.new(variables: { 'apiKey' => '', 'APIKEY' => 'v' }, delimiter: ',')
 

@@ -1,6 +1,7 @@
 require_relative '../domain/secrets/secret_name'
 require_relative '../domain/secrets/encrypted_secret'
 require_relative '../domain/policy/facts'
+require_relative 'assess_rotation'
 
 module SecureKeys
   module Application
@@ -9,14 +10,24 @@ module SecureKeys
     # allow_production: embed values that match a critical (live credential) pattern
     # policy: the organization policy (Domain::Policy::OrganizationPolicy), whose name rules need
     #   the resolved names; nil without one
-    SourceRequest = Data.define(:identifier, :delimiter, :names, :server_only, :allow_production, :policy) do
-      def initialize(policy: nil, **)
+    # rotation: RotationRequest, to check each secret's age; nil to skip it
+    SourceRequest = Data.define(:identifier, :delimiter, :names, :server_only, :allow_production, :policy, :rotation) do
+      def initialize(policy: nil, rotation: nil, **)
         super
       end
     end
 
+    # schedule: Domain::Rotation::Schedule, each secret's maximum age
+    # enforced: the organization policy fails the build on an overdue (or undated) secret
+    RotationRequest = Data.define(:schedule, :enforced)
+
     # names: the Swift property names; written: false when the file on disk was already up to date
-    SourceResult = Data.define(:names, :written)
+    # rotation: Domain::Rotation::Status of each secret, empty when none has a maximum age
+    SourceResult = Data.define(:names, :written, :rotation) do
+      def initialize(rotation: [], **)
+        super
+      end
+    end
 
     # The access hook of an analytics build.
     # hook: Domain::Analytics::Hook; ids: [#assign] names => opaque IDs; map: [#write] the ID map
@@ -32,13 +43,15 @@ module SecureKeys
       # @param inspector [#detect_type] returns pattern metadata for a value, or nil
       # @param previous [#read, nil] reads the file at +output+ back (keys, nonces, shares), so an
       #   unchanged build leaves it untouched; cipher_factory must then accept `key:`
+      # @param clock [#call] the current time, for the secrets' ages
       def initialize(
         source:,
         cipher_factory:,
         renderer:,
         writer:,
         inspector:,
-        previous: nil
+        previous: nil,
+        clock: -> { Time.now }
       )
         @source = source
         @cipher_factory = cipher_factory
@@ -46,13 +59,15 @@ module SecureKeys
         @writer = writer
         @inspector = inspector
         @previous = previous
+        @clock = clock
       end
 
       # @return [SourceResult]
       # @param analytics [AnalyticsRequest, nil] include the access hook (nil: no analytics code at all)
       def call(request:, output:, analytics: nil)
         names = resolve_names(request:)
-        request.policy&.enforce!(Domain::Policy::Facts.new(names: names.map(&:value)))
+        rotation = assess_rotation(names: names.map(&:value), request:)
+        enforce_policy!(names: names.map(&:value), rotation:, request:)
         reject_server_only!(names:, request:)
         # Fail on bad names before touching the Keychain (which may prompt the user)
         @renderer.validate_names!(names.map(&:swift_name))
@@ -67,15 +82,39 @@ module SecureKeys
 
         access_ids = assign_access_ids(names:, analytics:)
         swift_names = names.map(&:swift_name)
-        return SourceResult.new(names: swift_names, written: false) if unchanged?(values:, output:, access_ids:, hook: analytics&.hook)
+        return SourceResult.new(names: swift_names, written: false, rotation:) if unchanged?(values:, output:, access_ids:, hook: analytics&.hook)
 
         secrets = values.map { |name, value| encrypt(name:, value:, access_id: access_ids[name.value]) }
         @writer.write(path: output, content: @renderer.render(secrets:, analytics: analytics&.hook))
 
-        SourceResult.new(names: swift_names, written: true)
+        SourceResult.new(names: swift_names, written: true, rotation:)
       end
 
       private
+
+      # Ages come from the store without reading values, before the Keychain may prompt for one
+      def assess_rotation(names:, request:)
+        return [] unless request.rotation
+
+        AssessRotation
+          .new(source: @source, clock: @clock)
+          .call(names:, schedule: request.rotation.schedule)
+      end
+
+      # The name rules need the resolved names; the rotation rules the project's limits, and the
+      # ages where the policy fails the build on them
+      def enforce_policy!(names:, rotation:, request:)
+        return unless request.policy
+
+        schedule = request.rotation&.schedule
+        request.policy.enforce!(
+          Domain::Policy::Facts.new(
+            names:,
+            rotation_limits: schedule&.limits(names),
+            rotation: request.rotation&.enforced ? rotation : nil
+          )
+        )
+      end
 
       # An empty list would write an empty namespace, and the app would only fail later
       # with "missing property" errors far from the cause

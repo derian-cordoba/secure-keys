@@ -23,9 +23,11 @@ module SecureKeys
           diagnose = container.diagnose(source: selection.source)
           targets = []
           request = request(selection:, options:)
+          rotation = rotation_statuses(diagnose:, selection:, options:, request:)
           checks = diagnose.env_file(loaded: @context.env_file) +
                    analytics_checks(diagnose:, settings: settings(options)) +
                    diagnose.secrets(request:) +
+                   diagnose.rotation(statuses: rotation, request:, unknown_fails: unknown_age_fails?(options)) +
                    project_checks(diagnose:, selection:, options:, targets:) +
                    policy_checks(diagnose:, selection:, options:, request:, targets:) +
                    toolchain_checks(diagnose:, options:, targets:)
@@ -33,7 +35,7 @@ module SecureKeys
           report = Domain::Diagnostics::Report.new(checks:)
 
           if options[:format] == 'json'
-            Presenters::DiagnosticsJson.new(out:).render(context: context(selection), report:)
+            Presenters::DiagnosticsJson.new(out:).render(context: context(selection), report:, rotation:)
           else
             Presenters::DiagnosticsReport.new(out:).render(heading: heading(selection), report:)
           end
@@ -77,6 +79,16 @@ module SecureKeys
           diagnose.project_skipped(reason: e.message, status: :fail)
         end
 
+        # How old each secret is, when one has a maximum age (an invalid policy adds no cap; the
+        # Organization policy group reports it)
+        def rotation_statuses(diagnose:, selection:, options:, request:)
+          diagnose.rotation_statuses(request:, schedule: rotation_schedule(selection, readable_policy(options)))
+        end
+
+        def unknown_age_fails?(options)
+          readable_policy(options)&.rotation&.unknown_fails? || false
+        end
+
         # An invalid policy is reported by the Organization policy group
         def readable_policy(options)
           policy(options)
@@ -89,7 +101,14 @@ module SecureKeys
           policy = policy(options)
           return [] unless policy
 
-          facts = PolicyFacts.doctor(selection:, names: diagnose.names(request:), analytics: analytics_enabled?, targets:)
+          names = diagnose.names(request:)
+          facts = PolicyFacts.doctor(
+            selection:,
+            names:,
+            analytics: analytics_enabled?,
+            targets:,
+            rotation_limits: names && rotation_schedule(selection, policy).limits(names)
+          )
           diagnose.policy(policy:, facts:)
         rescue Domain::Policy::InvalidPolicy => e
           diagnose.policy_invalid(message: e.message)

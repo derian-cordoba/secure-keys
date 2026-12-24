@@ -154,6 +154,57 @@ describe(SecureKeys::Application::Diagnose) do
     end
   end
 
+  # MARK: rotation
+
+  describe('#rotation') do
+    let(:now) { Time.utc(2026, 12, 24) }
+
+    def status(name, days, max: 90 * 86_400)
+      SecureKeys::Domain::Rotation::Schedule.new(default: max).assess(name:, changed_at: days && (now - (days * 86_400)), now:)
+    end
+
+    def rotation(statuses, backend: 'keychain', unknown_fails: false)
+      diagnose.rotation(statuses:, request: request(environment: 'production', backend:), unknown_fails:)
+    end
+
+    it('should pass, warn ahead and fail overdue secrets, with the way to rotate them') do
+      checks = rotation([status('apiKey', 30), status('mapsKey', 80), status('sentryDsn', 100)])
+
+      expect(checks.map { |check| [check.group, check.status, check.label, check.detail] }).to(
+        eq(
+          [
+            ['Rotation', :pass, 'apiKey', 'changed 30 days ago (2026-11-24), rotate within 60 days'],
+            ['Rotation', :warn, 'mapsKey', 'due in 10 days: changed 80 days ago (2026-10-05), max 90 days'],
+            ['Rotation', :fail, 'sentryDsn', 'overdue by 10 days: changed 100 days ago (2026-09-15), max 90 days']
+          ]
+        )
+      )
+      expect(checks.last.fix.to_h).to(eq(kind: :rotate_secret, details: { name: 'sentryDsn', environment: 'production' }))
+    end
+
+    it('should skip a secret whose store keeps no date, unless the policy requires one') do
+      skipped = rotation([status('apiKey', nil)], backend: 'environment').first
+      failed = rotation([status('apiKey', nil)], backend: 'environment', unknown_fails: true).first
+
+      expect([skipped.status, skipped.detail]).to(eq([:skip, 'age unknown: environment variables keep no change date']))
+      expect([failed.status, failed.fix.kind]).to(eq(%i[fail policy_rotation_unknown]))
+    end
+
+    it('should say a secret changed today, and one with no limit') do
+      expect(rotation([status('apiKey', 0)]).first.detail).to(eq('changed just now (2026-12-24 00:00 UTC), rotate within 90 days'))
+      expect(rotation([status('apiKey', 75.0 / 86_400, max: 60)]).first.detail).to(eq('overdue by 15 seconds: changed 1 minute 15 seconds ago (2026-12-23 23:58 UTC), max 1 minute'))
+      unlimited = SecureKeys::Domain::Rotation::Schedule.new(keys: { 'other' => 30 }).assess(name: 'apiKey', changed_at: now - 86_400, now:)
+      expect(rotation([unlimited]).first.detail).to(eq('changed 1 day ago (2026-12-23) (no max age)'))
+    end
+
+    it('should read each age through the source, for the names of the request') do
+      allow(source).to(receive(:changed_at).and_return(now))
+      statuses = diagnose.rotation_statuses(request: request(names: %w[apiKey]), schedule: SecureKeys::Domain::Rotation::Schedule.new(default: 90))
+
+      expect(statuses.map(&:name)).to(eq(['apiKey']))
+    end
+  end
+
   # MARK: project
 
   describe('#project') do

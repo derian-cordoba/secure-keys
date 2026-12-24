@@ -5,6 +5,7 @@ require_relative 'rules/analytics_rule'
 require_relative 'rules/forbidden_names_rule'
 require_relative 'rules/generation_rule'
 require_relative 'rules/source_rule'
+require_relative 'rules/rotation_rule'
 require_relative 'rules/version_rule'
 
 module SecureKeys
@@ -16,7 +17,7 @@ module SecureKeys
       # security team protects (CODEOWNERS).
       class OrganizationPolicy
         VERSIONS = [1].freeze
-        SECTIONS = %w[version sources secrets generation analytics secure_keys].freeze
+        SECTIONS = %w[version sources secrets generation analytics rotation secure_keys].freeze
 
         # @param data [Hash] the parsed document
         # @param origin [String] where it came from, for messages
@@ -35,7 +36,8 @@ module SecureKeys
               Rules::SourceRule.parse(document['sources']),
               Rules::ForbiddenNamesRule.parse(document['secrets']),
               Rules::GenerationRule.parse(document['generation']),
-              Rules::AnalyticsRule.parse(document['analytics'])
+              Rules::AnalyticsRule.parse(document['analytics']),
+              Rules::RotationRule.parse(document['rotation'])
             ]
           )
         rescue InvalidPolicy => e
@@ -55,6 +57,12 @@ module SecureKeys
         # Whether the build phase must run in Xcode's user script sandbox
         def sandbox_required?
           @rules.any? { |rule| rule.is_a?(Rules::GenerationRule) && rule.sandbox_required? }
+        end
+
+        # The rotation rules: the cap on every secret's age, and how strictly it applies
+        # @return [Rules::RotationRule]
+        def rotation
+          @rules.find { |rule| rule.is_a?(Rules::RotationRule) } || Rules::RotationRule.new
         end
 
         # @param facts [Facts]

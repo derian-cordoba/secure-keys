@@ -95,6 +95,12 @@ expect_refusal "analytics: analytics can't be turned on" \
   "${secure_keys[@]}" source phase --format xcodegen --target EnterpriseApp --strict
 
 copy=$(fresh_copy)
+perl -0pi -e 's/(role: enterprise-app-ci\n(?:.*\n)*?    rotation:\n      max_age: )90d/${1}1y/' "$copy/.secure-keys.yml"
+expect_refusal "rotation.max_age: a project can't allow older secrets than the organization" \
+  "rotation max_age is above the organization's 180d: apiKey (365d), mapsKey (365d), sentryDsn (365d)" \
+  "${secure_keys[@]}" source --env staging --redacted --output Generated.swift
+
+copy=$(fresh_copy)
 sed -i.bak 's/minimum_version: .*/minimum_version: 99.0.0/' "$copy/.secure-keys-policy.yml"
 expect_refusal "secure_keys.minimum_version: an old secure-keys is refused" \
   "secure-keys 99.0.0 or later is required" \

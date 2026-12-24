@@ -50,6 +50,52 @@ describe(SecureKeys::Application::GenerateSource) do
     expect(writer).not_to(have_received(:write))
   end
 
+  describe('with a maximum age') do
+    let(:now) { Time.utc(2026, 12, 24) }
+    let(:use_case) do
+      described_class.new(
+        source:,
+        cipher_factory: -> { SecureKeys::Infrastructure::Encryption::AesGcm.new },
+        renderer:,
+        writer:,
+        inspector:,
+        clock: -> { now }
+      )
+    end
+
+    before(:each) do
+      allow(source).to(receive(:changed_at)) { |name:| { 'apiKey' => now - (120 * 86_400), 'github-token' => now - (5 * 86_400) }[name] }
+    end
+
+    def rotating(enforced: false, policy: nil, keys: {})
+      rotation = SecureKeys::Application::RotationRequest.new(schedule: SecureKeys::Domain::Rotation::Schedule.new(default: 90 * 86_400, keys:), enforced:)
+      SecureKeys::Application::SourceRequest.new(identifier: 'keys', delimiter: ',', names: nil, server_only: [], allow_production: false, policy:, rotation:)
+    end
+
+    it('should return each secret\'s age and still write the file') do
+      result = use_case.call(request: rotating, output: 'x')
+
+      expect(result.rotation.map { |status| [status.name, status.state, status.age / 86_400] }).to(eq([['apiKey', :overdue, 120], ['github-token', :ok, 5]]))
+      expect(writer).to(have_received(:write))
+    end
+
+    it('should fail before reading any value when the policy enforces ages in the build') do
+      policy = SecureKeys::Domain::Policy::OrganizationPolicy.parse(data: { 'version' => 1, 'rotation' => { 'enforce' => 'build' } }, origin: 'org.yml')
+
+      expect { use_case.call(request: rotating(enforced: true, policy:), output: 'x') }
+        .to(raise_error(SecureKeys::Domain::Policy::PolicyViolation, 'The organization policy (org.yml) forbids this: secrets are past their rotation date: apiKey (120 days old, max 90 days)'))
+      expect(source).not_to(have_received(:fetch).with(key: 'apiKey'))
+      expect(writer).not_to(have_received(:write))
+    end
+
+    it('should refuse a project limit above the organization\'s cap') do
+      policy = SecureKeys::Domain::Policy::OrganizationPolicy.parse(data: { 'version' => 1, 'rotation' => { 'max_age' => '180d' } }, origin: 'org.yml')
+
+      expect { use_case.call(request: rotating(policy:, keys: { 'github-token' => 365 * 86_400 }), output: 'x') }
+        .to(raise_error(SecureKeys::Domain::Policy::PolicyViolation, /rotation max_age is above the organization's 180d: github-token \(365d\)/))
+    end
+  end
+
   it('should write the rendered source to the output path') do
     use_case.call(request:, output: 'out/Secrets.swift')
 
@@ -57,7 +103,7 @@ describe(SecureKeys::Application::GenerateSource) do
   end
 
   it('should return the Swift property names it generated') do
-    expect(use_case.call(request:, output: 'x').to_h).to(eq(names: %w[apiKey githubToken], written: true))
+    expect(use_case.call(request:, output: 'x').to_h).to(eq(names: %w[apiKey githubToken], written: true, rotation: []))
   end
 
   it('should encrypt every secret with its own key') do
@@ -157,7 +203,7 @@ describe(SecureKeys::Application::GenerateSource) do
       content = File.read(output)
       File.utime(Time.at(0), Time.at(0), output)
 
-      expect(generate.to_h).to(eq(names: %w[apiKey githubToken], written: false))
+      expect(generate.to_h).to(eq(names: %w[apiKey githubToken], written: false, rotation: []))
       expect(File.read(output)).to(eq(content))
       expect(File.mtime(output)).to(eq(Time.at(0)))
     end

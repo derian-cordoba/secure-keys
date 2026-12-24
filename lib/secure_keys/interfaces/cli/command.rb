@@ -3,6 +3,7 @@ require_relative 'options'
 require_relative 'settings'
 require_relative 'secret_selection'
 require_relative 'policy_facts'
+require_relative '../../domain/rotation/schedule'
 require_relative '../../support/logger'
 require_relative '../../errors'
 
@@ -83,6 +84,22 @@ module SecureKeys
         return @policy if defined?(@policy)
 
         @policy = container.policy_file(path: options[:policy]).load
+      end
+
+      # Each secret's maximum age: the environment's rotation:, capped by the organization policy
+      # @param policy [Domain::Policy::OrganizationPolicy, nil]
+      # @return [Domain::Rotation::Schedule]
+      def rotation_schedule(selection, policy)
+        settings = selection.environment&.rotation
+        Domain::Rotation::Schedule.new(default: settings&.max_age, keys: settings&.keys || {}, cap: policy&.rotation&.max_age)
+      end
+
+      # Whether any environment, or the organization policy, sets a maximum age: the build phase
+      # then records the inventory
+      def rotation_configured?(options)
+        repository = container.environment_repository
+        configured = repository.exists? && repository.environment_names.any? { |name| repository.get(name:).rotation }
+        configured || !policy(options)&.rotation&.max_age.nil?
       end
 
       # Whether .secure-keys.yml turns analytics on

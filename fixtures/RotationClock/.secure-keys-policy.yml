@@ -1,0 +1,8 @@
+# The organization's side of the schedule: no project may allow more than 3 minutes, every source
+# must record when a value changed, and an overdue secret fails the build, not only doctor.
+version: 1
+
+rotation:
+  max_age: 3min
+  unknown_age: fail
+  enforce: build

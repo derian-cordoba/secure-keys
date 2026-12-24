@@ -429,8 +429,10 @@ jobs:
       - name: "[build] Staging reads Vault inside the script sandbox, with --strict"
         run: make staging SECURE_KEYS="$SECURE_KEYS"
 
-      - name: "[build] the phase wrote the generated file"
-        run: test -f .secure-keys/Generated/SecureKeys.swift && echo "✓ SecureKeys.swift generated"
+      - name: "[build] the phase wrote the generated file and the inventory, inside the sandbox"
+        run: |
+          test -f .secure-keys/Generated/SecureKeys.swift && echo "✓ SecureKeys.swift generated"
+          ruby -rjson -e 'inventory = JSON.parse(File.read(".secure-keys/inventory.json")); abort("unexpected inventory") unless inventory["configuration"] == "Staging" && inventory["secrets"].length == 3; puts "✓ inventory.json records #{inventory["secrets"].length} secrets"'
 
       - name: "[build] a build with the sandbox off is refused by the policy"
         run: |
