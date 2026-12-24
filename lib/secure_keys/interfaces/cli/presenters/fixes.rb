@@ -46,6 +46,15 @@ module SecureKeys
             "secure-keys source install --target #{details[:target] || '<target>'} #{details[:level] == 'strict' ? '--strict' : '--redacted'}"
           when :policy_analytics_off then 'Turn analytics off: enabled: false under analytics: in .secure-keys.yml'
           when :policy_analytics_on then 'secure-keys analytics init, then enabled: true under analytics: in .secure-keys.yml'
+          when :rotate_secret
+            "Get a new value from its provider, then secure-keys keys rotate #{details[:name]}#{" --env #{details[:environment]}" if details[:environment]} " \
+            '(it shows where to change it for a secret manager); revoke the old value once builds with the new one ship'
+          when :rotate_secrets then "Rotate #{Array(details[:names]).join(', ')} (secure-keys doctor shows how), then build again"
+          when :policy_rotation_max_age
+            "Lower max_age under rotation: in .secure-keys.yml to #{details[:max_age]} or less for #{Array(details[:names]).join(', ')}"
+          when :policy_rotation_unknown
+            "Read #{Array(details[:names]).join(', ')} from a source that records when a value changes (keychain, aws, vault KV v2 or 1password), " \
+            'as the organization policy requires'
           when :policy_upgrade then "Upgrade secure-keys to #{details[:version]} or later (brew upgrade secure-keys, or bundle update secure-keys)"
           when :check_secret_command
             "Run the environment's command: from .secure-keys.yml in a terminal with the secret's name to see why " \

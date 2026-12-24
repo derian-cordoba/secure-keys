@@ -50,4 +50,13 @@ describe(SecureKeys::Infrastructure::Secrets::VaultSource) do
     expect { described_class.new(settings:, env: {}).fetch(key: 'apiKey') }
       .to(raise_error(SecureKeys::Domain::SecretUnavailable, 'Vault secret secret/mobile: set address: under vault:, or export VAULT_ADDR'))
   end
+
+  it('should give every name the date of the current version, from the same call') do
+    allow(client).to(receive(:get).and_return('data' => { 'data' => data, 'metadata' => { 'created_time' => '2026-09-01T00:00:00Z' } }))
+    store = source
+
+    expect(store.changed_at(name: 'apiKey')).to(eq(Time.utc(2026, 9, 1)))
+    expect(store.fetch(key: 'apiKey')).to(eq('api-value-123'))
+    expect(client).to(have_received(:get).once)
+  end
 end

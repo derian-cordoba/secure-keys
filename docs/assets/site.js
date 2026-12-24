@@ -31,6 +31,7 @@
       { path: 'generators.html', label: 'Tuist and XcodeGen' },
       { path: 'ci.html', label: 'GitLab CI and Bitrise' },
       { path: 'policy.html', label: 'Organization policy' },
+      { path: 'rotation.html', label: 'Key rotation' },
       { path: 'best-practices.html', label: 'Best practices' },
     ] },
     { title: 'Reference', items: [

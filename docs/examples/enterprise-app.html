@@ -94,7 +94,12 @@ generation:
   script_sandboxing: required
   redaction: strict
 
-analytics: forbidden</code></pre></div>
+analytics: forbidden
+
+rotation:
+  max_age: 180d
+  unknown_age: fail
+  enforce: doctor</code></pre></div>
 <div class="table-wrap"><table>
   <thead><tr><th>Rule</th><th>What in the project satisfies it</th></tr></thead>
   <tbody>
@@ -103,6 +108,7 @@ analytics: forbidden</code></pre></div>
     <tr><td><code>generation.script_sandboxing</code></td><td><code>ENABLE_USER_SCRIPT_SANDBOXING = YES</code> everywhere. The phase lists <code>.secure-keys-policy.yml</code> as an input, because the sandbox denies the phase any file it doesn't declare</td></tr>
     <tr><td><code>generation.redaction</code></td><td>The phase runs <code>source --redacted</code>, and every configuration has <code>-Werror DeprecatedDeclaration</code></td></tr>
     <tr><td><code>analytics</code></td><td>No <code>analytics:</code> section</td></tr>
+    <tr><td><code>rotation</code></td><td>Staging and Release set <code>max_age: 90d</code>, and the Sentry DSN <code>180d</code>. Every source records when a value changed, and the phase declares the inventory</td></tr>
   </tbody>
 </table></div>
 
@@ -118,6 +124,7 @@ analytics: forbidden</code></pre></div>
   ✓ generation.redaction: the phase must be installed with --strict
   ✓ generation.redaction: a project generator gets the same rule
   ✓ analytics: analytics can't be turned on
+  ✓ rotation.max_age: a project can't allow older secrets than the organization
   ✓ secure_keys.minimum_version: an old secure-keys is refused
   ✓ a typo in the policy is an error, never a rule turned off
   ✓ SECURE_KEYS_POLICY must name a file that exists
@@ -143,7 +150,7 @@ The committed setup follows every rule
 </ol>
 
 <h2 id="ci">In CI</h2>
-<p><code>ci/release.yml</code> builds Staging and Release with <code>id-token: write</code>. It checks out the security team's policy repository and copies the policy over <code>.secure-keys-policy.yml</code>, so a change to the app's copy can't loosen it. It copies the file rather than setting <code>SECURE_KEYS_POLICY</code>, because the sandboxed build phase can read only the files it lists. <code>doctor</code> runs before the build, so a broken rule fails in seconds, with its fix.</p>
+<p><code>ci/release.yml</code> builds Staging and Release with <code>id-token: write</code>. It checks out the security team's policy repository and copies the policy over <code>.secure-keys-policy.yml</code>, so a change to the app's copy can't loosen it. It copies the file rather than setting <code>SECURE_KEYS_POLICY</code>, because the sandboxed build phase can read only the files it lists. <code>doctor</code> runs before the build, so a broken rule or an overdue key fails in seconds, with its fix. Each build's <a href="../rotation.html#inventory">secrets inventory</a> is kept as an artifact.</p>
 <div class="code"><div class="code-title"><span>ci/release.yml</span></div><pre><code data-lang="yaml">permissions:
   contents: read
   id-token: write   # the OIDC token Vault and AWS trust

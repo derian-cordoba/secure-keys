@@ -5,7 +5,7 @@ describe('secure-keys keys') do
 
   it('should print the keys help') do
     expected_help = [
-      'Usage: secure-keys keys <add|list|remove> [name] [--options]',
+      'Usage: secure-keys keys <add|list|rotate|remove> [name] [--options]',
       '',
       '-h, --help                       Show help for the keys command',
       '-e, --env NAME                   Environment from .secure-keys.yml (default: $SECURE_KEYS_ENV)',
@@ -15,13 +15,15 @@ describe('secure-keys keys') do
       '',
       'Subcommands:',
       'add <name>        Store a secret; the value is read from a hidden prompt or stdin',
-      'list              List secret names and whether each has a stored value',
+      'list              List secret names, and when each value last changed',
+      'rotate <name>     Replace a value with a new one; for a secret manager, show where to change it',
       'remove <name>     Delete a secret and drop it from the name list',
       '',
       'Examples:',
       'secure-keys keys add apiKey',
       'pbpaste | secure-keys keys add apiKey --update',
       'secure-keys keys list --env development',
+      'secure-keys keys rotate apiKey --env development',
       'secure-keys keys remove apiKey'
     ]
 

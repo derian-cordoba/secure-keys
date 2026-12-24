@@ -33,6 +33,14 @@ module SecureKeys
           raise Domain::SecretUnavailable, "Error fetching the key: #{key} from Keychain."
         end
 
+        # When +name+'s value last changed, from its Keychain item, without reading the value
+        # @return [Time, nil] nil when there is no item, or its date can't be read
+        def changed_at(name:)
+          @framework.modified_at(service: name, account: @identifier)
+        rescue StandardError
+          nil
+        end
+
         # Where +name+'s value would come from, without reading it
         # @return [Domain::SecretLocation]
         def locate(name:)

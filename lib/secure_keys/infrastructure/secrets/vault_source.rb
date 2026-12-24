@@ -46,6 +46,15 @@ module SecureKeys
           Domain::SecretLocation.new(found: false, where: nil, tried: [e.message])
         end
 
+        # When the secret's current version was created (KV v2); every name in it shares that date
+        # @return [Time, nil] nil for KV v1, which keeps no date, or when the secret can't be read
+        def changed_at(name: nil) # rubocop:disable Lint/UnusedMethodArgument -- one date for every name
+          values
+          @created_at
+        rescue Domain::SecretUnavailable
+          nil
+        end
+
         # For headings: "Vault secret/mobile/ios/production"
         def label
           "Vault #{@settings.location}"
@@ -69,7 +78,9 @@ module SecureKeys
 
         def read
           token = tokens.fetch
-          Vault::KvReader.new(client:).read(settings: @settings, token:)
+          secret = Vault::KvReader.new(client:).secret(settings: @settings, token:)
+          @created_at = secret.created_at
+          secret.values
         rescue Vault::Failure => e
           raise Domain::SecretUnavailable, "Vault refused #{@settings.location} with #{tokens.origin} (#{e.message})"
         end

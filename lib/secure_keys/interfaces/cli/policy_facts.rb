@@ -42,13 +42,15 @@ module SecureKeys
       # `doctor`: the project-wide facts, then each inspected target's build settings
       # @param targets [Array<Infrastructure::Diagnostics::TargetFacts>]
       # @return [Hash{String, nil => Domain::Policy::Facts}]
-      def doctor(selection:, names:, analytics:, targets:)
+      # @param rotation_limits [Hash{String => Integer}, nil] the project's max age per secret
+      def doctor(selection:, names:, analytics:, targets:, rotation_limits: nil)
         project = Domain::Policy::Facts.new(
           backend: selection.backend,
           ci: selection.ci?,
           names:,
           analytics:,
-          version: SecureKeys::VERSION
+          version: SecureKeys::VERSION,
+          rotation_limits:
         )
 
         { nil => project }.merge(

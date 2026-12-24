@@ -23,6 +23,8 @@ environments:
       - apiKey
       - mapsKey
       - sentryDsn
+    rotation:
+      max_age: 90d
 
   # Release: AWS Secrets Manager, one JSON secret. CI assumes the role with the job's OIDC
   # token, so no AWS keys live in CI settings.
@@ -36,3 +38,8 @@ environments:
       - apiKey
       - mapsKey
       - sentryDsn
+    # Rotated every quarter; the Sentry DSN only identifies the project, so twice a year
+    rotation:
+      max_age: 90d
+      keys:
+        sentryDsn: 180d

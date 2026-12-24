@@ -36,6 +36,7 @@ module SecureKeys
         # @param redacted [Boolean] generate `SecureKeys.Secret` values (`source --redacted`)
         # @param strict [Boolean] add STRICT_FLAGS to OTHER_SWIFT_FLAGS
         # @param analytics [Boolean] analytics is on in .secure-keys.yml, so the phase writes the ID map
+        # @param inventory [Boolean] a secret has a maximum age, so the phase writes the inventory
         # @param formatter [#call] formats an Xcode 27 project like Xcode (see Projects::XcodebuildFormatter)
         def initialize(
           project_path:,
@@ -47,6 +48,7 @@ module SecureKeys
           redacted: false,
           strict: false,
           analytics: false,
+          inventory: false,
           formatter: Projects::XcodebuildFormatter
         )
           @project_path = project_path
@@ -58,6 +60,7 @@ module SecureKeys
           @redacted = redacted
           @strict = strict
           @analytics = analytics
+          @inventory = inventory
           @formatter = formatter
         end
 
@@ -96,6 +99,7 @@ module SecureKeys
             command: @command,
             redacted: @redacted,
             analytics: @analytics,
+            inventory: @inventory,
             config_file: File.exist?(File.join(project_directory, CONFIG_FILE)),
             policy_file: File.exist?(File.join(project_directory, PhaseDefinition::POLICY_FILE))
           )

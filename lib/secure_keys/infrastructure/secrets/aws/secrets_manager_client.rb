@@ -12,6 +12,10 @@ module SecureKeys
         class SecretsManagerClient
           ERROR_LENGTH = 200
 
+          # string: the SecretString, nil when the secret holds binary data;
+          # created_at: when this version was created (its CreatedDate), nil when AWS sends none
+          SecretValue = Data.define(:string, :created_at)
+
           # @param region [String]
           # @param endpoint [String, nil] another endpoint, such as a VPC endpoint or LocalStack
           # @param http [#call] Http::Client
@@ -27,6 +31,13 @@ module SecureKeys
           # @return [String, nil] the secret's SecretString; nil when it holds only binary data
           # @raise [Domain::SecretUnavailable] naming AWS's error type and message, never a value
           def secret_string(secret_id:, credentials:)
+            secret_value(secret_id:, credentials:).string
+          end
+
+          # The current version's value and creation date, from the same GetSecretValue call
+          # @return [SecretValue]
+          # @raise [Domain::SecretUnavailable]
+          def secret_value(secret_id:, credentials:)
             url = @url
             body = JSON.generate('SecretId' => secret_id)
             headers = @signer.sign(
@@ -42,7 +53,8 @@ module SecureKeys
             response = @http.call(url:, headers:, body:)
             raise Domain::SecretUnavailable, "AWS Secrets Manager refused #{secret_id} with #{credentials.origin} (#{error(response)})" unless response.success?
 
-            JSON.parse(response.body)['SecretString']
+            data = JSON.parse(response.body)
+            SecretValue.new(string: data['SecretString'], created_at: data['CreatedDate'].is_a?(Numeric) ? Time.at(data['CreatedDate']).utc : nil)
           rescue JSON::ParserError
             # The parser's message would quote the response, which holds the values
             raise Domain::SecretUnavailable, "AWS Secrets Manager answered #{secret_id} with something other than JSON"

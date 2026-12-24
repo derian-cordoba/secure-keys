@@ -19,7 +19,7 @@ module SecureKeys
         # @param settings [Domain::Environments::AwsSettings]
         # @param env [Hash] for the region and credentials
         # @param credentials [#fetch] Aws::CredentialChain, built from the settings by default
-        # @param client [#secret_string] Aws::SecretsManagerClient, built for the region by default
+        # @param client [#secret_value] Aws::SecretsManagerClient, built for the region by default
         def initialize(settings:, env: ENV, credentials: nil, client: nil)
           @settings = settings
           @env = env
@@ -53,6 +53,15 @@ module SecureKeys
           Domain::SecretLocation.new(found: false, where: nil, tried: [e.message])
         end
 
+        # When the secret's current version was created: every name in it shares that date
+        # @return [Time, nil] nil when the secret can't be read
+        def changed_at(name: nil) # rubocop:disable Lint/UnusedMethodArgument -- one date for every name
+          values
+          @created_at
+        rescue Domain::SecretUnavailable
+          nil
+        end
+
         # For headings: "AWS Secrets Manager mobile/ios/production"
         # @return [String]
         def label
@@ -76,7 +85,9 @@ module SecureKeys
         end
 
         def read
-          text = client.secret_string(secret_id: @settings.secret, credentials: credentials.fetch)
+          secret = client.secret_value(secret_id: @settings.secret, credentials: credentials.fetch)
+          @created_at = secret.created_at
+          text = secret.string
           raise Domain::SecretUnavailable, "#{describe} holds binary data; store the secrets as a JSON object of names and values" if text.nil?
 
           parsed = JSON.parse(text)

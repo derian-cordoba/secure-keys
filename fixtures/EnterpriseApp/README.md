@@ -19,7 +19,8 @@ CI holds no secret values and no long-lived credentials. The policy makes sure i
 5. [How the project follows the policy](#how-the-project-follows-the-policy)
 6. [Protecting the policy](#protecting-the-policy)
 7. [In CI](#in-ci)
-8. [Files](#files)
+8. [Rotating a key](#rotating-a-key)
+9. [Files](#files)
 
 ## Requirements
 
@@ -46,6 +47,11 @@ generation:
 
 analytics: forbidden            # until the privacy review approves it
 
+rotation:
+  max_age: 180d                 # no secret older than six months
+  unknown_age: fail             # every source must say when a value changed
+  enforce: doctor               # doctor blocks the release; builds only warn
+
 secure_keys:
   minimum_version: 3.5.0
 ```
@@ -68,6 +74,7 @@ Breaking each rule of .secure-keys-policy.yml
   ✓ generation.redaction: the phase must be installed with --strict
   ✓ generation.redaction: a project generator gets the same rule
   ✓ analytics: analytics can't be turned on
+  ✓ rotation.max_age: a project can't allow older secrets than the organization
   ✓ secure_keys.minimum_version: an old secure-keys is refused
   ✓ a typo in the policy is an error, never a rule turned off
   ✓ SECURE_KEYS_POLICY must name a file that exists
@@ -119,6 +126,7 @@ secure-keys source install --target EnterpriseApp --strict \
 | `generation.script_sandboxing` | `ENABLE_USER_SCRIPT_SANDBOXING = YES` in every configuration. The phase lists `.secure-keys-policy.yml` as an input, since the sandbox denies the phase any file it doesn't declare |
 | `generation.redaction` | The phase runs `source --redacted`, and every configuration has `-Werror DeprecatedDeclaration`. `APIClient` calls `reveal()` only where the key goes into a header |
 | `analytics` | `.secure-keys.yml` has no `analytics:` section |
+| `rotation` | Staging and Release set `max_age: 90d`, and the Sentry DSN `180d`. The Keychain, Vault KV v2 and AWS all record when a value changed. The phase declares `.secure-keys/inventory.json` as an output |
 
 > [!IMPORTANT]
 > Commit `.secure-keys-policy.yml` before running `source install`. The phase lists the policy as an input only when the file exists. If you add the policy to a project that already has the phase, run `install` again. `doctor` reports a phase that is missing the input.
@@ -132,7 +140,19 @@ A policy is only as strong as the review of changes to it. Choose one of these:
 
 ## In CI
 
-`ci/release.yml` builds Staging and Release on GitHub Actions with `id-token: write`. secure-keys gets the job's OIDC token, logs in to Vault with the `enterprise-app-ci` JWT role, and assumes the AWS role. `doctor` runs first, so a broken rule fails in seconds, with its fix, instead of halfway through the build.
+`ci/release.yml` builds Staging and Release on GitHub Actions with `id-token: write`. secure-keys gets the job's OIDC token, logs in to Vault with the `enterprise-app-ci` JWT role, and assumes the AWS role. `doctor` runs first, so a broken rule or an overdue key fails in seconds, with its fix, instead of halfway through the build.
+
+Each build writes `.secure-keys/inventory.json`: the configuration, the app's version and build, and each secret's name, change date and limit, never a value. The workflow keeps it as an artifact, so when a key is rotated you can tell which releases still carry the old one.
+
+## Rotating a key
+
+`make doctor ENV=staging` shows each secret's age in its *Rotation* group. To rotate one, get a new value from the provider, then:
+
+- **Debug (Keychain):** run `secure-keys keys rotate apiKey --env development`.
+- **Staging (Vault):** run `vault kv patch -mount=secret mobile/enterprise-app/staging apiKey=-`, which reads the value from stdin. `secure-keys keys rotate apiKey --env staging` prints this command.
+- **Release (AWS):** edit the secret in the console, or put a new version from a file. `secure-keys keys rotate apiKey --env production` shows how.
+
+Revoke the old value at the provider once builds with the new one have shipped.
 
 ## Files
 

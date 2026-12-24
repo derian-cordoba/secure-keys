@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en" data-root=".">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Key rotation · secure-keys</title>
+<meta name="description" content="How old each secret is, from the date its store records: doctor fails an overdue key, the build warns, keys rotate replaces one, and an inventory records what each build embedded.">
+<meta property="og:title" content="Key rotation · secure-keys">
+<meta property="og:description" content="How old each secret is, from the date its store records: doctor fails an overdue key, the build warns, keys rotate replaces one, and an inventory records what each build embedded.">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d10" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23121418'/%3E%3Cpath d='M14 10.5a5.5 5.5 0 0 0 0 11z' fill='%2319c39a'/%3E%3Cpath d='M15.4 10.5a5.5 5.5 0 0 1 0 11z' fill='%23f7f6f2'/%3E%3Crect x='20.6' y='15' width='6.4' height='2' rx='1' fill='%23f7f6f2'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;family=Instrument+Serif:ital@0;1&amp;display=swap">
+<link rel="stylesheet" href="./assets/site.css">
+<script>try { var t = localStorage.getItem('sk-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body data-page="rotation.html">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="bar">
+    <button class="icon-btn menu-btn" type="button" aria-label="Open the documentation menu" aria-expanded="false" aria-controls="sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <a class="brand" href="./index.html"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M14 10.5a5.5 5.5 0 0 0 0 11z" fill="#19c39a"/><path d="M15.4 10.5a5.5 5.5 0 0 1 0 11z" fill="var(--paper)"/><rect x="20.6" y="15" width="6.4" height="2" rx="1" fill="var(--paper)"/><rect x="23.4" y="16" width="2" height="4" rx="1" fill="var(--paper)"/></svg><span>secure-keys</span><span class="pill" data-version></span></a>
+    <nav aria-label="Primary">
+      <a href="./how-it-works.html" data-section="docs">Docs</a>
+      <a href="./examples/index.html" data-section="examples">Examples</a>
+      <a href="./recipes.html">Recipes</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+    <button class="icon-btn theme-btn" type="button" aria-label="Switch color theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+  </div>
+</header>
+<div class="layout">
+  <aside class="sidebar" id="sidebar" aria-label="Documentation">
+    <noscript><a href="./index.html">Overview</a> · <a href="./how-it-works.html">How it works</a> · <a href="./examples/index.html">Examples</a> · <a href="./reference.html">Reference</a></noscript>
+  </aside>
+  <main id="main" class="content">
+    <article class="article">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">secure-keys</a><span aria-hidden="true">/</span><span>Guides</span></nav>
+<span class="eyebrow">Guides</span>
+<h1>Key <em>rotation</em></h1>
+<p class="lede">Assume a key shipped in an app will leak eventually, and rotate it on a schedule. secure-keys tracks how old each value is, from the date its store records when the value last changed, without reading the value. <code>doctor</code> fails an overdue key, the build warns, and an inventory records what each build embedded.</p>
+
+<div class="grid two">
+  <a class="card" href="#limits"><h3>Set a maximum age</h3><p>Per environment, per secret, capped by the organization.</p></a>
+  <a class="card" href="#dates"><h3>Where ages come from</h3><p>The Keychain, AWS, Vault and 1Password record them.</p></a>
+  <a class="card" href="#rotate"><h3>Rotate a key</h3><p><code>keys rotate</code>, or where to change it in a manager.</p></a>
+  <a class="card" href="#inventory"><h3>The inventory</h3><p>Which build carries which secret, and how old it was.</p></a>
+</div>
+
+<h2 id="limits">Set a maximum age</h2>
+<div class="code"><div class="code-title"><span>.secure-keys.yml</span></div><pre><code data-lang="yaml">environments:
+  production:
+    source: aws
+    aws:
+      secret: mobile/ios/production
+    keys: [apiKey, mapsKey, sentryDsn]
+    rotation:
+      max_age: 90d          # every secret of the environment
+      keys:
+        sentryDsn: 180d     # one secret's own limit</code></pre></div>
+<p>The <a href="policy.html">organization policy</a> can cap every secret, and that cap applies to projects without <code>rotation:</code> too. A project limit above it is refused.</p>
+<div class="code"><div class="code-title"><span>.secure-keys-policy.yml</span></div><pre><code data-lang="yaml">rotation:
+  max_age: 180d
+  unknown_age: fail    # a secret whose source keeps no date fails
+  enforce: doctor      # or build, to fail builds too</code></pre></div>
+
+<h3 id="units">Writing a limit</h3>
+<p>A limit is a whole number followed by a unit. Letter case and a space before the unit don't matter (<code>90D</code>, <code>90 d</code>):</p>
+<div class="table-wrap"><table>
+  <thead><tr><th><code>max_age</code></th><th>Means</th><th>Due soon from</th><th>Overdue after</th></tr></thead>
+  <tbody>
+    <tr><td><code>1min</code></td><td>1 minute</td><td>45 seconds</td><td>60 seconds</td></tr>
+    <tr><td><code>30min</code></td><td>30 minutes</td><td>22 minutes 30 seconds</td><td>30 minutes</td></tr>
+    <tr><td><code>12h</code></td><td>12 hours</td><td>9 hours</td><td>12 hours</td></tr>
+    <tr><td><code>7d</code></td><td>7 days</td><td>5 days 6 hours</td><td>7 days</td></tr>
+    <tr><td><code>90d</code>, or the number <code>90</code></td><td>90 days</td><td>76 days</td><td>90 days</td></tr>
+    <tr><td><code>12w</code></td><td>12 weeks (84 days)</td><td>70 days</td><td>84 days</td></tr>
+    <tr><td><code>1y</code></td><td>365 days</td><td>351 days</td><td>365 days</td></tr>
+  </tbody>
+</table></div>
+<ul>
+  <li><strong>Due soon</strong> starts 14 days before the limit, or in its last quarter when the limit is shorter than 56 days. <strong>Overdue</strong> means older than the limit, even by one second.</li>
+  <li><code>min</code> and <code>h</code> are for <a href="#try-it">trying the schedule out</a>. A real key wants days, weeks or years.</li>
+  <li><strong>Refused:</strong> seconds (<code>30s</code>), a bare <code>m</code> (<code>3m</code> could mean minutes or months: write <code>3min</code>, or <code>90d</code> for about three months), fractions (<code>1.5d</code>, so write <code>36h</code>), and zero (<code>0d</code>). Each is a configuration error, never a silent default.</li>
+  <li><strong>The policy's <code>rotation.max_age</code> takes the same values,</strong> and the two are compared exactly: under a <code>180d</code> cap, <code>26w</code> (182 days) is refused and <code>25w</code> (175 days) passes.</li>
+</ul>
+<div class="code"><div class="code-title"><span>.secure-keys.yml</span></div><pre><code data-lang="yaml">rotation:
+  max_age: 90d              # the same as max_age: 90
+  keys:
+    sentryDsn: 26w          # 182 days
+    analyticsKey: 1y
+    pushKey: 36h            # not 1.5d: fractions are refused
+    demoKey: 30min          # only to watch the schedule happen</code></pre></div>
+<p>Ages are reported in words, rounded down: <code>45 seconds</code>, <code>1 minute 3 seconds</code> (minutes keep their seconds under an hour), <code>23 hours</code>, <code>100 days</code>. A value changed less than a day ago also shows the time, in UTC: <code>changed 49 seconds ago (2026-12-24 06:37 UTC)</code>. <code>doctor --format json</code> and the <a href="#inventory">inventory</a> give exact seconds instead: <code>"age_seconds": 2592000, "max_age_seconds": 7776000</code> is 30 days old against a 90-day limit.</p>
+
+<h2 id="dates">Where ages come from</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Source</th><th>The date a value last changed</th></tr></thead>
+  <tbody>
+    <tr><td><code>keychain</code></td><td>The item's modification date. Reading it shows no access prompt</td></tr>
+    <tr><td><code>aws</code></td><td>The current version's <code>CreatedDate</code>, from the same <code>GetSecretValue</code> call</td></tr>
+    <tr><td><code>vault</code></td><td>KV v2's <code>metadata.created_time</code>, from the same read. KV v1 keeps none</td></tr>
+    <tr><td><code>1password</code></td><td>The item's <code>updated_at</code>, from the same <code>op item get</code></td></tr>
+    <tr><td><code>environment</code>, <code>command</code></td><td>None: the age is unknown, and skipped unless the policy says <code>unknown_age: fail</code></td></tr>
+  </tbody>
+</table></div>
+<p>With AWS, Vault and 1Password, the date is the whole secret's or item's, so the names in it share one date.</p>
+
+<h2 id="checks">What happens when a key gets old</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Where</th><th>Due soon (14 days ahead)</th><th>Overdue</th></tr></thead>
+  <tbody>
+    <tr><td><code>doctor</code></td><td>A warning</td><td>A failure, with how to rotate it</td></tr>
+    <tr><td>The build</td><td>A warning (an Xcode build warning in the phase)</td><td>A warning, or a failure with <code>rotation.enforce: build</code></td></tr>
+    <tr><td><code>keys list</code></td><td><code>due in N days</code></td><td><code>overdue: max N days</code></td></tr>
+  </tbody>
+</table></div>
+<div class="code"><div class="code-title"><span>secure-keys doctor --env production</span></div><pre><code>Rotation
+  ✓ apiKey     changed 30 days ago (2026-11-24), rotate within 60 days
+  ! mapsKey    due in 10 days: changed 80 days ago (2026-10-05), max 90
+      → Get a new value from its provider, then secure-keys keys rotate mapsKey --env production …
+  ✗ sentryDsn  overdue by 10 days: changed 190 days ago (2026-06-17), max 180</code></pre></div>
+<p>A build only warns by default, so an old key never blocks a hotfix: let the <code>doctor</code> step in your release job fail instead. <code>doctor --format json</code> adds a <code>rotation</code> list (name, status, <code>changed_at</code>, <code>age_seconds</code>, <code>max_age_seconds</code>) for compliance dashboards.</p>
+
+<h2 id="rotate">Rotate a key</h2>
+<p>Get a new value from the provider first. Then:</p>
+<div class="code"><div class="code-title"><span>Keychain</span></div><pre><code data-lang="bash">secure-keys keys rotate apiKey --env development       # hidden prompt
+pbpaste | secure-keys keys rotate apiKey --env development</code></pre></div>
+<p><code>keys rotate</code> refuses the same value, since rotating means a new one. For a secret manager, it prints where to change the value and how to keep it out of shell history:</p>
+<div class="code"><div class="code-title"><span>secure-keys keys rotate apiKey --env staging</span></div><pre><code>secure-keys reads 'apiKey' from the Vault secret secret/mobile/ios/staging, and doesn't write to it. Change 'apiKey' there; with '=-', vault reads the value from stdin, so it stays out of your shell history:
+  vault kv patch -mount=secret mobile/ios/staging apiKey=-
+The next build reads the new version, and doctor shows its age.</code></pre></div>
+<div class="callout"><strong>Revoke the old value once builds with the new one have shipped.</strong> Apps already installed keep the old value until they update, so give the old key a grace period at the provider, then revoke it. The <a href="#inventory">inventory</a> tells you which releases still carry it.</div>
+
+<h2 id="inventory">The inventory</h2>
+<p>When a secret has a maximum age, each build writes <code>.secure-keys/inventory.json</code>. The file is git-ignored and readable by you only. It never holds a value, or a hash of one:</p>
+<div class="code"><div class="code-title"><span>.secure-keys/inventory.json</span></div><pre><code data-lang="json">{
+  "schema_version": 1,
+  "generated_at": "2026-12-24T05:08:00Z",
+  "environment": "production",
+  "source": "aws",
+  "configuration": "Release",
+  "app": { "bundle_id": "com.acme.EnterpriseApp", "version": "2.4.0", "build": "311" },
+  "secrets": [
+    { "name": "apiKey", "changed_at": "2026-11-24T10:00:00Z", "age_seconds": 2592000, "max_age_seconds": 7776000, "status": "ok" }
+  ]
+}</code></pre></div>
+<p>Keep it as a CI artifact with each release build. When a key is rotated or leaks, the artifacts tell you which app versions carry the old value.</p>
+<div class="code"><div class="code-title"><span>.github/workflows/release.yml</span></div><pre><code data-lang="yaml">- uses: actions/upload-artifact@v4
+  with:
+    name: secrets-inventory
+    path: .secure-keys/inventory.json</code></pre></div>
+<p>Xcode's user script sandbox lets the phase write only the files it declares. <code>source install</code> and <code>source phase</code> declare the inventory when rotation is configured, so install the phase again after adding <code>rotation:</code>. Until then, a sandboxed build skips the file with a warning.</p>
+<p>The <a href="examples/enterprise-app.html">Enterprise policy example</a> builds with all of this: a 180-day cap, 90-day limits, and the inventory kept by its release workflow.</p>
+
+<h2 id="try-it">Watch the schedule in a minute</h2>
+<p>Limits also take hours (<code>12h</code>) and minutes (<code>30min</code>). Those are too short for a real key, but they let you see every state without waiting 90 days. <a href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures/RotationClock"><code>fixtures/RotationClock</code></a> gives <code>apiKey</code> 1 minute and <code>mapsKey</code> 2, under a 3-minute cap with <code>enforce: build</code>. <code>make clock</code> stores random values in your Keychain, checks each state as the clock passes it, and removes them at the end:</p>
+<div class="code"><div class="code-title"><span>make clock</span></div><pre><code>Adding apiKey (max 1 minute) and mapsKey (max 2 minutes) with random values
+  ✓ 0s: both are fresh   apiKey=ok(0s/60s) mapsKey=ok(0s/120s)
+  ✓ 0s: the build passes and records the inventory
+
+The last quarter of apiKey's limit
+  ✓ 47s: apiKey is due soon, mapsKey isn't   apiKey=due_soon(47s/60s) mapsKey=ok(47s/120s)
+  ✓ 47s: the build warns, and still builds
+      apiKey is due for rotation in 13 seconds (limit: 1 minute)
+
+Past apiKey's limit
+  ✓ 63s: apiKey is overdue   apiKey=overdue(63s/60s) mapsKey=ok(63s/120s)
+  ✓ 63s: the policy (enforce: build) fails the build
+      … secrets are past their rotation date: apiKey (1 minute 3 seconds old, max 1 minute)
+
+Rotating apiKey
+  ✓ keys rotate apiKey takes a new value
+  ✓ apiKey is fresh again; mapsKey keeps its age   apiKey=ok(0s/60s) mapsKey=ok(65s/120s)</code></pre></div>
+
+    </article>
+    <nav class="pager" id="pager" aria-label="Previous and next page"></nav>
+  </main>
+  <aside class="toc" id="toc" aria-label="On this page"></aside>
+</div>
+<footer class="site-footer">
+  <div class="bar">
+    <span>secure-keys <span data-version-plain></span> · MIT License</span>
+    <nav aria-label="Footer">
+      <a href="./how-it-works.html">Docs</a>
+      <a href="./examples/index.html">Examples</a>
+      <a href="./security.html">Security</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/CHANGELOG.md">Changelog</a>
+      <a href="https://github.com/derian-cordoba/secure-keys/blob/main/SECURITY.md">Report a vulnerability</a>
+      <a href="https://github.com/derian-cordoba/secure-keys">GitHub</a>
+    </nav>
+  </div>
+</footer>
+<script src="./assets/site.js"></script>
+</body>
+</html>

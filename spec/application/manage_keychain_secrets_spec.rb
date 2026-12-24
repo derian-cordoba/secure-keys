@@ -88,7 +88,8 @@ describe(SecureKeys::Application::ManageKeychainSecrets) do
     store.write(service: 'secure-keys', account: 'secure-keys', value: 'apiKey, githubToken')
     store.write(service: 'apiKey', account: 'secure-keys', value: 'v')
 
-    expect(use_case.list.map(&:to_h)).to(eq([{ name: 'apiKey', stored: true }, { name: 'githubToken', stored: false }]))
+    expect(use_case.list.map { |entry| entry.to_h.except(:changed_at) }).to(eq([{ name: 'apiKey', stored: true }, { name: 'githubToken', stored: false }]))
+    expect(use_case.list.map(&:changed_at)).to(match([be_a(Time), nil]))
   end
 
   it('should list nothing when the name list does not exist') do
@@ -143,7 +144,7 @@ describe(SecureKeys::Application::ManageKeychainSecrets) do
     it('should list the configured names') do
       use_case.add(name: 'apiKey', value: 'v')
 
-      expect(use_case.list.map(&:to_h)).to(eq([{ name: 'apiKey', stored: true }, { name: 'analyticsKey', stored: false }]))
+      expect(use_case.list.map { |entry| entry.to_h.except(:changed_at) }).to(eq([{ name: 'apiKey', stored: true }, { name: 'analyticsKey', stored: false }]))
     end
 
     it('should raise when removing a configured name that has no stored value') do

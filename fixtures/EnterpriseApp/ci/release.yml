@@ -51,3 +51,11 @@ jobs:
           xcodebuild -project EnterpriseApp.xcodeproj -scheme EnterpriseApp \
             -configuration ${{ matrix.configuration }} \
             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+
+      # Which secrets this build embedded and when each last changed (names and dates, no
+      # values): kept with the build, so a rotated key can be traced to the releases that carry it
+      - name: Keep the secrets inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: secrets-inventory-${{ matrix.configuration }}
+          path: .secure-keys/inventory.json

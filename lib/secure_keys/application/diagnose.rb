@@ -2,6 +2,8 @@ require_relative '../domain/environments/environment_configuration'
 require_relative 'diagnostics/configuration_checks'
 require_relative 'diagnostics/policy_checks'
 require_relative 'diagnostics/project_checks'
+require_relative 'diagnostics/rotation_checks'
+require_relative 'assess_rotation'
 require_relative 'diagnostics/secret_checks'
 require_relative 'diagnostics/toolchain_checks'
 
@@ -33,8 +35,11 @@ module SecureKeys
       # @param source [#fetch, #locate] the secret store; #locate never reads a value
       # @param inspector [#detect_type] live-credential patterns
       # @param name_validator [#validate_names!]
-      def initialize(source:, inspector:, name_validator:)
+      # @param clock [#call] the current time, for the secrets' ages
+      def initialize(source:, inspector:, name_validator:, clock: -> { Time.now })
         @secrets = Diagnostics::SecretChecks.new(source:, inspector:, name_validator:)
+        @assess_rotation = AssessRotation.new(source:, clock:)
+        @rotation = Diagnostics::RotationChecks.new
         @project = Diagnostics::ProjectChecks.new
         @toolchain = Diagnostics::ToolchainChecks.new
         @configuration = Diagnostics::ConfigurationChecks.new
@@ -63,6 +68,19 @@ module SecureKeys
 
       # @param policy [Domain::Policy::OrganizationPolicy]
       # @param facts [Hash{String, nil => Domain::Policy::Facts}]
+      # How old each secret is; empty when no secret has a maximum age or the names can't be read
+      # @param schedule [Domain::Rotation::Schedule]
+      # @return [Array<Domain::Rotation::Status>]
+      def rotation_statuses(request:, schedule:)
+        names = names(request:)
+        names ? @assess_rotation.call(names:, schedule:) : []
+      end
+
+      # The Rotation group
+      def rotation(statuses:, request:, unknown_fails: false)
+        @rotation.call(statuses:, request:, unknown_fails:)
+      end
+
       def policy(policy:, facts:)
         @policy.call(policy:, facts:)
       end

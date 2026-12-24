@@ -1,0 +1,15 @@
+# Rotation limits a thousand times shorter than real ones, so the whole schedule plays out in
+# about a minute: a value is due for rotation in the last quarter of its limit (or 14 days
+# before it, whichever is shorter), and overdue once it is older than the limit.
+environments:
+  demo:
+    # A Keychain identifier of its own, so the demo never touches another app's secrets
+    identifier: secure-keys-rotation-clock
+    source: keychain
+    keys:
+      - apiKey
+      - mapsKey
+    rotation:
+      max_age: 1min       # apiKey: due at 45 seconds, overdue after 60
+      keys:
+        mapsKey: 2min     # due at 90 seconds, overdue after 120

@@ -17,6 +17,16 @@ describe(SecureKeys::CLI::Commands::Keys) do
     Dir.mktmpdir('secure_keys_keys_spec') { |dir| Dir.chdir(dir) { example.run } }
   end
 
+  # The log lines of the block, from every level
+  def capture_messages
+    messages = []
+    %i[success error warning message].each do |level|
+      allow(logger).to(receive(level)) { |message:| messages << message }
+    end
+    yield
+    messages
+  end
+
   def keys(*argv, input: '')
     SecureKeys::CLI::App.new(container:, input: StringIO.new(input), out:, err: StringIO.new, env: {})
                         .call(['keys', '--no-env-file', *argv])
@@ -67,7 +77,46 @@ describe(SecureKeys::CLI::Commands::Keys) do
     store.write(service: 'apiKey', account: 'secure-keys', value: 'v')
 
     expect(keys('list')).to(eq(0))
-    expect(out.string).to(eq("apiKey\ngithubToken (no value stored)\n"))
+    expect(out.string).to(match(/\AapiKey       changed just now \(\d{4}-\d\d-\d\d \d\d:\d\d UTC\)\ngithubToken  \(no value stored\)\n\z/))
+  end
+
+  # MARK: rotate
+
+  it('should replace a stored value with a different one, and say to revoke the old one') do
+    keys('add', 'apiKey', input: 'first-value')
+    messages = capture_messages { expect(keys('rotate', 'apiKey', input: "second-value\n")).to(eq(0)) }
+
+    expect(store.items[%w[apiKey secure-keys]]).to(eq('second-value'))
+    expect(messages.join).to(include("Rotated 'apiKey' in the Keychain", "Revoke the old one (set on #{Time.now.utc.strftime('%Y-%m-%d')})"))
+    expect(messages.join).not_to(include('first-value', 'second-value'))
+  end
+
+  it('should refuse the same value, a secret without a value, and one that is not listed') do
+    keys('add', 'apiKey', input: 'same-value')
+    store.write(service: 'secure-keys', account: 'secure-keys', value: 'apiKey,mapsKey')
+
+    expect(capture_messages { expect(keys('rotate', 'apiKey', input: 'same-value')).to(eq(1)) }.join).to(include('is the same as the current one'))
+    expect(capture_messages { expect(keys('rotate', 'mapsKey', input: 'v')).to(eq(1)) }.join).to(include("There is no Keychain value for 'mapsKey'"))
+    expect(capture_messages { expect(keys('rotate', 'otherKey', input: 'v')).to(eq(1)) }.join).to(include("'otherKey' isn't listed under 'secure-keys'"))
+  end
+
+  it('should list how old each value is against its maximum age') do
+    File.write('.secure-keys.yml', <<~YAML)
+      environments:
+        development:
+          identifier: app-dev
+          keys: [apiKey, mapsKey]
+          rotation:
+            max_age: 90d
+    YAML
+    old = FakeKeychainStore.new(clock: -> { Time.now - (100 * 86_400) })
+    old.write(service: 'apiKey', account: 'app-dev', value: 'v')
+    store.items.merge!(old.items)
+    allow(store).to(receive(:modified_at)) { |service:, **| old.modified_at(service:, account: 'app-dev') }
+
+    expect(keys('list', '--env', 'development')).to(eq(0))
+    expect(out.string.lines.first).to(match(/\AapiKey   changed 100 days ago \(\d{4}-\d\d-\d\d\), overdue: max 90 days\n\z/))
+    expect(out.string.lines.last).to(eq("mapsKey  (no value stored)\n"))
   end
 
   it('should remove a secret and exit 1 for an unknown one') do
@@ -80,7 +129,7 @@ describe(SecureKeys::CLI::Commands::Keys) do
 
   it('should print help without a subcommand, and exit 1 for an unknown one') do
     expect(keys).to(eq(0))
-    expect(out.string).to(include('Usage: secure-keys keys <add|list|remove>'))
+    expect(out.string).to(include('Usage: secure-keys keys <add|list|rotate|remove>'))
     expect(keys('nope')).to(eq(1))
   end
 

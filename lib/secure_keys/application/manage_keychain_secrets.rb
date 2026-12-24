@@ -11,10 +11,15 @@ module SecureKeys
     # - the name list: service = identifier, account = identifier, value = "apiKey,githubToken"
     # - each value: service = secret name, account = identifier
     class ManageKeychainSecrets
-      # name: the secret name; stored: whether its value entry exists
-      Entry = Data.define(:name, :stored)
+      # name: the secret name; stored: whether its value entry exists;
+      # changed_at: when its value last changed, nil when there is none (or no date)
+      Entry = Data.define(:name, :stored, :changed_at) do
+        def initialize(changed_at: nil, **)
+          super
+        end
+      end
 
-      # @param store [#read, #exist?, #write, #delete] Keychain port (service:, account:), e.g. Infrastructure::Secrets::SecurityFramework
+      # @param store [#read, #exist?, #write, #delete, #modified_at] Keychain port (service:, account:), e.g. Infrastructure::Secrets::SecurityFramework
       # @param scope [KeychainScope]
       # @param name_validator [#validate_names!] rejects names that are not valid Swift identifiers
       def initialize(store:, scope:, name_validator:)
@@ -38,10 +43,31 @@ module SecureKeys
         exists ? :updated : :added
       end
 
+      # Replaces the value of a secret that is listed and stored, with a different one
+      # @return [Time, nil] when the previous value was set
+      # @raise [Domain::SecretUnavailable] when there is no value to rotate yet
+      # @raise [Domain::SecretRejected] when the new value is empty or the same as the current one
+      def rotate(name:, value:)
+        secret = parse_name(name)
+        raise Domain::SecretRejected, "The value for '#{secret.value}' is empty" if value.to_s.empty?
+
+        current = @store.read(service: secret.value, account: @scope.identifier)
+        if current.nil?
+          raise Domain::SecretUnavailable,
+                "There is no Keychain value for '#{secret.value}' under '#{@scope.identifier}' to rotate; add it with `secure-keys keys add #{secret.value}`"
+        end
+        raise Domain::SecretRejected, "The new value for '#{secret.value}' is the same as the current one; get a new value from its provider first" if current == value.to_s
+
+        previous = @store.modified_at(service: secret.value, account: @scope.identifier)
+        @store.write(service: secret.value, account: @scope.identifier, value: value.to_s)
+        previous
+      end
+
       # @return [Array<Entry>] every listed name, in list order
       def list
         current_names.map do |name|
-          Entry.new(name:, stored: @store.exist?(service: name, account: @scope.identifier))
+          stored = @store.exist?(service: name, account: @scope.identifier)
+          Entry.new(name:, stored:, changed_at: stored ? @store.modified_at(service: name, account: @scope.identifier) : nil)
         end
       end
 

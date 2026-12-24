@@ -19,7 +19,7 @@ describe(SecureKeys::CLI::PolicyFacts) do
     facts = build(env: xcode, redacted: true, allow_production: true)
 
     expect(facts.to_h).to(
-      eq(backend: 'aws', ci: true, names: nil, allow_production: true, sandbox_disabled: ['Release'], redaction: :strict, analytics: false, version: SecureKeys::VERSION)
+      eq(backend: 'aws', ci: true, names: nil, allow_production: true, sandbox_disabled: ['Release'], redaction: :strict, analytics: false, version: SecureKeys::VERSION, rotation_limits: nil, rotation: nil)
     )
     expect(build(env: xcode.merge('ENABLE_USER_SCRIPT_SANDBOXING' => 'YES', 'OTHER_SWIFT_FLAGS' => '')).to_h).to(include(sandbox_disabled: [], redaction: :none))
   end

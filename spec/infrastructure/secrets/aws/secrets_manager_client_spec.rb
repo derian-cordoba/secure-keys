@@ -63,4 +63,19 @@ describe(SecureKeys::Infrastructure::Secrets::Aws::SecretsManagerClient) do
     expect { client.secret_string(secret_id: 'm', credentials:) }
       .to(raise_error(SecureKeys::Domain::SecretUnavailable) { |error| expect(error.message).not_to(include('leaked')) })
   end
+
+  it('should return the version\'s creation date with its value') do
+    body = JSON.generate('Name' => 'mobile', 'SecretString' => '{"apiKey":"v"}', 'CreatedDate' => 1_766_534_400.123)
+    allow(http).to(receive(:call).and_return(response(body:)))
+
+    value = client.secret_value(secret_id: 'mobile', credentials:)
+
+    expect([value.string, value.created_at]).to(eq(['{"apiKey":"v"}', Time.at(1_766_534_400.123).utc]))
+  end
+
+  it('should leave the date out when AWS sends none') do
+    allow(http).to(receive(:call).and_return(response))
+
+    expect(client.secret_value(secret_id: 'mobile', credentials:).created_at).to(be_nil)
+  end
 end

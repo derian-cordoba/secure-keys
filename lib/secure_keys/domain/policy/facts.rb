@@ -14,8 +14,22 @@ module SecureKeys
       # redaction: :none, :redacted or :strict
       # analytics: .secure-keys.yml turns analytics on
       # version: the running secure-keys version
-      Facts = Data.define(:backend, :ci, :names, :allow_production, :sandbox_disabled, :redaction, :analytics, :version) do
-        def initialize(backend: nil, ci: nil, names: nil, allow_production: nil, sandbox_disabled: nil, redaction: nil, analytics: nil, version: nil)
+      # rotation_limits: the max age the project sets for each secret, in days (before the cap)
+      # rotation: Rotation::Status of each secret, given only where the policy enforces ages (a build
+      #   with rotation.enforce: build); doctor reports ages in its own Rotation group
+      Facts = Data.define(:backend, :ci, :names, :allow_production, :sandbox_disabled, :redaction, :analytics, :version, :rotation_limits, :rotation) do
+        def initialize(
+          backend: nil,
+          ci: nil,
+          names: nil,
+          allow_production: nil,
+          sandbox_disabled: nil,
+          redaction: nil,
+          analytics: nil,
+          version: nil,
+          rotation_limits: nil,
+          rotation: nil
+        )
           super
         end
       end
