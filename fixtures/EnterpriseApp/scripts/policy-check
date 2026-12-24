@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# Shows the organization policy at work: each scenario breaks one rule in a throwaway copy of
+# this fixture and checks that secure-keys refuses, with the message a developer would see. The
+# last ones check that the committed setup follows every rule. Needs no Xcode, Keychain or Vault.
+#
+#   scripts/policy-check
+#
+# SECURE_KEYS runs secure-keys (e.g. SECURE_KEYS="bundle exec secure-keys").
+set -uo pipefail
+
+fixture=$(cd "$(dirname "$0")/.." && pwd)
+read -r -a secure_keys <<<"${SECURE_KEYS:-secure-keys}"
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+failures=0
+
+# A fresh copy of the fixture, without what the build or a local Vault left behind
+fresh_copy() {
+  local copy
+  copy=$(mktemp -d "$scratch/case.XXXX")
+  (cd "$fixture" && tar cf - --exclude .secure-keys --exclude DerivedData --exclude .vault .) | (cd "$copy" && tar xf -)
+  echo "$copy"
+}
+
+# expect_refusal "<title>" "<expected message>" <command...>, run in $copy
+expect_refusal() {
+  local title=$1 expected=$2 output status
+  shift 2
+  output=$(cd "$copy" && "$@" 2>&1)
+  status=$?
+  if [[ $status -ne 0 && "$output" == *"$expected"* ]]; then
+    printf '  ✓ %s\n      %s\n' "$title" "$(grep -m1 -F -- "$expected" <<<"$output" | sed 's/^\[[0-9:]*\]: *//')"
+  else
+    printf '  ✗ %s (exit %s; expected "%s")\n%s\n' "$title" "$status" "$expected" "$output"
+    failures=$((failures + 1))
+  fi
+}
+
+# expect_success "<title>" <command...>, run in $copy
+expect_success() {
+  local title=$1 output
+  shift
+  if output=$(cd "$copy" && "$@" 2>&1); then
+    printf '  ✓ %s\n' "$title"
+  else
+    printf '  ✗ %s\n%s\n' "$title" "$output"
+    failures=$((failures + 1))
+  fi
+}
+
+echo "Breaking each rule of .secure-keys-policy.yml"
+
+copy=$(fresh_copy)
+cat >>"$copy/.secure-keys.yml" <<'YAML'
+
+  # A shortcut someone might add: CI variables instead of Vault
+  legacy:
+    source: environment
+    keys: [apiKey]
+YAML
+expect_refusal "sources: CI may not read plain environment variables" \
+  "CI builds must read secrets from vault or aws, not 'environment'" \
+  env CI=true apiKey=fake "${secure_keys[@]}" source --env legacy --redacted --output Generated.swift
+
+copy=$(fresh_copy)
+sed -i.bak 's/      - sentryDsn/      - sentryDsn\n      - stripeSecretKey/' "$copy/.secure-keys.yml"
+expect_refusal "secrets.forbidden: a server credential is refused before any value is read" \
+  "forbidden secret names: stripeSecretKey (*SecretKey)" \
+  "${secure_keys[@]}" source --env staging --redacted --output Generated.swift
+
+copy=$(fresh_copy)
+expect_refusal "generation.allow_production: --allow-production is refused" \
+  "--allow-production is not allowed" \
+  "${secure_keys[@]}" source --env staging --allow-production --redacted --output Generated.swift
+
+copy=$(fresh_copy)
+expect_refusal "generation.script_sandboxing: the sandbox can't be turned off" \
+  "the user script sandbox must stay on" \
+  "${secure_keys[@]}" source install --target EnterpriseApp --strict --disable-script-sandboxing
+
+copy=$(fresh_copy)
+expect_refusal "generation.redaction: the phase must be installed with --strict" \
+  "secrets must be generated strict (--strict), not none" \
+  "${secure_keys[@]}" source install --target EnterpriseApp
+
+copy=$(fresh_copy)
+expect_refusal "generation.redaction: a project generator gets the same rule" \
+  "secrets must be generated strict (--strict), not redacted" \
+  "${secure_keys[@]}" source phase --format xcodegen --target EnterpriseApp --redacted
+
+copy=$(fresh_copy)
+printf '\nanalytics:\n  enabled: true\n' >>"$copy/.secure-keys.yml"
+expect_refusal "analytics: analytics can't be turned on" \
+  "analytics" \
+  "${secure_keys[@]}" source phase --format xcodegen --target EnterpriseApp --strict
+
+copy=$(fresh_copy)
+sed -i.bak 's/minimum_version: .*/minimum_version: 99.0.0/' "$copy/.secure-keys-policy.yml"
+expect_refusal "secure_keys.minimum_version: an old secure-keys is refused" \
+  "secure-keys 99.0.0 or later is required" \
+  "${secure_keys[@]}" source --env staging --redacted --output Generated.swift
+
+copy=$(fresh_copy)
+sed -i.bak 's/  redaction: strict/  redactoin: strict/' "$copy/.secure-keys-policy.yml"
+expect_refusal "a typo in the policy is an error, never a rule turned off" \
+  "unknown key redactoin" \
+  "${secure_keys[@]}" source --env staging --redacted --output Generated.swift
+
+copy=$(fresh_copy)
+rm "$copy/.secure-keys-policy.yml"
+expect_refusal "SECURE_KEYS_POLICY must name a file that exists" \
+  "was not found" \
+  env SECURE_KEYS_POLICY="$copy/missing-policy.yml" "${secure_keys[@]}" source --env staging --redacted --output Generated.swift
+
+echo
+echo "The committed setup follows every rule"
+
+copy=$(fresh_copy)
+expect_success "source install --strict, as committed" \
+  "${secure_keys[@]}" source install --target EnterpriseApp --strict --environments Debug=development,Staging=staging,Release=production
+
+copy=$(fresh_copy)
+doctor_json=$(cd "$copy" && "${secure_keys[@]}" doctor --target EnterpriseApp --env staging --format json 2>/dev/null)
+if ruby -rjson -e '
+  checks = JSON.parse(ARGV[0]).fetch("checks").select { |check| %w[Organization\ policy].include?(check["group"]) || check["group"].start_with?("Project") }
+  bad = checks.reject { |check| %w[pass warn skip].include?(check["status"]) }
+  abort(bad.map { |check| "#{check["label"]}: #{check["detail"]}" }.join("\n")) unless bad.empty? && checks.any? { |check| check["group"] == "Organization policy" }
+' "$doctor_json"; then
+  echo "  ✓ doctor: the project and the Organization policy groups pass"
+else
+  echo "  ✗ doctor: the project or the Organization policy group failed"
+  failures=$((failures + 1))
+fi
+
+echo
+if [[ $failures -gt 0 ]]; then
+  echo "$failures scenario(s) failed" >&2
+  exit 1
+fi
+echo "Every scenario behaved as the policy says."

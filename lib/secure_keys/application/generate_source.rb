@@ -1,12 +1,19 @@
 require_relative '../domain/secrets/secret_name'
 require_relative '../domain/secrets/encrypted_secret'
+require_relative '../domain/policy/facts'
 
 module SecureKeys
   module Application
     # names: explicit secret names, or nil to read the list from +identifier+ split by +delimiter+
     # server_only: names that must never be embedded in an app
     # allow_production: embed values that match a critical (live credential) pattern
-    SourceRequest = Data.define(:identifier, :delimiter, :names, :server_only, :allow_production)
+    # policy: the organization policy (Domain::Policy::OrganizationPolicy), whose name rules need
+    #   the resolved names; nil without one
+    SourceRequest = Data.define(:identifier, :delimiter, :names, :server_only, :allow_production, :policy) do
+      def initialize(policy: nil, **)
+        super
+      end
+    end
 
     # names: the Swift property names; written: false when the file on disk was already up to date
     SourceResult = Data.define(:names, :written)
@@ -45,6 +52,7 @@ module SecureKeys
       # @param analytics [AnalyticsRequest, nil] include the access hook (nil: no analytics code at all)
       def call(request:, output:, analytics: nil)
         names = resolve_names(request:)
+        request.policy&.enforce!(Domain::Policy::Facts.new(names: names.map(&:value)))
         reject_server_only!(names:, request:)
         # Fail on bad names before touching the Keychain (which may prompt the user)
         @renderer.validate_names!(names.map(&:swift_name))

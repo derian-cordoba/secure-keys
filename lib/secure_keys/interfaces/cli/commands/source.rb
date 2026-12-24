@@ -31,6 +31,7 @@ module SecureKeys
 
         def generate(options)
           selection = selection(options)
+          policy(options)&.enforce!(PolicyFacts.build(selection:, options:, env: @context.env, analytics: analytics_enabled?))
           output = options.fetch(:output, Infrastructure::Generation::SourceFile::DEFAULT_PATH)
           result = container.generate_source(
             source: selection.source,
@@ -84,12 +85,14 @@ module SecureKeys
             delimiter: selection.delimiter,
             names: selection.names,
             server_only: selection.server_only,
-            allow_production: options.flag?(:allow_production)
+            allow_production: options.flag?(:allow_production),
+            policy: policy(options)
           )
         end
 
         def install(options)
           target_name, project = target_and_project(options, purpose: 'the Xcode target that should compile the secrets')
+          policy(options)&.enforce!(PolicyFacts.install(options:, analytics: analytics_enabled?))
           strict = options.flag?(:strict)
           redacted = strict || options.flag?(:redacted)
           removed = container.build_phase_installer(
@@ -110,12 +113,6 @@ module SecureKeys
           0
         end
 
-        # Whether .secure-keys.yml turns analytics on, so the phase must be allowed to write the ID map
-        def analytics_enabled?
-          repository = container.environment_repository
-          repository.exists? && repository.analytics.enabled
-        end
-
         def uninstall(options)
           target_name, project = target_and_project(options, purpose: 'the Xcode target to remove the build phase from')
           result = container.build_phase_uninstaller(
@@ -131,6 +128,7 @@ module SecureKeys
         # Prints the build phase (and its settings) for a project generator; touches no project.
         # Paths are relative to the current folder, the project's, where .secure-keys.yml is read.
         def phase(options)
+          policy(options)&.enforce!(PolicyFacts.install(options:, analytics: analytics_enabled?))
           strict = options.flag?(:strict)
           output = options.fetch(:output, Infrastructure::Generation::SourceFile::DEFAULT_PATH)
           definition = container.phase_definition(
@@ -139,6 +137,7 @@ module SecureKeys
             redacted: strict || options.flag?(:redacted),
             analytics: analytics_enabled?,
             config_file: File.exist?(Infrastructure::Generation::PhaseDefinition::CONFIG_FILE),
+            policy_file: File.exist?(Infrastructure::Generation::PhaseDefinition::POLICY_FILE),
             environments: environments(options),
             strict:,
             disable_sandboxing: options.flag?(:disable_script_sandboxing)
@@ -233,6 +232,9 @@ module SecureKeys
           end
           parser.on('--configuration NAME', String, 'Build configuration, for analytics (default: $CONFIGURATION, set by Xcode)') do |value|
             values[:configuration] = value
+          end
+          parser.on('--policy PATH', String, 'Organization policy (default: $SECURE_KEYS_POLICY, else .secure-keys-policy.yml)') do |value|
+            values[:policy] = value
           end
           # Handled by CLI::EnvFile before this parser runs; listed here for --help
           parser.on('--env-file PATH', String, 'Load variables from a dotenv file (default: $SECURE_KEYS_ENV_FILE)')

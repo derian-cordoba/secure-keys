@@ -30,11 +30,26 @@ module SecureKeys
         # @param request [DiagnoseRequest]
         # @return [Array<Check>]
         def call(request:)
-          names = resolve_names(request:)
+          names = names(request:)
         rescue Domain::SecretUnavailable => e
           [Check.new(group: SECRETS, status: :fail, label: 'Name list', detail: e.message, fix: add_names(request:))]
         else
           names.empty? ? [missing_names(request:)] : checks(names:, request:)
+        end
+
+        # The names doctor checks, read once per request (the organization policy checks them too)
+        # @return [Array<String>]
+        # @raise [Domain::SecretUnavailable]
+        def names(request:)
+          @names ||= {}
+          @names[request] ||= begin
+            resolve_names(request:)
+          rescue Domain::SecretUnavailable => e
+            e
+          end
+          raise @names[request] if @names[request].is_a?(Exception)
+
+          @names[request]
         end
 
         private

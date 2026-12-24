@@ -1,0 +1,30 @@
+# Acme's mobile security policy for secure-keys. CODEOWNERS gives this file to @acme/security,
+# and the release workflow (ci/release.yml) checks out the central copy instead, so an app team
+# can't loosen it. secure-keys checks it on every build, `source install` and `doctor`, and
+# there is no option to skip it. Reference: https://derian-cordoba.github.io/secure-keys/policy.html
+version: 1
+
+sources:
+  # A Mac reads the Keychain; nothing reads plain environment variables or runs a command
+  allowed: [keychain, vault, aws]
+  # CI reads only from a secret manager, logged in with the job's OIDC token
+  ci: [vault, aws]
+
+secrets:
+  # Server credentials never ship in an app, whatever the build flags
+  forbidden:
+    - "*SecretKey"        # stripeSecretKey, awsSecretKey, …
+    - "*AdminToken"
+    - "*PrivateKey"
+    - "{db,database}*"    # database URLs and passwords
+
+generation:
+  allow_production: false       # a value that looks like a live credential stops the build
+  script_sandboxing: required   # the build phase runs in Xcode's user script sandbox
+  redaction: strict             # SecureKeys.Secret values, and printing one fails the build
+
+# Access analytics stay off until the privacy review approves them
+analytics: forbidden
+
+secure_keys:
+  minimum_version: 3.5.0

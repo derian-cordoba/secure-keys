@@ -1,0 +1,38 @@
+# Secret names and where each build configuration reads their values; no values, so it's safe
+# to commit. The organization policy (.secure-keys-policy.yml) decides which of these sources
+# are allowed: here the Keychain on a Mac, and only Vault or AWS on CI.
+environments:
+  # Debug: each developer's login Keychain, under this app's own identifier
+  development:
+    identifier: enterprise-app-dev
+    source: keychain
+    keys:
+      - apiKey
+      - mapsKey
+      - sentryDsn
+
+  # Staging: Vault (KV v2 at secret/mobile/enterprise-app/staging). CI logs in with the job's
+  # OIDC token to the enterprise-app-ci JWT role; a Mac uses VAULT_TOKEN or `vault login`.
+  # VAULT_ADDR says where Vault is.
+  staging:
+    source: vault
+    vault:
+      path: mobile/enterprise-app/staging
+      role: enterprise-app-ci
+    keys:
+      - apiKey
+      - mapsKey
+      - sentryDsn
+
+  # Release: AWS Secrets Manager, one JSON secret. CI assumes the role with the job's OIDC
+  # token, so no AWS keys live in CI settings.
+  production:
+    source: aws
+    aws:
+      secret: mobile/enterprise-app/production
+      region: us-east-1
+      role: arn:aws:iam::123456789012:role/enterprise-app-ci
+    keys:
+      - apiKey
+      - mapsKey
+      - sentryDsn

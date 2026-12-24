@@ -1,0 +1,4 @@
+# Copy into .github/CODEOWNERS and require code-owner review on the default branch, so only the
+# security team can change the policy, or what the app embeds and where it reads it from.
+/.secure-keys-policy.yml  @acme/security
+/.secure-keys.yml         @acme/security @acme/ios

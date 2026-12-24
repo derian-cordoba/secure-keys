@@ -164,9 +164,13 @@ describe(SecureKeys::Application::Diagnose) do
       }
     end
 
-    def project(keychain: true, defined_environments: nil, **overrides)
+    def project(keychain: true, defined_environments: nil, policy: nil, **overrides)
       target = SecureKeys::Infrastructure::Diagnostics::TargetFacts.new(**facts, **overrides)
-      diagnose.project(targets: [target], project: 'App.xcodeproj', defined_environments:, keychain:)
+      diagnose.project(targets: [target], project: 'App.xcodeproj', defined_environments:, keychain:, policy:)
+    end
+
+    def organization_policy(generation = {})
+      SecureKeys::Domain::Policy::OrganizationPolicy.parse(data: { 'version' => 1, 'generation' => generation }, origin: 'policy.yml')
     end
 
     it('should pass a correctly installed target') do
@@ -212,6 +216,24 @@ describe(SecureKeys::Application::Diagnose) do
     it('should warn about script sandboxing only for the Keychain') do
       expect(project(sandboxed_configurations: %w[Debug]).map(&:status)).to(include(:warn))
       expect(project(sandboxed_configurations: %w[Debug], keychain: false).map(&:status)).not_to(include(:warn))
+    end
+
+    it('should not suggest turning the sandbox off when the organization policy requires it') do
+      checks = project(sandboxed_configurations: %w[Debug Release], inputs: ['.secure-keys-policy.yml'], policy: organization_policy('script_sandboxing' => 'required'))
+      check = checks.find { |each| each.label.start_with?('User script sandboxing') }
+
+      expect([check.status, check.label, check.detail, check.fix]).to(eq([:pass, 'User script sandboxing is on (Debug, Release)', 'the organization policy requires it', nil]))
+    end
+
+    it('should fail a sandboxed phase that does not list the organization policy, which the build could not read') do
+      policy = organization_policy
+      missing = project(sandboxed_configurations: %w[Debug], inputs: ['.secure-keys.yml'], policy:).find { |check| check.status == :fail }
+
+      expect(missing.label).to(eq("The build phase doesn't list .secure-keys-policy.yml as an input"))
+      expect(missing.fix.to_h).to(eq(kind: :install_build_phase, details: { target: 'App' }))
+      expect(project(sandboxed_configurations: %w[Debug], inputs: ['.secure-keys-policy.yml'], policy:).map(&:status)).not_to(include(:fail))
+      expect(project(sandboxed_configurations: [], policy:).map(&:status)).not_to(include(:fail))
+      expect(project(sandboxed_configurations: %w[Debug]).map(&:status)).not_to(include(:fail))
     end
 
     it('should check SECURE_KEYS_ENV against the environments in .secure-keys.yml') do

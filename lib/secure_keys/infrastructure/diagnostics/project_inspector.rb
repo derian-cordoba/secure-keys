@@ -2,6 +2,7 @@ require_relative '../../errors'
 require 'open3'
 require 'pathname'
 require_relative '../generation/build_phase_installer'
+require_relative '../generation/strict_flags'
 require_relative '../generation/xcode_project'
 
 module SecureKeys
@@ -18,6 +19,11 @@ module SecureKeys
       # environments: configuration => SECURE_KEYS_ENV
       # legacy_path: the phase still has the PATH line `install` wrote up to 3.4, so a build started
       #   from Xcode runs macOS's /usr/bin/bundle (Ruby 2.6) for `bundle exec secure-keys`
+      # configurations: every build configuration of the target
+      # unsandboxed_configurations: configurations with ENABLE_USER_SCRIPT_SANDBOXING = NO
+      # redacted: the phase runs `source --redacted`
+      # strict_configurations: configurations whose OTHER_SWIFT_FLAGS have the --strict flags
+      # inputs: the phase's input files, relative to the project folder
       TargetFacts = Data.define(
         :name,
         :phase_position,
@@ -28,10 +34,22 @@ module SecureKeys
         :command,
         :sandboxed_configurations,
         :environments,
-        :legacy_path
+        :legacy_path,
+        :configurations,
+        :unsandboxed_configurations,
+        :redacted,
+        :strict_configurations,
+        :inputs
       ) do
-        def initialize(legacy_path: false, **)
+        def initialize(legacy_path: false, configurations: [], unsandboxed_configurations: [], redacted: false, strict_configurations: [], inputs: [], **)
           super
+        end
+
+        # :strict when every configuration has the --strict flags, else :redacted or :none
+        def redaction
+          return :strict if redacted && !configurations.empty? && (configurations - strict_configurations).empty?
+
+          redacted ? :redacted : :none
         end
       end
 
@@ -82,7 +100,13 @@ module SecureKeys
             sandboxed_configurations: project.resolved_setting(name, 'ENABLE_USER_SCRIPT_SANDBOXING').select { |_, value| value == 'YES' }.keys,
             environments: project.resolved_setting(name, 'SECURE_KEYS_ENV').reject { |_, value| value.to_s.empty? },
             # A whole line: the current line contains the old one as its last branch
-            legacy_path: generation&.script.to_s.lines.map(&:strip).include?(Infrastructure::Generation::BuildPhaseInstaller::LEGACY_SCRIPT_PATH)
+            legacy_path: generation&.script.to_s.lines.map(&:strip).include?(Infrastructure::Generation::BuildPhaseInstaller::LEGACY_SCRIPT_PATH),
+            configurations: (configurations = project.configurations(name)),
+            # In the project's order of configurations
+            unsandboxed_configurations: configurations & project.resolved_setting(name, 'ENABLE_USER_SCRIPT_SANDBOXING').select { |_, value| value == 'NO' }.keys,
+            redacted: generation&.script.to_s.include?(' --redacted'),
+            strict_configurations: configurations & project.resolved_setting(name, 'OTHER_SWIFT_FLAGS').select { |_, value| Infrastructure::Generation::StrictFlags.present?(value) }.keys,
+            inputs: generation ? generation.input_paths.map { |path| path.sub(%r{\A\$\(SRCROOT\)/}, '') } : []
           )
         end
 

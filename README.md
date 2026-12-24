@@ -35,6 +35,7 @@ let apiKey = key(for: \.apiKey)
 - [Redacted mode](#redacted-mode)
 - [Providing secrets: Keychain and CI](#providing-secrets-keychain-and-ci)
 - [Multiple environments](#multiple-environments)
+- [Organization policy](#organization-policy)
 - [fastlane](#fastlane)
 - [Secret-access analytics](#secret-access-analytics)
 - [Secret scanning and linting](#secret-scanning-and-linting)
@@ -758,6 +759,46 @@ Comparing: development → production
 ──────────────────────────────────────────────────────────────────────
 ```
 
+## Organization policy
+
+> New in 3.6.0.
+
+A security team sets the rules once, in `.secure-keys-policy.yml`, and every app follows them. The build fails, `source install` and `source phase` refuse, and `doctor` reports each broken rule with its fix. Every section is optional; a rule that isn't set restricts nothing.
+
+```yaml
+# .secure-keys-policy.yml
+version: 1
+
+sources:
+  allowed: [keychain, aws, vault, 1password]   # what any environment may read from
+  ci: [aws, vault]                             # what CI builds must read from: no plain CI variables
+
+secrets:
+  forbidden: ["*SecretKey", "stripe*"]         # names no app embeds (case-insensitive globs)
+
+generation:
+  allow_production: false       # refuse --allow-production
+  script_sandboxing: required   # refuse --disable-script-sandboxing, and a target with the sandbox off
+  redaction: strict             # the least: none (default), redacted or strict
+
+analytics: forbidden            # allowed (default), forbidden or required
+
+secure_keys:
+  minimum_version: 3.6.0
+```
+
+| Command | Checks |
+|---|---|
+| The build (`secure-keys source`) | Sources, names, `--allow-production`, analytics and the version. In a build started by Xcode, also the target's sandbox and `--strict` flags, from the build settings Xcode gives the phase |
+| `source install`, `source phase` | The sandbox and redaction options, analytics and the version, before touching the project |
+| `doctor` | Everything, with each target's build settings, in an *Organization policy* group |
+
+- **Where it is read from:** `--policy PATH` or `SECURE_KEYS_POLICY` (the file must exist), else `.secure-keys-policy.yml` in the current folder, which is the project folder in the build phase.
+- **Strict parsing:** an unknown version, section or key, or an invalid value, is an error, so a typo never turns a rule off.
+- **No way around it from the command line.** Protect the file with `CODEOWNERS` and code-owner review, or have CI check out a central policy repository and copy its file over `.secure-keys-policy.yml`, so app teams can't loosen it. The [documentation site](https://derian-cordoba.github.io/secure-keys/policy.html) has both setups.
+- **The build phase lists the policy as an input.** Xcode's user script sandbox lets the phase read only the files it declares, so `source install` and `source phase` add `.secure-keys-policy.yml` to the phase's inputs when the file exists. Commit the policy before installing the phase, or install it again afterwards; `doctor` fails a sandboxed phase that doesn't list it. For the same reason, a sandboxed build can't read a `SECURE_KEYS_POLICY` outside the project: copy that file over `.secure-keys-policy.yml` instead. A policy the build can't read fails the build; it is never skipped.
+- **A complete example.** [`fixtures/EnterpriseApp`](fixtures/EnterpriseApp) builds Debug from the Keychain, Staging from Vault and Release from AWS under a strict policy, and `make policy-check` breaks each rule to show the refusal.
+- Errors name the file and every broken rule at once, never a secret value: `The organization policy (.secure-keys-policy.yml) forbids this: CI builds must read secrets from aws or vault, not 'environment'`.
 
 ## fastlane
 
@@ -1204,6 +1245,7 @@ Generate the encrypted Swift source (run by the Xcode build phase):
     -i, --identifier IDENTIFIER      Key list identifier (default: "secure-keys")
     -d, --delimiter DELIMITER        Key list delimiter (default: ",")
         --configuration NAME         Build configuration, for analytics (default: $CONFIGURATION, set by Xcode)
+        --policy PATH                Organization policy (default: $SECURE_KEYS_POLICY, else .secure-keys-policy.yml)
         --env-file PATH              Load variables from a dotenv file (default: $SECURE_KEYS_ENV_FILE)
         --no-env-file                Load no dotenv file, even if SECURE_KEYS_ENV_FILE is set
 
@@ -1261,6 +1303,7 @@ set up, without printing any value. Exits 1 when a check fails.
         --xcodeproj PATH             Xcode project (default: first *.xcodeproj in the current directory)
         --allow-production           Report live production credentials as a warning instead of a failure
         --ci                         Check environment variables instead of the Keychain (default: auto-detected)
+        --policy PATH                Organization policy (default: $SECURE_KEYS_POLICY, else .secure-keys-policy.yml)
         --format FORMAT              text or json, for dashboards and other tools (default: text)
     -i, --identifier IDENTIFIER      Key list identifier (default: "secure-keys")
     -d, --delimiter DELIMITER        Key list delimiter (default: ",")

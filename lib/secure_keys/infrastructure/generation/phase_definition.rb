@@ -1,4 +1,5 @@
 require_relative '../analytics/id_map'
+require_relative '../policy/policy_file'
 require_relative 'paths'
 require_relative 'strict_flags'
 
@@ -12,6 +13,7 @@ module SecureKeys
       class PhaseDefinition
         NAME = '[secure-keys] Generate secrets'.freeze
         CONFIG_FILE = '.secure-keys.yml'.freeze
+        POLICY_FILE = Policy::PolicyFile::DEFAULT_PATH
         DEFAULT_COMMAND = 'secure-keys'.freeze
 
         # Other files the phase writes. Xcode's user script sandbox (on by default) lets a phase
@@ -49,6 +51,8 @@ module SecureKeys
         # @param redacted [Boolean] generate `SecureKeys.Secret` values (`source --redacted`)
         # @param analytics [Boolean] analytics is on in .secure-keys.yml, so the phase writes the ID map
         # @param config_file [Boolean] .secure-keys.yml exists, so it is an input of the phase
+        # @param policy_file [Boolean] .secure-keys-policy.yml exists, so it is an input of the phase:
+        #   Xcode's user script sandbox denies reading a file the phase doesn't declare
         # @param environments [Hash{String => String}] build configuration => environment name
         # @param strict [Boolean] fail the build when a secret is printed or logged
         # @param disable_sandboxing [Boolean] turn off ENABLE_USER_SCRIPT_SANDBOXING
@@ -58,6 +62,7 @@ module SecureKeys
           redacted: false,
           analytics: false,
           config_file: false,
+          policy_file: false,
           environments: {},
           strict: false,
           disable_sandboxing: false
@@ -67,6 +72,7 @@ module SecureKeys
           @redacted = redacted || strict
           @analytics = analytics
           @config_file = config_file
+          @policy_file = policy_file
           @environments = environments
           @strict = strict
           @disable_sandboxing = disable_sandboxing
@@ -89,7 +95,7 @@ module SecureKeys
 
         # @return [Array<String>] relative to the project folder
         def input_paths
-          @config_file ? [CONFIG_FILE] : []
+          [(CONFIG_FILE if @config_file), (POLICY_FILE if @policy_file)].compact
         end
 
         # The generated file comes first: the script writes it to SCRIPT_OUTPUT_FILE_0

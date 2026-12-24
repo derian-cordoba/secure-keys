@@ -1,0 +1,53 @@
+# An example GitHub Actions workflow for EnterpriseApp (copy it into .github/workflows/). Staging
+# builds read Vault and Release builds read AWS Secrets Manager, both logged in with the job's
+# OIDC token: CI holds no secret values and no long-lived credentials.
+#
+# The security team keeps the policy in its own repository. The job copies it over the app's
+# .secure-keys-policy.yml, so a change to the app's copy can't loosen it, and the build phase,
+# which lists that file as an input, can read it inside Xcode's user script sandbox.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # the OIDC token Vault and AWS trust
+
+jobs:
+  build:
+    name: Build ${{ matrix.configuration }}
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        configuration: [Staging, Release]
+    env:
+      VAULT_ADDR: https://vault.acme.example
+      SECURE_KEYS_COMMAND: bundle exec secure-keys
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check out the organization policy
+        uses: actions/checkout@v5
+        with:
+          repository: acme/mobile-security-policy
+          path: .policy
+
+      - name: Use the central policy
+        run: cp .policy/secure-keys-policy.yml .secure-keys-policy.yml
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+
+      # Fails on any broken rule before the build starts, with the fix for each
+      - name: Check secrets, project and policy
+        run: bundle exec secure-keys doctor --target EnterpriseApp --env ${{ matrix.configuration == 'Release' && 'production' || 'staging' }}
+
+      - name: Build
+        run: |
+          xcodebuild -project EnterpriseApp.xcodeproj -scheme EnterpriseApp \
+            -configuration ${{ matrix.configuration }} \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build

@@ -38,6 +38,11 @@ describe(SecureKeys::Infrastructure::Generation::PhaseDefinition) do
     expect(definition(config_file: true).input_paths).to(eq(['.secure-keys.yml']))
   end
 
+  it('should read .secure-keys-policy.yml as an input only when it exists, for the script sandbox') do
+    expect(definition(config_file: true, policy_file: true).input_paths).to(eq(['.secure-keys.yml', '.secure-keys-policy.yml']))
+    expect(definition(policy_file: true).input_paths).to(eq(['.secure-keys-policy.yml']))
+  end
+
   it('should describe the settings install would make') do
     full = definition(strict: true, disable_sandboxing: true, environments: { 'Debug' => 'development', 'Release' => 'production' })
 

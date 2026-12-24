@@ -22,10 +22,12 @@ module SecureKeys
           selection = selection(options)
           diagnose = container.diagnose(source: selection.source)
           targets = []
+          request = request(selection:, options:)
           checks = diagnose.env_file(loaded: @context.env_file) +
                    analytics_checks(diagnose:, settings: settings(options)) +
-                   diagnose.secrets(request: request(selection:, options:)) +
+                   diagnose.secrets(request:) +
                    project_checks(diagnose:, selection:, options:, targets:) +
+                   policy_checks(diagnose:, selection:, options:, request:, targets:) +
                    toolchain_checks(diagnose:, options:, targets:)
 
           report = Domain::Diagnostics::Report.new(checks:)
@@ -68,10 +70,29 @@ module SecureKeys
             targets:,
             project: File.basename(project),
             defined_environments:,
-            keychain: selection.backend != 'environment'
+            keychain: selection.backend != 'environment',
+            policy: readable_policy(options)
           )
         rescue UsageError => e
           diagnose.project_skipped(reason: e.message, status: :fail)
+        end
+
+        # An invalid policy is reported by the Organization policy group
+        def readable_policy(options)
+          policy(options)
+        rescue Domain::Policy::InvalidPolicy
+          nil
+        end
+
+        # The Organization policy group, only when there is a policy
+        def policy_checks(diagnose:, selection:, options:, request:, targets:)
+          policy = policy(options)
+          return [] unless policy
+
+          facts = PolicyFacts.doctor(selection:, names: diagnose.names(request:), analytics: analytics_enabled?, targets:)
+          diagnose.policy(policy:, facts:)
+        rescue Domain::Policy::InvalidPolicy => e
+          diagnose.policy_invalid(message: e.message)
         end
 
         def analytics_checks(diagnose:, settings:)
@@ -128,6 +149,9 @@ module SecureKeys
           end
           parser.on('--ci', 'Check environment variables instead of the Keychain (default: auto-detected)') do
             values[:ci] = true
+          end
+          parser.on('--policy PATH', String, 'Organization policy (default: $SECURE_KEYS_POLICY, else .secure-keys-policy.yml)') do |value|
+            values[:policy] = value
           end
           parser.on('--format FORMAT', FORMATS, 'text or json, for dashboards and other tools (default: text)') { |value| values[:format] = value }
           parser.on('-i', '--identifier IDENTIFIER', String, 'Key list identifier (default: "secure-keys")') do |value|

@@ -2,6 +2,7 @@ require 'optparse'
 require_relative 'options'
 require_relative 'settings'
 require_relative 'secret_selection'
+require_relative 'policy_facts'
 require_relative '../../support/logger'
 require_relative '../../errors'
 
@@ -73,6 +74,21 @@ module SecureKeys
           settings: settings(options),
           catalog: container.environment_catalog
         )
+      end
+
+      # The organization policy: --policy (or SECURE_KEYS_POLICY), else .secure-keys-policy.yml in
+      # the current folder; nil without one
+      # @raise [Domain::Policy::InvalidPolicy]
+      def policy(options)
+        return @policy if defined?(@policy)
+
+        @policy = container.policy_file(path: options[:policy]).load
+      end
+
+      # Whether .secure-keys.yml turns analytics on
+      def analytics_enabled?
+        repository = container.environment_repository
+        repository.exists? && repository.analytics.enabled
       end
 
       def help(parser)

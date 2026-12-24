@@ -96,7 +96,8 @@ module SecureKeys
             command: @command,
             redacted: @redacted,
             analytics: @analytics,
-            config_file: File.exist?(File.join(project_directory, CONFIG_FILE))
+            config_file: File.exist?(File.join(project_directory, CONFIG_FILE)),
+            policy_file: File.exist?(File.join(project_directory, PhaseDefinition::POLICY_FILE))
           )
         end
 
