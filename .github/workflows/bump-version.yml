@@ -15,13 +15,15 @@ on:
         required: true
         type: boolean
 
+# The job pushes and opens its pull request with GH_PAT, so GITHUB_TOKEN only reads
+permissions: {}
+
 jobs:
   bump-version:
     if: contains(github.ref, 'refs/heads/release/')
     runs-on: ${{ vars.RUNS_ON || 'macos-latest' }}
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -73,7 +75,7 @@ jobs:
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
-          bundle exec bump set $VERSION --no-commit --no-bundle --replace-in README.md
+          bundle exec bump set "$VERSION" --no-commit --no-bundle --replace-in README.md
           bundle config set frozen false
           bundle install
           bundle config set frozen true

@@ -13,3 +13,11 @@ updates:
       github-actions:
         patterns:
           - "*"
+
+  # script/Dockerfile.test pins its base image by digest; Dependabot keeps the digest current.
+  - package-ecosystem: docker
+    directory: /script
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
