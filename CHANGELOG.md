@@ -18,6 +18,11 @@
 
   `address:` defaults to `VAULT_ADDR`, `namespace:` to `VAULT_NAMESPACE` (Vault Enterprise, HCP Vault), and `VAULT_CACERT` trusts a private certificate authority. `doctor` checks every name with one read. Errors carry Vault's own message (`permission denied`, a claim that doesn't match the role), never a value or a token.
 
+### Fixes
+
+- **`@Redacted` hides a property however `@Sensitive` is written** ([GHSA-g72j-j7p9-62g8](https://github.com/derian-cordoba/secure-keys/security/advisories/GHSA-g72j-j7p9-62g8)). The macro compared the attribute's text with `Sensitive`, so `@SecureKeysMacros.Sensitive`, `@SecureKeysMacros::Sensitive`, `` @`Sensitive` `` and an `@Sensitive` inside `#if` compiled, but the value appeared in `description`, `debugDescription` and `customMirror`, and so in `print`, `dump` and logs. It now compares the last part of the name and looks inside every `#if` branch. This affects only the optional `swift/SecureKeysMacros` package, from 2.0.0 through 3.5.0, not the gem. Reported and fixed by @santelizvargas.
+- **`@Redacted` compiles on a struct with a `lazy var`** (#95). The generated `description` and `customMirror` can't initialize a lazy property, so they show `<lazy>` for one that isn't `@Sensitive`. Contributed by @santelizvargas.
+
 ## 3.5.0
 
 ### Features
