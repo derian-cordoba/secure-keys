@@ -60,9 +60,9 @@ public struct RedactedMacro: ExtensionMacro {
         let enclosingExtension = context.lexicalContext.first?.as(ExtensionDeclSyntax.self)
 
         switch accessLevel(in: declaration.modifiers) ?? accessLevel(in: enclosingExtension?.modifiers) {
-        case "public", "open": return "public "
-        case "package": return "package "
-        default: return ""
+            case "public", "open": return "public "
+            case "package": return "package "
+            default: return ""
         }
     }
 
