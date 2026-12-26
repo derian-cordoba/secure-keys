@@ -30,7 +30,7 @@ public struct RedactedMacro: ExtensionMacro {
                 ?? "\(property.name): \\(String(reflecting: self.\(property.name)))"
         }
         let children = properties.map { property in
-            property.placeholder.map { "\"\(property.name)\": \"\($0)\"" } ?? "\"\(property.name)\": self.\(property.name)"
+            property.placeholder.map { "\"\(property.name)\": \"\($0)\"" } ?? "\"\(property.name)\": self.\(property.name) as Any"
         }
         let style = declaration.is(StructDeclSyntax.self) ? ".struct" : ".class"
         let conformances = protocols.map(\.trimmedDescription)

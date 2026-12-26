@@ -1204,7 +1204,7 @@ extension Session: CustomStringConvertible, CustomDebugStringConvertible, Custom
     }
 
     var customMirror: Mirror {
-        Mirror(self, children: ["userID": self.userID, "accessToken": "<redacted>"], displayStyle: .struct)
+        Mirror(self, children: ["userID": self.userID as Any, "accessToken": "<redacted>"], displayStyle: .struct)
     }
 }
 ```
