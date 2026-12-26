@@ -24,7 +24,7 @@ public struct RedactedMacro: ExtensionMacro {
 
         let typeName = type.trimmedDescription
         let isolation = declaration.is(ActorDeclSyntax.self) ? "nonisolated " : ""
-        let visibility = isolation + visibility(of: declaration)
+        let visibility = isolation + visibility(of: declaration, in: context)
         let fields = properties.map { property in
             property.placeholder.map { "\(property.name): \($0)" }
                 ?? "\(property.name): \\(String(reflecting: self.\(property.name)))"
@@ -56,11 +56,18 @@ public struct RedactedMacro: ExtensionMacro {
         return [extensionDecl]
     }
 
-    private static func visibility(of declaration: some DeclGroupSyntax) -> String {
-        let modifiers = declaration.modifiers.map(\.name.text)
-        if modifiers.contains("public") || modifiers.contains("open") { return "public " }
-        
-        return modifiers.contains("package") ? "package " : ""
+    private static func visibility(of declaration: some DeclGroupSyntax, in context: some MacroExpansionContext) -> String {
+        let enclosingExtension = context.lexicalContext.first?.as(ExtensionDeclSyntax.self)
+
+        switch accessLevel(in: declaration.modifiers) ?? accessLevel(in: enclosingExtension?.modifiers) {
+        case "public", "open": return "public "
+        case "package": return "package "
+        default: return ""
+        }
+    }
+
+    private static func accessLevel(in modifiers: DeclModifierListSyntax?) -> String? {
+        modifiers?.map(\.name.text).first { ["open", "public", "package", "internal", "fileprivate", "private"].contains($0) }
     }
 
     private struct StoredProperty {
