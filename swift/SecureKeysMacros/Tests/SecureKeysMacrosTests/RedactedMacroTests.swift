@@ -41,7 +41,7 @@ private let macros: [String: MacroSpec] = [
                 }
 
                 public var customMirror: Mirror {
-                    Mirror(self, children: ["userID": self.userID, "accessToken": "<redacted>"], displayStyle: .struct)
+                    Mirror(self, children: ["userID": self.userID as Any, "accessToken": "<redacted>"], displayStyle: .struct)
                 }
             }
             """,
@@ -103,7 +103,7 @@ private let macros: [String: MacroSpec] = [
                 }
 
                 var customMirror: Mirror {
-                    Mirror(self, children: ["id": self.id], displayStyle: .struct)
+                    Mirror(self, children: ["id": self.id as Any], displayStyle: .struct)
                 }
             }
             """,
