@@ -60,7 +60,7 @@ The [Organization policy guide](https://derian-cordoba.github.io/secure-keys/pol
 
 ## See each rule refuse
 
-`make policy-check` breaks one rule at a time in a throwaway copy of this folder, and checks that secure-keys refuses with the message a developer would see. Then it checks that the committed setup follows every rule. It needs no Xcode, Keychain or Vault:
+`make policy-check` breaks one rule at a time in a throwaway copy of this folder, and checks that secure-keys refuses with the message a developer would see. Next it moves the policy to a central file that the app's policy extends, and asks for exceptions: one in force, one expired, one too long and one for a rule that takes none. Then it checks that the committed setup follows every rule. It needs no Xcode, Keychain or Vault:
 
 ```text
 $ make policy-check
@@ -78,6 +78,14 @@ Breaking each rule of .secure-keys-policy.yml
   ✓ secure_keys.minimum_version: an old secure-keys is refused
   ✓ a typo in the policy is an error, never a rule turned off
   ✓ SECURE_KEYS_POLICY must name a file that exists
+
+A central policy, and the exceptions an app team may ask for
+  ✓ extends: the app's file can tighten the central policy, never loosen it
+  ✓ exceptions: a waived name is reported with its ticket, never hidden
+  ✓ exceptions: once it expires, the rule applies again
+  ✓ exceptions_policy.max_days: an exception can't last longer than the central policy allows
+  ✓ exceptions_policy.not_waivable: some rules take no exception
+  ✓ extends.url: builds read only the pulled copy, never the network
 
 The committed setup follows every rule
   ✓ source install --strict, as committed

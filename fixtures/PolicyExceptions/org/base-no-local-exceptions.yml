@@ -1,0 +1,8 @@
+# The same policy, for a security team that keeps exceptions out of app repositories
+version: 1
+
+secrets:
+  forbidden: ["*SecretKey"]
+
+exceptions_policy:
+  local: forbidden

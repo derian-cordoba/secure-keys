@@ -147,6 +147,23 @@ describe('ci/gitlab/secure-keys.gitlab-ci.yml') do
     expect(calls.last).to(eq("secure-keys doctor (pwd=#{project})"))
   end
 
+  it('should pull a central policy before doctor when the policy file extends one') do
+    File.write(File.join(project, '.secure-keys-policy.yml'), "version: 1\nextends:\n  url: https://security.example.com/base.yml\n")
+    run_job('.secure-keys')
+
+    expect(calls.last(2)).to(eq(["secure-keys policy pull (pwd=#{project})", "secure-keys doctor (pwd=#{project})"]))
+  end
+
+  it('should not pull without extends, when turned off, or in the scan job') do
+    File.write(File.join(project, '.secure-keys-policy.yml'), "version: 1\n")
+    run_job('.secure-keys')
+    File.write(File.join(project, '.secure-keys-policy.yml'), "version: 1\nextends:\n  path: org/base.yml\n")
+    run_job('.secure-keys', variables: { 'SECURE_KEYS_SETUP_POLICY_PULL' => 'false' })
+    run_job('.secure-keys-scan')
+
+    expect(calls.grep(/policy pull/)).to(be_empty)
+  end
+
   it('should fail the job when doctor fails') do
     out, _err, status = run_job('.secure-keys', variables: { 'FAKE_DOCTOR_STATUS' => '1' })
 

@@ -12,6 +12,9 @@ module SecureKeys
         #     forbidden: ["*SecretKey", "stripe*", "awsSecret*"]
         class ForbiddenNamesRule
           KEYS = %w[forbidden].freeze
+          # The id of the violation it reports, which exceptions name
+          FORBIDDEN = 'secrets.forbidden'.freeze
+          IDS = [FORBIDDEN].freeze
           FLAGS = File::FNM_CASEFOLD | File::FNM_EXTGLOB
 
           # @param data [Hash, nil] the `secrets:` section
@@ -27,6 +30,19 @@ module SecureKeys
             @patterns = patterns
           end
 
+          # The stricter of this rule and +other+: names either forbids
+          # @param other [ForbiddenNamesRule]
+          # @return [ForbiddenNamesRule]
+          def tighten(other)
+            ForbiddenNamesRule.new(patterns: (@patterns + other.patterns).uniq.freeze)
+          end
+
+          # What it requires, by setting, leaving out what it doesn't restrict (`policy show`)
+          # @return [Hash{String => Object}]
+          def settings
+            @patterns.empty? ? {} : { 'secrets.forbidden' => @patterns }
+          end
+
           # @param facts [Facts]
           # @return [Array<Violation>]
           def violations(facts)
@@ -36,7 +52,7 @@ module SecureKeys
             return [] if matched.empty?
 
             listed = matched.map { |name, pattern| "#{name} (#{pattern})" }.join(', ')
-            [Violation.new(rule: 'secrets', message: "forbidden secret names: #{listed}", fix: :policy_forbidden_names, details: { names: matched.keys })]
+            [Violation.new(id: FORBIDDEN, message: "forbidden secret names: #{listed}", fix: :policy_forbidden_names, details: { names: matched.keys })]
           end
         end
       end

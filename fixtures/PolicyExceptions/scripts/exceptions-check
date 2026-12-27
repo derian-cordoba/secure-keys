@@ -1,0 +1,301 @@
+#!/usr/bin/env bash
+# Checks every rule of policy exceptions end to end: what each scope waives and what it leaves,
+# expiry dates on their boundaries and across time zones, the central policy's rules for
+# exceptions, every malformed entry, and how the build, doctor and `policy show` report them.
+# Builds inside Xcode are played by setting the variables Xcode gives the build phase (SRCROOT,
+# CONFIGURATION, TARGET_NAME, ENABLE_USER_SCRIPT_SANDBOXING, OTHER_SWIFT_FLAGS). Each scenario
+# runs in a throwaway copy of app/, and no output may contain a secret value. Needs secure-keys and
+# Ruby; no Xcode, Keychain, network or Mac.
+#
+#   scripts/exceptions-check
+#
+# SECURE_KEYS runs secure-keys (e.g. SECURE_KEYS="bundle exec secure-keys").
+set -uo pipefail
+
+fixture=$(cd "$(dirname "$0")/.." && pwd)
+read -r -a secure_keys <<<"${SECURE_KEYS:-secure-keys}"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+failures=0
+
+# Nothing from the caller's own setup may reach secure-keys, and only E1 runs as CI
+unset SECURE_KEYS_POLICY SECURE_KEYS_ENV SECURE_KEYS_ENV_FILE SECURE_KEYS_CI CIRCLECI \
+  SRCROOT CONFIGURATION TARGET_NAME ENABLE_USER_SCRIPT_SANDBOXING OTHER_SWIFT_FLAGS \
+  JENKINS_HOME JENKINS_URL TRAVIS CI APPCENTER_BUILD_ID TEAMCITY_VERSION GO_PIPELINE_NAME bamboo_buildKey \
+  GITLAB_CI XCS TF_BUILD GITHUB_ACTION GITHUB_ACTIONS BITRISE_IO BUDDY CODEBUILD_BUILD_ARN
+
+random_value() { ruby -rsecurerandom -e 'print SecureRandom.hex(16)'; }
+export APP_SECRETS_DIR="$work/secrets"
+mkdir -p "$APP_SECRETS_DIR"
+values=()
+for name in apiKey mapsKey paymentsSecretKey legacySecretKey; do
+  value=$(random_value)
+  values+=("$value")
+  printf '%s' "$value" >"$APP_SECRETS_DIR/$name"
+done
+
+cp -R "$fixture/org" "$work/org"
+
+# MARK: helpers
+
+# The UTC date <days> from today: secure-keys compares expiry dates in UTC
+in_days() {
+  ruby -rdate -e 'print((Time.now.utc.to_date + Integer(ARGV[0])).iso8601)' -- "$1"
+}
+
+# A fresh copy of app/ whose policy extends org/base.yml (or <base>) and adds <yaml>
+policy_app() {
+  app=$(mktemp -d "$work/app.XXXX")
+  cp -R "$fixture/app/." "$app"
+  printf 'version: 1\nextends:\n  path: ../org/%s\n%s' "${2:-base.yml}" "$1" >"$app/.secure-keys-policy.yml"
+}
+
+# An exception entry: exception <rule> <expires> [<yaml lines for scope and overrides>]
+exception() {
+  printf '  - rule: %s\n' "$1"
+  [[ -n "${3:-}" ]] && printf '%s\n' "$3"
+  printf '    reason: Moving the charge call to the backend\n    ticket: %s\n    owner: payments\n    expires: %s\n' "${TICKET:-SEC-1}" "$2"
+}
+
+sk() {
+  (cd "$app" && "${secure_keys[@]}" "$@")
+}
+
+build() {
+  sk source --env "${ENV_NAME:-team}" --redacted --output Generated.swift "$@"
+}
+
+# A build as Xcode runs the phase: xcode_build <configuration> <target> [<sandbox YES|NO>] [<swift flags>]
+xcode_build() {
+  (cd "$app" && SRCROOT=$app CONFIGURATION=$1 TARGET_NAME=$2 ENABLE_USER_SCRIPT_SANDBOXING=${3:-YES} OTHER_SWIFT_FLAGS=${4:-} \
+    "${secure_keys[@]}" source --env "${ENV_NAME:-team}" --redacted --output Generated.swift)
+}
+
+leaks() {
+  local value
+  for value in "${values[@]}"; do
+    [[ "$1" == *"$value"* ]] && return 0
+  done
+  return 1
+}
+
+pass() {
+  printf '  ✓ %s\n' "$1"
+  [[ -n "${2:-}" ]] && printf '      %s\n' "$2"
+  return 0
+}
+
+fail() {
+  printf '  ✗ %s\n%s\n' "$1" "$2"
+  failures=$((failures + 1))
+}
+
+line_with() {
+  grep -m1 -F -- "$2" <<<"$1" | sed 's/^\[[0-9:]*\]: *//'
+}
+
+# expect <exit: 0 or fail> "<title>" "<expected text>" "<text that must be absent, or empty>" <command...>
+expect() {
+  local outcome=$1 title=$2 expected=$3 absent=$4 output status
+  shift 4
+  output=$("$@" 2>&1)
+  status=$?
+  if { [[ $outcome == 0 && $status -eq 0 ]] || [[ $outcome == fail && $status -ne 0 ]]; } &&
+    [[ "$output" == *"$expected"* ]] && { [[ -z "$absent" ]] || [[ "$output" != *"$absent"* ]]; } && ! leaks "$output"; then
+    pass "$title" "$(line_with "$output" "$expected")"
+  else
+    fail "$title (exit $status; expected $outcome and \"$expected\"${absent:+, without \"$absent\"})" "$output"
+  fi
+}
+
+# expect_json "<title>" "<ruby expression on doc>" <command...>
+expect_json() {
+  local title=$1 expression=$2 output
+  shift 2
+  output=$("$@" 2>/dev/null)
+  if OUTPUT=$output ruby -rjson -e "doc = JSON.parse(ENV['OUTPUT']); exit(($expression) ? 0 : 1)" 2>/dev/null && ! leaks "$output"; then
+    pass "$title"
+  else
+    fail "$title (expected: $expression)" "$output"
+  fi
+}
+
+later=$(in_days 20)
+
+# MARK: scopes
+
+echo "What each scope waives, and what it leaves"
+
+ci_build() {
+  (cd "$app" && CI=true "$@" "${secure_keys[@]}" source --env team --redacted --output Generated.swift)
+}
+policy_app $'sources:\n  ci: [vault, aws]\n'
+expect fail "E1 without an exception, CI may not read from a command" "CI builds must read secrets from vault or aws, not 'command'" "" ci_build
+policy_app $'sources:\n  ci: [vault, aws]\nexceptions:\n'"$(exception sources.ci "$later")"$'\n'
+expect 0 "E1 a whole-rule exception lets CI through, with a warning line in Xcode" \
+  "warning: policy exception SEC-1 waives sources.ci until $later: Moving the charge call to the backend" "" ci_build env SRCROOT="$app"
+expect 0 "E1 and a logger warning outside Xcode" "policy exception SEC-1 waives sources.ci" "warning: policy" ci_build env
+
+export ENV_NAME=legacy
+policy_app $'exceptions:\n'"$(exception secrets.forbidden "$later" '    names: [legacySecretKey]')"$'\n'
+expect fail "E2 one waived name: the build fails naming only the other one" \
+  "forbidden secret names: paymentsSecretKey (*SecretKey)" "legacySecretKey" build
+expect fail "E2 doctor shows the waived name as a warning, naming only it" \
+  "waived by SEC-1 (payments, until $later) for legacySecretKey (Moving the charge call to the backend)" "" sk doctor --env legacy
+expect fail "E2 and fails the other one" "forbidden secret names: paymentsSecretKey (*SecretKey)" "" sk doctor --env legacy
+
+policy_app $'exceptions:\n'"$(exception secrets.forbidden "$later" '    names: [legacySecretKey]')"$'\n'"$(TICKET=SEC-2 exception secrets.forbidden "$later" '    names: [paymentsSecretKey]')"$'\n'
+output=$(cd "$app" && SRCROOT=$app "${secure_keys[@]}" source --env legacy --redacted --output Generated.swift 2>&1)
+if [[ $? -eq 0 && $(grep -c '^warning: policy exception' <<<"$output") -eq 2 && "$output" == *"SEC-1 waives secrets.forbidden (legacySecretKey)"* && "$output" == *"SEC-2 waives secrets.forbidden (paymentsSecretKey)"* ]] && ! leaks "$output"; then
+  pass "E3 two exceptions covering every name: the build passes, one warning each"
+else
+  fail "E3 two exceptions covering every name: the build passes, one warning each" "$output"
+fi
+
+policy_app $'exceptions:\n'"$(exception secrets.forbidden "$later" '    names: [otherSecretKey]')"$'\n'
+expect fail "E4 an exception for a name the app doesn't embed changes nothing" \
+  "forbidden secret names: paymentsSecretKey (*SecretKey), legacySecretKey (*SecretKey)" "policy exception" build
+unset ENV_NAME
+
+policy_app $'generation:\n  script_sandboxing: required\nexceptions:\n'"$(exception generation.script_sandboxing "$later" '    configurations: [Debug]')"$'\n'
+expect 0 "E5 configurations: [Debug] lets a Debug build run without the sandbox" \
+  "warning: policy exception SEC-1 waives generation.script_sandboxing (Debug)" "" xcode_build Debug App NO
+expect fail "E5 and still refuses Release" "ENABLE_USER_SCRIPT_SANDBOXING is NO in Release" "" xcode_build Release App NO
+
+policy_app $'generation:\n  redaction: strict\nexceptions:\n'"$(exception generation.redaction "$later" '    targets: [Widget]')"$'\n'
+expect 0 "E6 targets: [Widget] waives the rule for the Widget target" "waives generation.redaction until" "" xcode_build Release Widget
+expect fail "E6 but not for the App target" "secrets must be generated strict (--strict), not redacted" "" xcode_build Release App
+expect fail "E6 nor where the target isn't known" "secrets must be generated strict (--strict), not redacted" "" \
+  bash -c 'cd "$1" && shift && SRCROOT=$1 ENABLE_USER_SCRIPT_SANDBOXING=YES OTHER_SWIFT_FLAGS= "$@" source --env team --redacted --output Generated.swift' _ "$app" "${secure_keys[@]}"
+
+policy_app $'rotation:\n  max_age: 90d\nexceptions:\n'"$(exception rotation.max_age "$later" '    names: [mapsKey]')"$'\n'
+rotation_config() {
+  printf 'environments:\n  team:\n    source: command\n    command: scripts/read-secret {name}\n    keys: [apiKey, mapsKey]\n    rotation:\n      max_age: 90d\n      keys:\n%s' "$1" >"$app/.secure-keys.yml"
+}
+rotation_config $'        mapsKey: 1y\n'
+expect 0 "E7 rotation.max_age: a waived name may keep a longer limit than the cap" "waives rotation.max_age (mapsKey)" "" build
+rotation_config $'        mapsKey: 1y\n        apiKey: 1y\n'
+expect fail "E7 another name may not" "rotation max_age is above the organization's 90d: apiKey (365d)" "mapsKey (365d)" build
+
+policy_app $'rotation:\n  max_age: 180d\n  unknown_age: fail\n  enforce: build\nexceptions:\n'"$(exception rotation.unknown_age "$later" '    names: [apiKey]')"$'\n'
+expect fail "E8 rotation.unknown_age: an undated value is refused unless its name is waived" \
+  "the age of mapsKey can't be known: the source keeps no change date" "the age of apiKey" build
+policy_app $'rotation:\n  max_age: 180d\n  unknown_age: fail\n  enforce: build\nexceptions:\n'"$(exception rotation.unknown_age "$later" '    names: [apiKey, mapsKey]')"$'\n'
+expect 0 "E8 and with every name waived, the build passes" "waives rotation.unknown_age (apiKey, mapsKey)" "" build
+
+# MARK: dates
+
+echo
+echo "Expiry dates"
+
+export ENV_NAME=legacy
+forbidden_exception() {
+  policy_app $'exceptions:\n'"$(exception secrets.forbidden "$1" '    names: [paymentsSecretKey, legacySecretKey]')"$'\n'
+}
+forbidden_exception "$(in_days 0)"
+expect 0 "E9 an exception applies on its last day" "until $(in_days 0)" "" build
+expect 0 "E10 doctor: it expires today" "expires today ($(in_days 0)): secrets.forbidden applies again after that" "" sk doctor --env legacy
+forbidden_exception "$(in_days -1)"
+expect fail "E9 the day after, the rule applies again" "forbidden secret names: paymentsSecretKey (*SecretKey), legacySecretKey (*SecretKey)" "" build
+expect fail "E9 doctor reports it expired" "expired on $(in_days -1): secrets.forbidden applies again" "" sk doctor --env legacy
+forbidden_exception "$(in_days 14)"
+expect 0 "E10 14 days left: doctor warns" "expires in 14 days ($(in_days 14))" "" sk doctor --env legacy
+forbidden_exception "$(in_days 15)"
+expect 0 "E10 15 days left: doctor doesn't" "waived by SEC-1" "expires in" sk doctor --env legacy
+
+# The UTC date decides, whatever the machine's time zone (UTC+14 and UTC-11 are a day apart)
+forbidden_exception "$(in_days 0)"
+for zone in Pacific/Kiritimati Pacific/Pago_Pago UTC; do
+  expect 0 "E11 TZ=$zone: still valid on its last day in UTC" "until $(in_days 0)" "" env TZ=$zone bash -c 'cd "$1" && shift && "$@" source --env legacy --redacted --output Generated.swift' _ "$app" "${secure_keys[@]}"
+done
+forbidden_exception "$(in_days -1)"
+for zone in Pacific/Kiritimati Pacific/Pago_Pago; do
+  expect fail "E11 TZ=$zone: expired the day after in UTC" "forbidden secret names" "" env TZ=$zone bash -c 'cd "$1" && shift && "$@" source --env legacy --redacted --output Generated.swift' _ "$app" "${secure_keys[@]}"
+done
+
+forbidden_exception "$(in_days 30)"
+expect 0 "E12 max_days: 30, and an exception for 30 days" "until $(in_days 30)" "" build
+forbidden_exception "$(in_days 31)"
+expect fail "E12 one for 31 days is refused" "expires $(in_days 31), more than 30 days from today (exceptions_policy.max_days)" "" build
+unset ENV_NAME
+
+# MARK: the central policy's rules for exceptions
+
+echo
+echo "The central policy decides how exceptions work"
+
+policy_app $'secure_keys:\n  minimum_version: 99.0.0\nexceptions:\n'"$(exception secure_keys.minimum_version "$later")"$'\n'
+expect fail "E13 a rule that takes no exception" "SEC-1 waives secure_keys.minimum_version, which the policy says can't be waived" "" build
+
+policy_app $'exceptions:\n'"$(exception secrets.forbidden "$later" '    names: [legacySecretKey]')"$'\n' base-no-local-exceptions.yml
+expect fail "E14 a central policy that keeps exceptions out of apps" \
+  "the central policy doesn't allow exceptions in .secure-keys-policy.yml (exceptions_policy.local: forbidden)" "" build
+
+policy_app $'exceptions_policy:\n  max_days: 365\n'
+expect fail "E15 exceptions_policy in a file that extends a central policy" \
+  "exceptions_policy: belongs in the central policy, not in the file that extends it" "" build
+app=$(mktemp -d "$work/app.XXXX")
+cp -R "$fixture/app/." "$app"
+printf 'version: 1\nsecrets:\n  forbidden: ["*SecretKey"]\nexceptions_policy:\n  max_days: 365\nexceptions:\n%s\n' "$(exception secrets.forbidden "$(in_days 100)" '    names: [paymentsSecretKey, legacySecretKey]')" >"$app/.secure-keys-policy.yml"
+expect 0 "E15 a policy that extends none sets its own exceptions_policy" "until $(in_days 100)" "" env ENV_NAME=legacy bash -c 'cd "$1" && shift && "$@" source --env legacy --redacted --output Generated.swift' _ "$app" "${secure_keys[@]}"
+
+# MARK: malformed entries
+
+echo
+echo "Every malformed entry is an error that says where"
+
+valid=$(exception secrets.forbidden "$later" '    names: [legacySecretKey]')
+malformed() {
+  policy_app $'exceptions:\n'"$valid"$'\n'"$2"$'\n'
+  expect fail "E16 $1" "$3" "" build
+}
+malformed "missing fields" $'  - rule: secrets.forbidden\n    ticket: SEC-2\n    expires: 2027-01-01' "exceptions[1]: missing reason, owner"
+malformed "an unknown rule" "$(TICKET=SEC-2 exception secrets.forbiden "$later")" "exceptions[1].rule: unknown rule secrets.forbiden (expected secure_keys.minimum_version"
+malformed "a date that isn't one" "$(TICKET=SEC-2 exception sources.ci 'next month')" "exceptions[1] (SEC-2).expires: must be a date like 2027-03-31, not 'next month'"
+malformed "an impossible date" "$(TICKET=SEC-2 exception sources.ci 2027-02-30)" "exceptions[1] (SEC-2).expires: must be a date like 2027-03-31, not '2027-02-30'"
+malformed "an unknown key" "$(TICKET=SEC-2 exception sources.ci "$later" '    scope: everything')" "exceptions[1]: unknown key scope"
+malformed "a scope the rule can't be narrowed by" "$(TICKET=SEC-2 exception secrets.forbidden "$later" '    targets: [App]')" \
+  "exceptions[1] (SEC-2).targets: secrets.forbidden can't be scoped by targets (only generation.script_sandboxing, generation.redaction)"
+malformed "names that aren't a list" "$(TICKET=SEC-2 exception secrets.forbidden "$later" '    names: legacySecretKey')" "exceptions[1] (SEC-2).names: must be a list"
+
+policy_app $'exceptions:\n  rule: sources.ci\n'
+expect fail "E16 exceptions that aren't a list" ".secure-keys-policy.yml: exceptions: must be a list" "" build
+policy_app $'exceptions: []\n'
+expect 0 "E16 an empty list is fine" "Generated 2 secret(s)" "" build
+policy_app $'secrets:\n  forbidden: ["maps*"]\nexceptions:\n'"$(exception secrets.forbidden "\"$later\"" '    names: [mapsKey]')"$'\n'
+expect 0 "E16 a quoted date is read as a date" "until $later" "" build
+
+# MARK: reports
+
+echo
+echo "How the build, doctor and policy show report them"
+
+export ENV_NAME=legacy
+policy_app $'exceptions:\n'"$(exception secrets.forbidden "$later" '    names: [paymentsSecretKey, legacySecretKey]')"$'\n'"$(TICKET=SEC-0 exception sources.ci "$(in_days -3)")"$'\n'
+expect_json "E17 doctor --format json: waived checks are warnings, the report is ok" \
+  "c = doc['checks'].select { |check| check['group'] == 'Organization policy' }; doc['ok'] == true && c.any? { |check| check['status'] == 'warn' && check['label'] == 'secrets' && check['fix']['kind'] == 'policy_exception' && check['fix']['details'] == { 'ticket' => 'SEC-1', 'expires' => '$later', 'rule' => 'secrets.forbidden' } } && c.any? { |check| check['label'] == 'Exception SEC-0' && check['fix']['kind'] == 'policy_exception_expired' } && c.none? { |check| check['status'] == 'fail' }" \
+  sk doctor --env legacy --format json
+expect 0 "E17 doctor exits 0 when exceptions waive every violation" "waived by SEC-1" "" sk doctor --env legacy
+expect_json "E18 policy show --format json: each exception with its state" \
+  "e = doc['exceptions']; e.map { |x| [x['ticket'], x['state']] } == [%w[SEC-1 active], %w[SEC-0 expired]] && e.first['names'] == %w[paymentsSecretKey legacySecretKey]" \
+  sk policy show --format json
+expect 0 "E18 policy show" "SEC-0  sources.ci, payments, until $(in_days -3) [expired]" "" sk policy show
+
+export REASON='Migración: "payments" → backend, ver SEC-7'
+reason=$REASON
+policy_app $'exceptions:\n'"$(exception secrets.forbidden "$later" '    names: [paymentsSecretKey, legacySecretKey]' | REASON=$reason ruby -pe 'sub(/reason: .*/) { "reason: #{ENV["REASON"].inspect}" }')"$'\n'
+expect 0 "E19 a reason with quotes, a colon and accents: the build warning" "until $later: $reason" "" \
+  bash -c 'cd "$1" && shift && SRCROOT=$1 "$@" source --env legacy --redacted --output Generated.swift' _ "$app" "${secure_keys[@]}"
+expect 0 "E19 doctor" "($reason)" "" sk doctor --env legacy
+expect_json "E19 policy show --format json" "doc['exceptions'].first['reason'] == ENV['REASON']" sk policy show --format json
+unset ENV_NAME
+
+echo
+echo "E20 no output above contained a secret value (every check looks for them)"
+
+echo
+if [[ $failures -gt 0 ]]; then
+  echo "$failures scenario(s) failed" >&2
+  exit 1
+fi
+echo "Every scenario behaved as documented."

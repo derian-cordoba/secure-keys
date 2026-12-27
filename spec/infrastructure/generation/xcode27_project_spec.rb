@@ -74,6 +74,18 @@ describe('A project in the Xcode 27 format') do
       expect(phase['input-paths']).to(eq(['$(SRCROOT)/.secure-keys.yml']))
     end
 
+    it('should declare the central policy the organization policy extends, which doctor reads back') do
+      File.write(File.join(dir, '.secure-keys-policy.yml'), "version: 1\n")
+      base = %w[.secure-keys/policy/base.yml .secure-keys/policy/lock.json]
+      install(base_policy_inputs: base)
+
+      phase = parse(File.read(file)).dig('targets', 0, 'build-phases', 0)
+      expect(phase['input-paths']).to(eq(['$(SRCROOT)/.secure-keys-policy.yml', *base.map { |path| "$(SRCROOT)/#{path}" }]))
+
+      inspector = SecureKeys::Infrastructure::Diagnostics::ProjectInspector.new(project_path:, variables: {}, git: ->(*) { 1 })
+      expect(inspector.targets.first.inputs).to(eq(['.secure-keys-policy.yml', *base]))
+    end
+
     it('should not add the generated file again when a synchronized folder of the target already has it') do
       install(output: 'Sample/Generated/SecureKeys.swift')
 

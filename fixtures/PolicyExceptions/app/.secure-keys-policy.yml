@@ -1,0 +1,4 @@
+# The app's policy. scripts/exceptions-check replaces it in each throwaway copy.
+version: 1
+extends:
+  path: ../org/base.yml

@@ -55,6 +55,13 @@ module SecureKeys
           when :policy_rotation_unknown
             "Read #{Array(details[:names]).join(', ')} from a source that records when a value changes (keychain, aws, vault KV v2 or 1password), " \
             'as the organization policy requires'
+          when :policy_pull then 'secure-keys policy pull (CI should run it before every build)'
+          when :policy_exception
+            "Allowed until #{details[:expires]} by exception #{details[:ticket]} in the organization policy; fix it before then, or the rule applies again"
+          when :policy_exception_expiring
+            "Fix what #{details[:rule]} reports before the exception ends, or ask #{details[:owner]} to renew #{details[:ticket]} with whoever owns the policy"
+          when :policy_exception_expired
+            "Remove exception #{details[:ticket]} from the organization policy once #{details[:rule]} passes, or renew it with whoever owns the policy"
           when :policy_upgrade then "Upgrade secure-keys to #{details[:version]} or later (brew upgrade secure-keys, or bundle update secure-keys)"
           when :check_secret_command
             "Run the environment's command: from .secure-keys.yml in a terminal with the secret's name to see why " \

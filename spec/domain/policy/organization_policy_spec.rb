@@ -49,6 +49,14 @@ describe(SecureKeys::Domain::Policy::OrganizationPolicy) do
     )
 
     expect(parse.violations(broken).map(&:rule)).to(eq(%w[secure_keys sources sources secrets generation generation generation analytics]))
+    expect(parse.violations(broken).map(&:id)).to(
+      eq(
+        %w[
+          secure_keys.minimum_version sources.allowed sources.ci secrets.forbidden
+          generation.allow_production generation.script_sandboxing generation.redaction analytics.mode
+        ]
+      )
+    )
     expect { parse.enforce!(broken) }.to(
       raise_error(SecureKeys::Domain::Policy::PolicyViolation, /\AThe organization policy \(.secure-keys-policy.yml\) forbids this: secure-keys 3.6.0 or later is required, this is 3.5.0; source 'environment' is not allowed/)
     )

@@ -31,6 +31,17 @@ module SecureKeys
           value.map { |item| item.to_s.strip }.reject(&:empty?).freeze
         end
 
+        # @param known [Array<String>] the ids a rule may have
+        # @return [Array<String>, nil] the rule ids listed, nil when absent
+        # @raise [InvalidPolicy] unless a list of known rule ids
+        def rule_ids(value, key:, known:)
+          ids = strings(value, key:)
+          unknown = Array(ids) - known
+          raise InvalidPolicy, "#{key}: unknown rule #{unknown.join(', ')} (expected #{known.join(', ')})" unless unknown.empty?
+
+          ids
+        end
+
         # @return [String] the value, or +default+ when absent
         # @raise [InvalidPolicy] unless one of +allowed+
         def choice(value, key:, allowed:, default:)

@@ -1,13 +1,13 @@
 require 'socket'
 
 # A tiny HTTP/1.1 server on 127.0.0.1 for specs that call AWS: it records each request and answers
-# with what the handler returns ([status, body]). One request per connection.
+# with what the handler returns ([status, body], or [status, body, headers]). One request per connection.
 class FakeHttpServer
   Request = Data.define(:method, :path, :headers, :body)
 
   attr_reader :requests
 
-  # @yield [Request] returns [status, body]
+  # @yield [Request] returns [status, body] or [status, body, headers]
   def initialize(&handler)
     @handler = handler
     @requests = Queue.new
@@ -45,8 +45,9 @@ class FakeHttpServer
     body = client.read(headers.fetch('content-length', '0').to_i).to_s
     request = Request.new(method:, path:, headers:, body:)
     @requests << request
-    status, payload = @handler.call(request)
-    client.write("HTTP/1.1 #{status} X\r\nContent-Length: #{payload.bytesize}\r\nConnection: close\r\n\r\n#{payload}")
+    status, payload, extra = @handler.call(request)
+    head = { 'Content-Length' => payload.bytesize.to_s, 'Connection' => 'close' }.merge(extra.to_h)
+    client.write("HTTP/1.1 #{status} X\r\n#{head.map { |field, content| "#{field}: #{content}" }.join("\r\n")}\r\n\r\n#{payload}")
   ensure
     client&.close
   end

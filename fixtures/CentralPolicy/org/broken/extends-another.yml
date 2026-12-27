@@ -1,0 +1,3 @@
+version: 1
+extends:
+  url: https://security.acme.example/secure-keys/root.yml

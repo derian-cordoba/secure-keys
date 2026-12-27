@@ -13,6 +13,11 @@ module SecureKeys
         #     redaction: strict             # the least: none (default), redacted or strict
         class GenerationRule
           KEYS = %w[allow_production script_sandboxing redaction].freeze
+          # The ids of the violations it reports, which exceptions name
+          ALLOW_PRODUCTION = 'generation.allow_production'.freeze
+          SCRIPT_SANDBOXING = 'generation.script_sandboxing'.freeze
+          REDACTION = 'generation.redaction'.freeze
+          IDS = [ALLOW_PRODUCTION, SCRIPT_SANDBOXING, REDACTION].freeze
           LEVELS = %w[none redacted strict].freeze
           SANDBOXING = %w[optional required].freeze
 
@@ -52,6 +57,27 @@ module SecureKeys
             @sandboxing == 'required'
           end
 
+          # The stricter of this rule and +other+, setting by setting
+          # @param other [GenerationRule]
+          # @return [GenerationRule]
+          def tighten(other)
+            GenerationRule.new(
+              allow_production: @allow_production && other.allow_production,
+              sandboxing: sandbox_required? || other.sandbox_required? ? 'required' : 'optional',
+              redaction: [@redaction, other.redaction].max_by { |level| LEVELS.index(level) }
+            )
+          end
+
+          # What it requires, by setting, leaving out what it doesn't restrict (`policy show`)
+          # @return [Hash{String => Object}]
+          def settings
+            {
+              'generation.allow_production' => (false unless @allow_production),
+              'generation.script_sandboxing' => (@sandboxing if sandbox_required?),
+              'generation.redaction' => (@redaction unless @redaction == 'none')
+            }.compact
+          end
+
           # @param facts [Facts]
           # @return [Array<Violation>]
           def violations(facts)
@@ -64,7 +90,7 @@ module SecureKeys
             return if @allow_production || !facts.allow_production
 
             Violation.new(
-              rule: 'generation',
+              id: ALLOW_PRODUCTION,
               message: '--allow-production is not allowed',
               fix: :policy_allow_production
             )
@@ -75,7 +101,7 @@ module SecureKeys
             return if @sandboxing == 'optional' || disabled.nil? || disabled.empty?
 
             Violation.new(
-              rule: 'generation',
+              id: SCRIPT_SANDBOXING,
               message: "the user script sandbox must stay on (ENABLE_USER_SCRIPT_SANDBOXING is NO in #{disabled.join(', ')})",
               fix: :policy_sandboxing,
               details: { configurations: disabled }
@@ -87,7 +113,7 @@ module SecureKeys
             return if level.nil? || LEVELS.index(level.to_s) >= LEVELS.index(@redaction)
 
             Violation.new(
-              rule: 'generation',
+              id: REDACTION,
               message: "secrets must be generated #{@redaction} (#{@redaction == 'strict' ? '--strict' : '--redacted'}), not #{level}",
               fix: :policy_redaction,
               details: { level: @redaction }

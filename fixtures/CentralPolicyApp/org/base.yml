@@ -1,0 +1,12 @@
+# Acme's central policy for this app: no server keys, and the build phase stays in Xcode's user
+# script sandbox. scripts/sandbox-check serves it from a local stand-in, or reads it by path.
+version: 1
+
+secrets:
+  forbidden: ["*SecretKey"]
+
+generation:
+  script_sandboxing: required
+
+exceptions_policy:
+  max_days: 30

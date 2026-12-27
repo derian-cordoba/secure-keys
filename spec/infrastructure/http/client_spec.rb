@@ -17,6 +17,22 @@ describe(SecureKeys::Infrastructure::Http::Client) do
     expect(server.received.first.headers['x-test']).to(eq('1'))
   end
 
+  it('should accept a body up to max_body bytes, and fail past it') do
+    expect(described_class.new.call(url: server.url('/a'), max_body: 4).body).to(eq('GET '))
+    expect { described_class.new.call(url: server.url('/a'), max_body: 3) }
+      .to(raise_error(described_class::TooLarge, '127.0.0.1: the response is larger than 3 bytes'))
+    expect(described_class::TooLarge.ancestors).to(include(described_class::Failed))
+  end
+
+  it("should say what kind of body was too large, from the response's Content-Type") do
+    html = FakeHttpServer.new { [200, '<html>' * 10, { 'Content-Type' => 'text/html; charset=utf-8' }] }
+
+    expect { described_class.new.call(url: html.url('/'), max_body: 8) }
+      .to(raise_error(described_class::TooLarge) { |error| expect(error.content_type).to(eq('text/html; charset=utf-8')) })
+  ensure
+    html&.stop
+  end
+
   it('should return an error status as a response') do
     expect(described_class.new.call(url: server.url('/missing')).success?).to(be(false))
   end

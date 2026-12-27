@@ -11,6 +11,9 @@ module SecureKeys
         #     minimum_version: 3.6.0
         class VersionRule
           KEYS = %w[minimum_version].freeze
+          # The id of the violation it reports, which exceptions name
+          MINIMUM_VERSION = 'secure_keys.minimum_version'.freeze
+          IDS = [MINIMUM_VERSION].freeze
 
           # @param data [Hash, nil] the `secure_keys:` section
           # @raise [InvalidPolicy]
@@ -28,13 +31,26 @@ module SecureKeys
             @minimum = minimum
           end
 
+          # The stricter of this rule and +other+: the later minimum
+          # @param other [VersionRule]
+          # @return [VersionRule]
+          def tighten(other)
+            VersionRule.new(minimum: [@minimum, other.minimum].compact.max_by { |version| Gem::Version.new(version) })
+          end
+
+          # What it requires, by setting, leaving out what it doesn't restrict (`policy show`)
+          # @return [Hash{String => Object}]
+          def settings
+            { 'secure_keys.minimum_version' => @minimum }.compact
+          end
+
           # @param facts [Facts]
           # @return [Array<Violation>]
           def violations(facts)
             return [] if @minimum.nil? || facts.version.nil? || Gem::Version.new(facts.version) >= Gem::Version.new(@minimum)
 
             [Violation.new(
-              rule: 'secure_keys',
+              id: MINIMUM_VERSION,
               message: "secure-keys #{@minimum} or later is required, this is #{facts.version}",
               fix: :policy_upgrade,
               details: { version: @minimum }

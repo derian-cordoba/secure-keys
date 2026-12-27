@@ -36,6 +36,12 @@ inputs:
       without printing values, so set the secrets on the job, not only on the build step.
     required: false
     default: "true"
+  policy-pull:
+    description: >-
+      Run `secure-keys policy pull` when .secure-keys-policy.yml extends a central policy (`extends:`),
+      so the build reads its current version. Set the variable its `token_env:` names on the job.
+    required: false
+    default: "true"
   target:
     description: The app target that doctor checks (`--target`). Needed when the project has several.
     required: false
@@ -168,6 +174,20 @@ runs:
         } >> "$GITHUB_OUTPUT"
 
         echo "secure-keys ${version} (${MODE}): the build phase runs '${command}'"
+
+    - name: Pull the central organization policy
+      if: inputs.policy-pull == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+
+        # Builds read only the local copy of a central policy (extends: url:), so pull it first
+        policy="${SECURE_KEYS_POLICY:-.secure-keys-policy.yml}"
+        if [ -f "$policy" ] && grep -q '^extends:' "$policy"; then
+          # SECURE_KEYS_COMMAND is "bundle exec secure-keys" or a path, never user input
+          $SECURE_KEYS_COMMAND policy pull
+        fi
 
     - name: Check the secrets and the Xcode integration
       if: inputs.doctor == 'true'

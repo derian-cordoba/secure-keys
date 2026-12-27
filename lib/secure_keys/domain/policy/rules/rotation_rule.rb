@@ -17,6 +17,11 @@ module SecureKeys
         # project limit above the cap, and fails a build only with enforce: build.
         class RotationRule
           KEYS = %w[max_age unknown_age enforce].freeze
+          # The ids of the violations it reports, which exceptions name
+          MAX_AGE = 'rotation.max_age'.freeze
+          OVERDUE = 'rotation.overdue'.freeze
+          UNKNOWN_AGE = 'rotation.unknown_age'.freeze
+          IDS = [MAX_AGE, OVERDUE, UNKNOWN_AGE].freeze
           UNKNOWN = %w[allow fail].freeze
           ENFORCE = %w[doctor build].freeze
 
@@ -45,7 +50,7 @@ module SecureKeys
             )
           end
 
-          attr_reader :max_age
+          attr_reader :max_age, :unknown_age, :enforce
 
           def initialize(max_age: nil, unknown_age: 'allow', enforce: 'doctor')
             @max_age = max_age
@@ -63,6 +68,27 @@ module SecureKeys
             @enforce == 'build'
           end
 
+          # The stricter of this rule and +other+: the shorter cap, and failing wherever either fails
+          # @param other [RotationRule]
+          # @return [RotationRule]
+          def tighten(other)
+            RotationRule.new(
+              max_age: [@max_age, other.max_age].compact.min,
+              unknown_age: unknown_fails? || other.unknown_fails? ? 'fail' : 'allow',
+              enforce: enforced_in_build? || other.enforced_in_build? ? 'build' : 'doctor'
+            )
+          end
+
+          # What it requires, by setting, leaving out what it doesn't restrict (`policy show`)
+          # @return [Hash{String => Object}]
+          def settings
+            {
+              'rotation.max_age' => @max_age && Rotation::Duration.format(@max_age),
+              'rotation.unknown_age' => (@unknown_age if unknown_fails?),
+              'rotation.enforce' => (@enforce if enforced_in_build?)
+            }.compact
+          end
+
           # @param facts [Facts]
           # @return [Array<Violation>]
           def violations(facts)
@@ -78,7 +104,7 @@ module SecureKeys
             return if above.empty?
 
             Violation.new(
-              rule: 'rotation',
+              id: MAX_AGE,
               message: "rotation max_age is above the organization's #{Rotation::Duration.format(@max_age)}: " \
                        "#{above.map { |name, limit| "#{name} (#{Rotation::Duration.format(limit)})" }.join(', ')}",
               fix: :policy_rotation_max_age,
@@ -91,7 +117,7 @@ module SecureKeys
             return if overdue.empty?
 
             Violation.new(
-              rule: 'rotation',
+              id: OVERDUE,
               message: "secrets are past their rotation date: #{overdue.map { |status| "#{status.name} (#{Rotation::Duration.describe(status.age)} old, max #{Rotation::Duration.describe(status.max_age)})" }.join(', ')}",
               fix: :rotate_secrets,
               details: { names: overdue.map(&:name) }
@@ -105,7 +131,7 @@ module SecureKeys
             return if unknown.empty?
 
             Violation.new(
-              rule: 'rotation',
+              id: UNKNOWN_AGE,
               message: "the age of #{unknown.map(&:name).join(', ')} can't be known: the source keeps no change date",
               fix: :policy_rotation_unknown,
               details: { names: unknown.map(&:name) }

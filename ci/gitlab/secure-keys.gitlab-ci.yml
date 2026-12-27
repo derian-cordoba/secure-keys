@@ -19,6 +19,8 @@
 #                                  Ignored when secure-keys comes from your Gemfile.lock.
 #   SECURE_KEYS_SETUP_INSTALL      auto (default), bundler or gem.
 #   SECURE_KEYS_SETUP_DOCTOR       "true" (default) runs doctor in before_script; "false" skips it.
+#   SECURE_KEYS_SETUP_POLICY_PULL  "true" (default) runs `policy pull` first when .secure-keys-policy.yml extends a
+#                                  central policy (extends:), which builds read only from the pulled copy.
 #   SECURE_KEYS_SETUP_TARGET       The app target doctor checks (--target), when the project has several.
 #   SECURE_KEYS_SETUP_ENVIRONMENT  The environment in .secure-keys.yml doctor checks (--env).
 #   SECURE_KEYS_SETUP_DIRECTORY    The folder with your .xcodeproj (and Gemfile, if you use one). Default: ".".
@@ -99,6 +101,12 @@
         export SECURE_KEYS_CI=true
         echo "secure-keys ${version} (${mode}): the build phase runs '${SECURE_KEYS_COMMAND}'"
 
+        # Builds read only the local copy of a central policy (extends: url:), so pull it first
+        local policy="${SECURE_KEYS_POLICY:-.secure-keys-policy.yml}"
+        if [ "${SECURE_KEYS_SETUP_POLICY_PULL:-true}" = "true" ] && (cd "$directory" && [ -f "$policy" ] && grep -q '^extends:' "$policy"); then
+          (cd "$directory" && $SECURE_KEYS_COMMAND policy pull) || return 1
+        fi
+
         if [ "${SECURE_KEYS_SETUP_DOCTOR:-true}" = "true" ]; then
           local args=(doctor)
           if [ -n "${SECURE_KEYS_SETUP_TARGET:-}" ]; then args+=(--target "$SECURE_KEYS_SETUP_TARGET"); fi
@@ -114,6 +122,7 @@
   image: ruby:3.3
   variables:
     SECURE_KEYS_SETUP_DOCTOR: "false"
+    SECURE_KEYS_SETUP_POLICY_PULL: "false"
     SECURE_KEYS_SETUP_SCAN_ARGS: ""
   script:
     - |

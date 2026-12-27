@@ -50,8 +50,8 @@ module SecureKeys
         @secrets.call(request:)
       end
 
-      def project(targets:, project:, defined_environments:, keychain:, policy: nil)
-        @project.call(targets:, project:, defined_environments:, keychain:, policy:)
+      def project(targets:, project:, defined_environments:, keychain:, policy: nil, base_policy_inputs: [])
+        @project.call(targets:, project:, defined_environments:, keychain:, policy:, base_policy_inputs:)
       end
 
       def project_skipped(reason:, status: :skip, fix: nil)
@@ -81,8 +81,8 @@ module SecureKeys
         @rotation.call(statuses:, request:, unknown_fails:)
       end
 
-      def policy(policy:, facts:)
-        @policy.call(policy:, facts:)
+      def policy(policy:, facts:, base_fetched_at: nil)
+        @policy.call(policy:, facts:, base_fetched_at:)
       end
 
       def policy_invalid(message:)

@@ -2,14 +2,32 @@
 
 ## Unreleased
 
+### Features
+
+- **A central organization policy: `extends:`.** A repository's `.secure-keys-policy.yml` can extend one policy that the security team owns, by `url:` or `path:`, so a rule changes in one place instead of in every app. The central policy is a floor: the repository's file can only tighten it (shared sources only, forbidden names add up, the shorter `max_age`, the later `minimum_version`…), and two files that contradict each other are an error.
+  - **Builds never touch the network.** `secure-keys policy pull` downloads the central policy into the git-ignored `.secure-keys/policy/` folder, and every command reads that copy. It checks the download against an optional `sha256:` pin, the rules and the repository's file before keeping it. It sends a bearer token from the variable `token_env:` names, accepts only HTTPS (plain HTTP only to this machine), follows no redirect and reads at most 64 KiB. A copy that is missing, from another URL, or edited after it was pulled fails, as an unreadable policy already did.
+  - The build phase lists the copy (or the `path:`) as an input for Xcode's user script sandbox, and `doctor` fails a sandboxed phase that doesn't, and warns when the copy is more than 7 days old and not pinned.
+  - The GitHub Action (new input `policy-pull`, on by default) and the GitLab template (`SECURE_KEYS_SETUP_POLICY_PULL`) run `policy pull` before `doctor` when the policy has `extends:`.
+- **Policy exceptions.** `exceptions:` lists audited exceptions to a rule, each with a `reason`, a `ticket`, an `owner` and an `expires` date, scoped to `names`, `configurations` or `targets`. A waived rule is never hidden: the build prints it as an Xcode warning, and `doctor` shows it as a warning, warns 14 days before an exception expires, and reports expired ones. Once it expires, the rule fails again. The central policy's `exceptions_policy:` decides whether repositories may list exceptions (`local`), how long one may last (`max_days`) and which rules take none (`not_waivable`).
+- **Stable rule ids.** Every policy rule has an id, such as `secrets.forbidden` or `generation.script_sandboxing`, which exceptions name. `doctor --format json` is unchanged.
+- **`secure-keys policy show`** prints the policy in effect: where it comes from, every rule, and each exception with its state. `--format json` prints it for audits.
+- `fixtures/EnterpriseApp`'s `make policy-check` now also extends a central policy, tries to loosen it, and checks an active exception, an expired one, one that lasts too long and one for a rule that takes none.
+
 ### Bug fixes
 
+- **`sources.ci` applies to every CI build, whatever the source.** The policy decided whether a build ran on CI from the environment's source: an environment in `.secure-keys.yml` counted as CI only with `source: environment`. A CI job whose environment read from `command`, `keychain` or `1password` passed `sources.ci: [aws, vault]` without a word. It now uses the same CI detection as the rest of secure-keys (the CI variables, or `--ci`), in the build and in `doctor`. Off CI, `sources.ci` doesn't apply, even with `source: environment`; `sources.allowed` still does. Found by `fixtures/PolicyExceptions`.
+- **A policy that isn't valid YAML names its file once:** `.secure-keys-policy.yml: invalid YAML (did not find expected node content, line 3 column 1)`, instead of repeating the file name inside the parentheses.
 - **`@Redacted` compiles on an actor** (#102). The generated `description` and `customMirror` read the actor's state from a nonisolated context. They're now `nonisolated`, and each `var` shows as `<isolated>`, because reading it needs `await`. A `let` must have a `Sendable` type or be `@Sensitive`. Contributed by @santelizvargas.
 - **`@Redacted` compiles on a type in a `public` or `package` extension** (#104). The type takes its access level from the extension, but the macro looked only at the type's own modifiers, so `description` wasn't public enough: `property 'description' must be declared public`. A modifier on the type still wins. Contributed by @santelizvargas.
 - **No warning for an optional property in a `@Redacted` type** (#105). The generated `customMirror` raised `expression implicitly coerced from 'String?' to 'Any'` for each optional property that isn't `@Sensitive`, which broke builds that treat warnings as errors. The output doesn't change. Contributed by @santelizvargas.
 - **`validate scan --staged` and `validate lint --staged` count files, not lines.** Their "Files scanned" line showed the number of lines in the staged diff. It now shows how many files have added lines.
 
 ### Documentation
+
+- **Three fixtures for the central policy and exceptions**, run by the fixture smoke tests:
+  - `CentralPolicy` (`make central-check`, Linux too) pulls a central policy from a local stand-in host. It checks the token, every way a host fails (401, 403, 404, 500, a redirect, an oversized body, a host that is down), pins, tampered and stale copies, `extends: path:` inside and beside the project, `--policy`, the phase's inputs, `doctor`, `policy show`, and the merge, setting by setting, tightening and trying to loosen.
+  - `PolicyExceptions` (`make exceptions-check`, Linux too) waives each kind of rule. It covers every scope (whole rule, names, configurations, targets, rotation), expiry dates on their boundaries and in time zones a day apart, `max_days`, `not_waivable` and `local: forbidden`, every malformed entry, and the build, `doctor` and `policy show` reports.
+  - `CentralPolicyApp` (`make sandbox-check`, full Xcode) builds an app with real `xcodebuild` and the script sandbox on. It reads a pulled central policy and one beside the project, catches a phase installed before `extends:` was added, and lets Debug build without the sandbox under an exception while Release is refused.
 
 - **Four new example projects in `fixtures/`, one per feature.** Each runs the feature from start to finish with one `make` target and checks every state it prints, with no Xcode project, account or network:
   - `ScanningApp` (`make scan-check`) plants a live key, an `.xcconfig` secret and a logged secret in a throwaway git copy. It checks that `validate scan`, `validate lint`, `secure-keys:ignore`, the baseline, the JSON and SARIF reports and the pre-commit hook catch each one, with the value masked.

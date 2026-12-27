@@ -99,6 +99,7 @@ build:
     <tr><td><code>SECURE_KEYS_SETUP_VERSION</code></td><td><code>~&gt; 3.0</code></td><td>The gem version requirement, such as <code>3.5.0</code>. Ignored when secure-keys comes from your <code>Gemfile.lock</code></td></tr>
     <tr><td><code>SECURE_KEYS_SETUP_INSTALL</code></td><td><code>auto</code></td><td><code>auto</code>, <code>bundler</code> or <code>gem</code></td></tr>
     <tr><td><code>SECURE_KEYS_SETUP_DOCTOR</code></td><td><code>"true"</code></td><td><code>"false"</code> skips doctor, for a project that is generated later in the job</td></tr>
+    <tr><td><code>SECURE_KEYS_SETUP_POLICY_PULL</code></td><td><code>"true"</code></td><td>Runs <code>secure-keys policy pull</code> first when <code>.secure-keys-policy.yml</code> extends a <a href="policy.html#central">central policy</a>. <code>"false"</code> skips it; <code>.secure-keys-scan</code> skips it already</td></tr>
     <tr><td><code>SECURE_KEYS_SETUP_TARGET</code></td><td></td><td>The app target doctor checks, when the project has several</td></tr>
     <tr><td><code>SECURE_KEYS_SETUP_ENVIRONMENT</code></td><td></td><td>The environment in <code>.secure-keys.yml</code> doctor checks</td></tr>
     <tr><td><code>SECURE_KEYS_SETUP_DIRECTORY</code></td><td><code>.</code></td><td>The folder with your <code>.xcodeproj</code> (and <code>Gemfile</code>)</td></tr>

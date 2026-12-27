@@ -48,6 +48,13 @@ describe(SecureKeys::Infrastructure::Generation::PhaseDefinition) do
     expect(definition(policy_file: true).input_paths).to(eq(['.secure-keys-policy.yml']))
   end
 
+  it('should also read the central policy the file extends, and only with the file') do
+    base = %w[.secure-keys/policy/base.yml .secure-keys/policy/lock.json]
+
+    expect(definition(policy_file: true, base_policy_inputs: base).input_paths).to(eq(['.secure-keys-policy.yml', *base]))
+    expect(definition(base_policy_inputs: base).input_paths).to(be_empty)
+  end
+
   it('should describe the settings install would make') do
     full = definition(strict: true, disable_sandboxing: true, environments: { 'Debug' => 'development', 'Release' => 'production' })
 

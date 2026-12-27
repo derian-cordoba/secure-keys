@@ -2,6 +2,7 @@ require_relative '../application/diagnose'
 require_relative '../application/environment_catalog'
 require_relative '../application/generate_source'
 require_relative '../application/manage_keychain_secrets'
+require_relative '../application/pull_central_policy'
 require_relative '../domain/secret_policy/validate_secret'
 require_relative '../infrastructure/configuration/min_length'
 require_relative '../infrastructure/analytics/id_map'
@@ -17,6 +18,8 @@ require_relative '../infrastructure/generation/phase_definition'
 require_relative '../infrastructure/generation/source_file'
 require_relative '../infrastructure/generation/source_renderer'
 require_relative '../infrastructure/git/hook_installer'
+require_relative '../infrastructure/policy/base_fetcher'
+require_relative '../infrastructure/policy/policy_cache'
 require_relative '../infrastructure/policy/policy_file'
 require_relative '../infrastructure/rotation/inventory_file'
 require_relative '../infrastructure/scanning/baseline_file'
@@ -79,8 +82,15 @@ module SecureKeys
         )
       end
 
-      def build_phase_installer(**)
-        Infrastructure::Generation::BuildPhaseInstaller.new(**)
+      # @param project_path [String] the .xcodeproj, whose folder holds the policy the phase reads
+      def build_phase_installer(project_path:, **)
+        directory = File.dirname(File.expand_path(project_path))
+
+        Infrastructure::Generation::BuildPhaseInstaller.new(
+          project_path:,
+          base_policy_inputs: Infrastructure::Policy::PolicyFile.new(directory:).base_policy_inputs,
+          **
+        )
       end
 
       def build_phase_uninstaller(**)
@@ -111,6 +121,22 @@ module SecureKeys
       # @param path [String, nil] --policy, else .secure-keys-policy.yml in the current folder
       def policy_file(path: nil)
         Infrastructure::Policy::PolicyFile.new(path:)
+      end
+
+      # The copy of the central policy a repository's file extends, in .secure-keys/policy/
+      def policy_cache
+        Infrastructure::Policy::PolicyCache.new
+      end
+
+      # `secure-keys policy pull`: downloads that central policy and keeps it
+      # @param path [String, nil] --policy
+      # @param env [Hash] where extends.token_env is read
+      def pull_central_policy(path: nil, env: ENV)
+        Application::PullCentralPolicy.new(
+          policy_file: policy_file(path:),
+          fetcher: Infrastructure::Policy::BaseFetcher.new(env:),
+          cache: policy_cache
+        )
       end
 
       def inventory_file(env: ENV)

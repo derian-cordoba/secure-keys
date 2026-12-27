@@ -1,0 +1,4 @@
+# Throwaway copies and builds of scripts/sandbox-check
+/.work.*/
+DerivedData/
+.secure-keys/

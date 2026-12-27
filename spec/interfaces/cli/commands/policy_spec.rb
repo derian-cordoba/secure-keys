@@ -47,6 +47,33 @@ describe('secure-keys with an organization policy') do
     expect(File.exist?(output)).to(be(false))
   end
 
+  describe('sources.ci, for an environment that reads from a command') do
+    before(:each) do
+      write_policy("sources:\n  ci: [aws, vault]\n")
+      File.write(File.join(dir, '.secure-keys.yml'), "environments:\n  team:\n    source: command\n    command: /bin/echo {name}\n    keys: [apiKey]\n")
+    end
+
+    it('should fail the build on CI, whatever the source') do
+      log, code = run('source', '--env', 'team')
+
+      expect(code).to(eq(1))
+      expect(log).to(include("CI builds must read secrets from aws or vault, not 'command'"))
+    end
+
+    it('should fail doctor on CI too') do
+      log, code = run('doctor', '--env', 'team')
+
+      expect(code).to(eq(1))
+      expect(log).to(include("CI builds must read secrets from aws or vault, not 'command'"))
+    end
+
+    it('should not apply off CI') do
+      log, code = run('source', '--env', 'team', env: env.merge('SECURE_KEYS_CI' => nil, 'CI' => nil, 'GITHUB_ACTIONS' => nil, 'GITHUB_ACTION' => nil))
+
+      expect(code).to(eq(0), log)
+    end
+  end
+
   it('should fail the build on a forbidden name, even with --allow-production') do
     write_policy("secrets:\n  forbidden: ['maps*']\n")
 
@@ -55,6 +82,46 @@ describe('secure-keys with an organization policy') do
     expect(code).to(eq(1))
     expect(log).to(include('forbidden secret names: mapsKey (maps*)'))
     expect(log).not_to(include('api-value-123', 'maps-value-456'))
+  end
+
+  describe('with an exception') do
+    def write_exception(expires)
+      write_policy(<<~YAML)
+        secrets:
+          forbidden: ['maps*']
+        exceptions:
+          - rule: secrets.forbidden
+            names: [mapsKey]
+            reason: Moving the map tiles behind our proxy
+            ticket: SEC-42
+            owner: mobile-platform
+            expires: #{expires.iso8601}
+      YAML
+    end
+
+    it('should build what an active exception waives, with a warning Xcode shows') do
+      expires = Time.now.utc.to_date + 30
+      write_exception(expires)
+
+      log, code = run('source', env: env.merge('SRCROOT' => dir))
+
+      expect(code).to(eq(0), log)
+      expect(log).to(include("warning: policy exception SEC-42 waives secrets.forbidden (mapsKey) until #{expires.iso8601}: Moving the map tiles behind our proxy"))
+      expect(File.exist?(output)).to(be(true))
+
+      log, code = run('doctor')
+      expect(code).to(eq(0), log)
+      expect(log).to(include("waived by SEC-42 (mobile-platform, until #{expires.iso8601})"))
+    end
+
+    it('should fail the build again once the exception has expired') do
+      write_exception(Time.now.utc.to_date - 1)
+
+      log, code = run('source')
+
+      expect(code).to(eq(1))
+      expect(log).to(include('forbidden secret names: mapsKey (maps*)'))
+    end
   end
 
   it("should read the target's settings from Xcode's variables in a build") do

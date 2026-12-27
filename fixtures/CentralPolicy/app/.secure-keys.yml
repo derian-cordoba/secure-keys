@@ -1,0 +1,6 @@
+# Two secrets read with a team's wrapper script, so the fixture needs no Keychain. No values.
+environments:
+  team:
+    source: command
+    command: scripts/read-secret {name}
+    keys: [apiKey, mapsKey]

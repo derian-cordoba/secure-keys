@@ -505,6 +505,7 @@ Set the secrets on the job, as above, so `doctor` sees them too. The action's in
 | `ruby-version` | `.ruby-version`, `.tool-versions`, or 3.3 | Any Ruby 3.3 or later |
 | `setup-ruby` | `true` | `false` when an earlier step already set up Ruby |
 | `doctor` | `true` | Run `secure-keys doctor` |
+| `policy-pull` | `true` | Run `secure-keys policy pull` first when `.secure-keys-policy.yml` extends a central policy |
 | `target`, `environment` | | Passed to `doctor` as `--target` and `--env` |
 | `working-directory` | `.` | The folder with your `.xcodeproj` (and `Gemfile`) |
 
@@ -808,6 +809,149 @@ secure_keys:
 - **The build phase lists the policy as an input.** Xcode's user script sandbox lets the phase read only the files it declares, so `source install` and `source phase` add `.secure-keys-policy.yml` to the phase's inputs when the file exists. Commit the policy before installing the phase, or install it again afterwards; `doctor` fails a sandboxed phase that doesn't list it. For the same reason, a sandboxed build can't read a `SECURE_KEYS_POLICY` outside the project: copy that file over `.secure-keys-policy.yml` instead. A policy the build can't read fails the build; it is never skipped.
 - **A complete example.** [`fixtures/EnterpriseApp`](fixtures/EnterpriseApp) builds Debug from the Keychain, Staging from Vault and Release from AWS under a strict policy, and `make policy-check` breaks each rule to show the refusal.
 - Errors name the file and every broken rule at once, never a secret value: `The organization policy (.secure-keys-policy.yml) forbids this: CI builds must read secrets from aws or vault, not 'environment'`.
+
+### A central policy: `extends:`
+
+With many apps, keep one policy that the security team owns and have each repository's file extend it. The central policy is a floor: the repository's file can only tighten it.
+
+```yaml
+# .secure-keys-policy.yml in the app's repository
+version: 1
+extends:
+  url: https://security.example.com/secure-keys/base.yml
+  sha256: 9f2c…                  # optional: pin the exact file
+  token_env: ORG_POLICY_TOKEN    # optional: a variable holding a bearer token, for a private host
+# or: extends: { path: ../org-policy/base.yml }   # relative to this file (a submodule, a CI checkout)
+
+secrets:
+  forbidden: ["legacy*"]         # adds to the central list
+```
+
+- **Builds never touch the network.** `secure-keys policy pull` downloads the central policy into the git-ignored `.secure-keys/policy/` folder, and every command reads that copy. Without one, the build fails with `run 'secure-keys policy pull'`. The GitHub Action (`policy-pull: true`, the default) and the GitLab template (`SECURE_KEYS_SETUP_POLICY_PULL`) pull before `doctor` whenever the file has `extends:`. Pull locally when `doctor` says the copy is more than 7 days old.
+- **From a private GitHub repository:** the raw URL (`https://raw.githubusercontent.com/ORG/REPO/main/base.yml`) or the API URL (`https://api.github.com/repos/ORG/REPO/contents/base.yml`, also on GitHub Enterprise Server), with a fine-grained token that can read the repository's contents in `token_env:`. A page URL (`github.com/…/blob/…`) serves a web page and is refused. GitHub answers 404 for a file the token can't read, and `pull` says to check the path and the token.
+- **Tampering fails.** A pulled copy that doesn't match `sha256:`, or that changed after it was pulled, is an error. `pull` refuses a download that doesn't match the pin, isn't valid, or contradicts the repository's file, and keeps nothing. Only HTTPS is accepted, without redirects or credentials in the URL, up to 64 KiB.
+- **The tightest value wins.** `sources` keep only the sources both allow, `secrets.forbidden` adds up, `false`, `required`, the stronger redaction, `fail` and `build` win, the shorter `max_age` and the later `minimum_version` win. Two files that contradict each other (no source in common, analytics both forbidden and required) are an error.
+- **The build phase lists the central policy too:** `.secure-keys/policy/base.yml` and `lock.json`, or the `path:`. `doctor` fails a sandboxed phase that doesn't.
+- **One level:** a central policy can't extend another.
+
+Where to keep it:
+
+| Host | `extends:` |
+|---|---|
+| A private GitHub repository | `url: https://raw.githubusercontent.com/ORG/REPO/main/secure-keys/base.yml` |
+| GitHub's API (also GitHub Enterprise Server) | `url: https://api.github.com/repos/ORG/REPO/contents/secure-keys/base.yml` |
+| A private GitLab project | `url: https://gitlab.com/api/v4/projects/ORG%2FREPO/repository/files/secure-keys%2Fbase.yml/raw?ref=main` |
+| Any HTTPS server | `url: https://security.example.com/secure-keys/base.yml` |
+| A git submodule, or a checkout CI makes | `path: org-policy/base.yml` |
+
+The first time, and in CI before every build:
+
+```bash
+export ORG_POLICY_TOKEN=…                  # a token that can read the policy
+secure-keys policy pull                    # prints the sha256, to pin it if you want
+secure-keys source install --target App    # once: the phase now lists the copy as an input
+```
+
+```yaml
+# .github/workflows/release.yml
+- uses: derian-cordoba/secure-keys@v3      # policy pull, then doctor
+  env:
+    ORG_POLICY_TOKEN: ${{ secrets.ORG_POLICY_TOKEN }}
+```
+
+Without a pin, every pull takes the current file, so a new rule reaches each app at its next CI run, and `doctor` warns about a copy more than 7 days old. With `sha256:`, a change reaches an app only when its repository updates the pin, in a reviewed pull request. Point a pinned URL at a tag or a commit, not a branch.
+
+### Exceptions
+
+When an app can't follow a rule yet, an exception lets it through, with a ticket, an owner and an expiry date. It lives in the repository's file, which `CODEOWNERS` gives to the security team, so every exception is approved in a pull request.
+
+```yaml
+exceptions:
+  - rule: secrets.forbidden           # a rule id, below
+    names: [legacyStripeKey]          # optional scope: names, configurations, targets
+    reason: Moving the charge call to the backend
+    ticket: SEC-1234
+    owner: payments-team
+    expires: 2027-03-31               # the last day it applies
+```
+
+- **Never hidden.** The build prints `warning: policy exception SEC-1234 waives secrets.forbidden (legacyStripeKey) until 2027-03-31: …`, which Xcode shows as a build warning. `doctor` shows the waived rule as a warning, warns 14 days before an exception expires, and warns about an expired one. Once it expires, the rule fails again.
+- **Scoped.** With `names:` (for `secrets.forbidden` and the `rotation` rules) or `configurations:` (for `generation.script_sandboxing`), only those are waived and the rest of the rule still applies. With `targets:` (for `generation.script_sandboxing` and `generation.redaction`), it applies only to those Xcode targets. Without a scope it waives the whole rule. A scope on any other rule is an error.
+- **Rule ids:** `sources.allowed`, `sources.ci`, `secrets.forbidden`, `generation.allow_production`, `generation.script_sandboxing`, `generation.redaction`, `analytics.mode`, `rotation.max_age`, `rotation.overdue`, `rotation.unknown_age`, `secure_keys.minimum_version`.
+- **The central policy sets the rules for exceptions:**
+
+  ```yaml
+  # base.yml
+  exceptions_policy:
+    local: allowed        # or forbidden: no exceptions in repositories
+    max_days: 90          # none may expire later than this many days from today
+    not_waivable: [secure_keys.minimum_version]
+  ```
+
+  A file that breaks them is an error. A file without `extends:` may set `exceptions_policy:` for itself. Exceptions in the central policy aren't supported yet.
+
+One exception of each kind:
+
+```yaml
+exceptions:
+  - rule: sources.ci                     # the whole rule, while the release job moves to Vault
+    reason: Moving the release job to Vault with OIDC
+    ticket: SEC-1188
+    owner: mobile-platform
+    expires: 2027-01-31
+  - rule: generation.script_sandboxing   # Debug builds only; Release keeps the sandbox
+    configurations: [Debug]
+    reason: The Debug-only mock server writes outside the sandbox
+    ticket: SEC-1301
+    owner: mobile-platform
+    expires: 2027-01-05
+  - rule: generation.redaction           # one target only
+    targets: [WeatherWidget]
+    reason: The widget logs through a vendor SDK that prints its arguments
+    ticket: SEC-1320
+    owner: widgets-team
+    expires: 2027-02-15
+  - rule: rotation.max_age               # one key may keep a longer limit than the cap
+    names: [mapsKey]
+    reason: The maps vendor rotates keys yearly
+    ticket: SEC-1402
+    owner: maps-team
+    expires: 2027-03-01
+```
+
+What `doctor` shows, with one exception in force and one ending soon:
+
+```text
+Organization policy
+  ! secrets             waived by SEC-1234 (payments-team, until 2027-02-25) for legacySecretKey (Moving the charge call to the backend)
+      → Allowed until 2027-02-25 by exception SEC-1234 in the organization policy; fix it before then, or the rule applies again
+  ! Exception SEC-1301  expires in 9 days (2027-01-05): generation.script_sandboxing applies again after that
+      → Fix what generation.script_sandboxing reports before the exception ends, or ask mobile-platform to renew SEC-1301 with whoever owns the policy
+```
+
+`secure-keys policy show` prints the policy in effect: where it comes from, every rule and each exception with its state (`--format json` for audits):
+
+```text
+Organization policy: .secure-keys-policy.yml (extends ../org/base.yml)
+Central policy: ../org/base.yml
+
+Rules:
+  secure_keys.minimum_version  3.6.0
+  sources.allowed              keychain, command, vault, aws
+  secrets.forbidden            *SecretKey, *AdminToken, legacy*
+  generation.allow_production  false
+  generation.redaction         redacted
+  analytics                    forbidden
+  rotation.max_age             90d
+
+Exceptions:
+  SEC-1234  secrets.forbidden (legacySecretKey), payments-team, until 2027-02-25 [active]
+    Moving the charge call to the backend
+```
+
+The [documentation site](https://derian-cordoba.github.io/secure-keys/policy.html#central) has more: hosting on GitHub and GitLab, pinning, CI, how the two files combine, every error message, and the life of an exception.
+
+Three fixtures run all of this end to end: [`fixtures/CentralPolicy`](fixtures/CentralPolicy) (`make central-check`: pulling from a stand-in host, tampering, merging), [`fixtures/PolicyExceptions`](fixtures/PolicyExceptions) (`make exceptions-check`: every scope, date boundary and malformed entry) and [`fixtures/CentralPolicyApp`](fixtures/CentralPolicyApp) (`make sandbox-check`: real Xcode builds inside the script sandbox). The first two run on Linux too.
 
 ## Key rotation
 
@@ -1297,6 +1441,7 @@ secure-keys validate lint [path]        Find secrets passed to print/logging cal
 secure-keys hooks install|uninstall     Add or remove a pre-commit hook that runs scan and lint
 secure-keys env init|list|diff          Manage .secure-keys.yml environments
 secure-keys analytics init|salt|names   Set up secret-access analytics IDs
+secure-keys policy pull|show            Pull the central organization policy, or print the policy in effect
 secure-keys --version
 ```
 
@@ -1468,6 +1613,28 @@ Examples:
 	secure-keys analytics init
 	secure-keys analytics salt | gh secret set SECURE_KEYS_ANALYTICS_SALT
 	secure-keys analytics names sk_3f9a1c0e7b2d4a6f
+```
+
+</details>
+
+<details>
+<summary><code>secure-keys policy --help</code></summary>
+
+```text
+Usage: secure-keys policy <pull|show> [--options]
+
+pull: download the central policy .secure-keys-policy.yml extends (extends: url:) into
+      .secure-keys/policy/base.yml, which builds read. Run it in CI before the build,
+      and locally when doctor says the copy is old.
+show: print the policy in effect, where it comes from, and each exception with its state.
+
+    -h, --help                       Show help for the policy command
+        --policy PATH                Organization policy (default: $SECURE_KEYS_POLICY, else .secure-keys-policy.yml)
+        --format FORMAT              show: text or json (default: text)
+
+Examples:
+	secure-keys policy pull
+	secure-keys policy show --format json
 ```
 
 </details>

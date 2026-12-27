@@ -18,8 +18,10 @@ module SecureKeys
         # @param keychain [Boolean] whether the phase reads the Keychain or runs a secret manager's CLI,
         #   which user script sandboxing can block
         # @param policy [Domain::Policy::OrganizationPolicy, nil] the organization policy, if any
+        # @param base_policy_inputs [Array<String>] the files of the central policy it extends, which
+        #   the phase must list too
         # @return [Array<Check>]
-        def call(targets:, project:, defined_environments:, keychain:, policy: nil)
+        def call(targets:, project:, defined_environments:, keychain:, policy: nil, base_policy_inputs: [])
           if targets.empty?
             return [Check.new(
               group: "Project (#{project})",
@@ -29,7 +31,7 @@ module SecureKeys
             )]
           end
 
-          targets.flat_map { |target| target_checks(target:, project:, defined_environments:, keychain:, policy:) }
+          targets.flat_map { |target| target_checks(target:, project:, defined_environments:, keychain:, policy:, base_policy_inputs:) }
         end
 
         # A project that couldn't be inspected
@@ -39,7 +41,7 @@ module SecureKeys
 
         private
 
-        def target_checks(target:, project:, defined_environments:, keychain:, policy:)
+        def target_checks(target:, project:, defined_environments:, keychain:, policy:, base_policy_inputs:)
           group = "Project (#{project}, target #{target.name})"
           reinstall = Fix.new(kind: :install_build_phase, details: { target: target.name })
           return [Check.new(group:, status: :fail, label: 'The secure-keys build phase is not installed', fix: reinstall)] if target.phase_position.nil?
@@ -49,7 +51,7 @@ module SecureKeys
             (outdated_path(group:, reinstall:) if target.legacy_path),
             compiled(group:, target:, reinstall:),
             ignored(group:, target:),
-            (policy_input(group:, target:, reinstall:) if policy),
+            (policy_input(group:, target:, reinstall:, files: [POLICY_FILE, *base_policy_inputs]) if policy),
             (sandboxing(group:, target:, required: policy&.sandbox_required?) if keychain),
             environments(group:, target:, defined_environments:)
           ].compact
@@ -103,13 +105,14 @@ module SecureKeys
         end
 
         # The sandbox denies the phase a file it doesn't list, so a build would fail to read the policy
-        def policy_input(group:, target:, reinstall:)
-          return if target.inputs.include?(POLICY_FILE) || target.sandboxed_configurations.empty?
+        def policy_input(group:, target:, reinstall:, files:)
+          missing = files - target.inputs
+          return if missing.empty? || target.sandboxed_configurations.empty?
 
           Check.new(
             group:,
             status: :fail,
-            label: "The build phase doesn't list #{POLICY_FILE} as an input",
+            label: "The build phase doesn't list #{missing.join(' and ')} as #{missing.one? ? 'an input' : 'inputs'}",
             detail: "Xcode's user script sandbox will stop the build from reading the organization policy",
             fix: reinstall
           )

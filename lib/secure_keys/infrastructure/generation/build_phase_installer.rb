@@ -37,6 +37,8 @@ module SecureKeys
         # @param strict [Boolean] add STRICT_FLAGS to OTHER_SWIFT_FLAGS
         # @param analytics [Boolean] analytics is on in .secure-keys.yml, so the phase writes the ID map
         # @param inventory [Boolean] a secret has a maximum age, so the phase writes the inventory
+        # @param base_policy_inputs [Array<String>] the files of the central policy the project's
+        #   policy extends, which the phase reads too (PolicyFile#base_policy_inputs)
         # @param formatter [#call] formats an Xcode 27 project like Xcode (see Projects::XcodebuildFormatter)
         def initialize(
           project_path:,
@@ -49,6 +51,7 @@ module SecureKeys
           strict: false,
           analytics: false,
           inventory: false,
+          base_policy_inputs: [],
           formatter: Projects::XcodebuildFormatter
         )
           @project_path = project_path
@@ -61,6 +64,7 @@ module SecureKeys
           @strict = strict
           @analytics = analytics
           @inventory = inventory
+          @base_policy_inputs = base_policy_inputs
           @formatter = formatter
         end
 
@@ -101,7 +105,8 @@ module SecureKeys
             analytics: @analytics,
             inventory: @inventory,
             config_file: File.exist?(File.join(project_directory, CONFIG_FILE)),
-            policy_file: File.exist?(File.join(project_directory, PhaseDefinition::POLICY_FILE))
+            policy_file: File.exist?(File.join(project_directory, PhaseDefinition::POLICY_FILE)),
+            base_policy_inputs: @base_policy_inputs
           )
         end
 

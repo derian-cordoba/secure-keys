@@ -1,0 +1,55 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# A stand-in for the host that serves Acme's central policy, on 127.0.0.1, so the fixture runs
+# without a network. It answers GET /secure-keys/<file> with the file from org/ (or org/broken/),
+# but only with the expected bearer token, and a few paths answer the way a misconfigured host
+# would:
+#
+#   /secure-keys/forbidden.yml   403        /secure-keys/moved.yml   302 to base.yml
+#   /secure-keys/failing.yml     500        /secure-keys/huge.yml    a 70 KiB policy
+#   anything else missing        404
+#
+#   scripts/policy-server <org folder> <port file> <request log>
+#
+# POLICY_SERVER_TOKEN: the token it accepts. The log has one line per request, without the token.
+require 'socket'
+
+org, port_file, log_file = ARGV
+token = ENV.fetch('POLICY_SERVER_TOKEN')
+
+def answer(path, authorized, org)
+  return [401, 'unauthorized'] unless authorized
+
+  case path
+  when '/secure-keys/forbidden.yml' then [403, 'forbidden']
+  when '/secure-keys/failing.yml' then [500, 'internal error']
+  when '/secure-keys/moved.yml' then [302, '', { 'Location' => '/secure-keys/base.yml' }]
+  when '/secure-keys/huge.yml' then [200, "version: 1\n#{"# padding\n" * 7200}"]
+  else
+    name = File.basename(path.to_s)
+    file = [File.join(org, name), File.join(org, 'broken', name)].find { |candidate| File.file?(candidate) }
+    path.to_s.start_with?('/secure-keys/') && file ? [200, File.read(file)] : [404, 'not found']
+  end
+end
+
+server = TCPServer.new('127.0.0.1', 0)
+File.write(port_file, server.addr[1].to_s)
+loop do
+  client = server.accept
+  method, target = client.gets.to_s.split
+  headers = {}
+  while (line = client.gets) && line != "\r\n"
+    name, value = line.split(':', 2)
+    headers[name.downcase] = value.to_s.strip
+  end
+  path = target.to_s.split('?').first
+  status, body, extra = answer(path, headers['authorization'] == "Bearer #{token}", org)
+  File.open(log_file, 'a') { |log| log.puts("#{method} #{target} #{status} #{headers.key?('authorization') ? 'with-token' : 'no-token'}") }
+  head = { 'Content-Type' => 'application/yaml', 'Content-Length' => body.bytesize.to_s, 'Connection' => 'close' }.merge(extra.to_h)
+  client.write("HTTP/1.1 #{status} X\r\n#{head.map { |field, content| "#{field}: #{content}" }.join("\r\n")}\r\n\r\n#{body}")
+rescue StandardError => e
+  warn "policy-server: #{e.class}"
+ensure
+  client&.close
+end

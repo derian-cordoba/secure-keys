@@ -15,6 +15,7 @@ describe(SecureKeys::CLI::App) do
       'hooks install|uninstall            Add or remove the pre-commit hook',
       'env init|list|diff                 Manage .secure-keys.yml environments',
       'analytics init|salt|names          Set up secret-access analytics IDs',
+      'policy pull|show                   Pull the central organization policy, or print the policy in effect',
       '',
       'Options:',
       '-h, --help                       Show this help',
