@@ -188,8 +188,8 @@ extends:
           submodules: true
           token: ${{ secrets.ORG_POLICY_TOKEN }}   # can read the policy repository too</code></pre></div>
 <div class="code"><div class="code-title"><span>.gitlab-ci.yml</span></div><pre><code data-lang="yaml">include:
-  # a release tag from the version that adds policy pull, or later
-  - remote: https://raw.githubusercontent.com/derian-cordoba/secure-keys/vX.Y.Z/ci/gitlab/secure-keys.gitlab-ci.yml
+  # 3.7.0 or later: the first release with policy pull
+  - remote: https://raw.githubusercontent.com/derian-cordoba/secure-keys/v3.7.0/ci/gitlab/secure-keys.gitlab-ci.yml
 
 build:
   extends: .secure-keys        # policy pull (SECURE_KEYS_SETUP_POLICY_PULL), then doctor

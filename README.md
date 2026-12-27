@@ -1,7 +1,7 @@
 # secure-keys: build-time secret encryption for Apple apps
 
 <div style="display: flex; gap: 10px; padding-bottom: 20px;">
-  <img src="https://img.shields.io/badge/version-3.6.0-cyan" alt="SecureKeys version">
+  <img src="https://img.shields.io/badge/version-3.7.0-cyan" alt="SecureKeys version">
   <img src="https://img.shields.io/badge/iOS-^13.0-blue" alt="iOS version 13.0">
   <img src="https://img.shields.io/badge/Ruby-^3.3.6-red" alt="Ruby version 3.3.6">
   <img src="https://img.shields.io/badge/Swift-6.1%2B%20for%20key%20paths-orange" alt="Swift 6.1+ for key paths">
@@ -812,6 +812,8 @@ secure_keys:
 
 ### A central policy: `extends:`
 
+> New in 3.7.0.
+
 With many apps, keep one policy that the security team owns and have each repository's file extend it. The central policy is a floor: the repository's file can only tighten it.
 
 ```yaml
@@ -862,6 +864,8 @@ secure-keys source install --target App    # once: the phase now lists the copy 
 Without a pin, every pull takes the current file, so a new rule reaches each app at its next CI run, and `doctor` warns about a copy more than 7 days old. With `sha256:`, a change reaches an app only when its repository updates the pin, in a reviewed pull request. Point a pinned URL at a tag or a commit, not a branch.
 
 ### Exceptions
+
+> New in 3.7.0.
 
 When an app can't follow a rule yet, an exception lets it through, with a ticket, an owner and an expiry date. It lives in the repository's file, which `CODEOWNERS` gives to the security team, so every exception is approved in a pull request.
 
