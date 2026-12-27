@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 3.7.0
+
+**Upgrade if your policy sets `sources.ci`.** In 3.6.0, a CI build whose environment read from `command`, `keychain` or `1password` passed `sources.ci` without a word (see Bug fixes). A central policy can require this release with `secure_keys.minimum_version: 3.7.0`.
+
+The Bitrise Step doesn't run `policy pull` yet: on Bitrise, run `secure-keys policy pull` in a Script step before the build when the policy has `extends:`.
 
 ### Features
 
