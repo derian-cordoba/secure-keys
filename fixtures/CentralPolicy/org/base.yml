@@ -1,0 +1,26 @@
+# Acme's central mobile policy, owned by the security team and served from one place. Every app's
+# .secure-keys-policy.yml extends it, and can only tighten it.
+version: 1
+
+sources:
+  allowed: [keychain, command, vault, aws]
+  ci: [command, vault, aws]
+
+secrets:
+  forbidden: ["*SecretKey", "*AdminToken"]
+
+generation:
+  allow_production: false
+  redaction: redacted
+
+analytics: forbidden
+
+rotation:
+  max_age: 180d
+
+secure_keys:
+  minimum_version: 3.6.0
+
+exceptions_policy:
+  max_days: 90
+  not_waivable: [secure_keys.minimum_version]

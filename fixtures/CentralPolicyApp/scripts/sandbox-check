@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+# Builds this app with real xcodebuild, with Xcode's user script sandbox on as Xcode ships it,
+# while its policy extends Acme's central one. The sandbox lets the build phase read only the
+# files it declares as inputs, so this is where a missing input shows: the pulled copy of a
+# central policy and its lock, a central policy beside the project, a phase installed before the
+# policy extended one. Copies are made inside this folder, not in the system's temporary folder,
+# which the sandbox allows and which would hide a denied read. Needs full Xcode 16.3+ and Ruby.
+#
+#   scripts/sandbox-check
+#
+# SECURE_KEYS runs secure-keys (e.g. SECURE_KEYS="$PWD/../../bin/secure-keys"); the build phase
+# runs the same command, through SECURE_KEYS_COMMAND.
+set -uo pipefail
+
+fixture=$(cd "$(dirname "$0")/.." && pwd)
+read -r -a secure_keys <<<"${SECURE_KEYS:-secure-keys}"
+work=$(mktemp -d "$fixture/.work.XXXX")
+server_pid=
+cleanup() {
+  [[ -n "$server_pid" ]] && kill "$server_pid" 2>/dev/null
+  rm -rf "$work"
+}
+trap cleanup EXIT
+failures=0
+
+unset SECURE_KEYS_POLICY SECURE_KEYS_ENV SECURE_KEYS_ENV_FILE
+random_value() { ruby -rsecurerandom -e 'print SecureRandom.hex(16)'; }
+token="fixture-$(random_value)"
+api_value=$(random_value)
+maps_value=$(random_value)
+
+# The phase reads the secrets from the environment, as on CI, and runs this secure-keys. Two names:
+# SECURE_KEYS_IDENTIFIER with one name would be the name of a variable holding the list.
+export SECURE_KEYS_CI=true SECURE_KEYS_IDENTIFIER=apiKey,mapsKey apiKey=$api_value mapsKey=$maps_value ORG_POLICY_TOKEN=$token
+export SECURE_KEYS_COMMAND="${SECURE_KEYS:-secure-keys}"
+
+# Acme's policies, beside every copy of the app (as a checkout of the security team's repository)
+cp -R "$fixture/org" "$work/org"
+
+server_log="$work/server.log"
+POLICY_SERVER_TOKEN=$token "$fixture/../CentralPolicy/scripts/policy-server" "$work/org" "$work/server.port" "$server_log" &
+server_pid=$!
+disown "$server_pid"
+for _ in {1..50}; do [[ -s "$work/server.port" ]] && break; sleep 0.1; done
+if [[ ! -s "$work/server.port" ]]; then
+  echo "../CentralPolicy/scripts/policy-server didn't start"
+  exit 1
+fi
+base_url="http://127.0.0.1:$(cat "$work/server.port")/secure-keys/base.yml"
+
+# MARK: helpers
+
+# A fresh copy of the app, with <yaml> as its policy
+fresh_app() {
+  app=$(mktemp -d "$work/app.XXXX")
+  cp -R "$fixture/CentralPolicyApp" "$fixture/CentralPolicyApp.xcodeproj" "$app/"
+  printf '%s' "$1" >"$app/.secure-keys-policy.yml"
+}
+
+url_policy() {
+  printf 'version: 1\nextends:\n  url: %s\n  token_env: ORG_POLICY_TOKEN\n%s' "$base_url" "${1:-}"
+}
+
+sk() {
+  (cd "$app" && "${secure_keys[@]}" "$@")
+}
+
+# xcode_build <configuration> [<xcodebuild settings>...]: the log in $build_log, the status returned
+xcode_build() {
+  local configuration=$1
+  shift
+  build_log="$app/build-$configuration.log"
+  (cd "$app" && xcodebuild -project CentralPolicyApp.xcodeproj -scheme CentralPolicyApp -configuration "$configuration" \
+    -destination 'generic/platform=iOS Simulator' -derivedDataPath "$app/DerivedData" CODE_SIGNING_ALLOWED=NO "$@" build) >"$build_log" 2>&1
+}
+
+pass() {
+  printf '  ✓ %s\n' "$1"
+  [[ -n "${2:-}" ]] && printf '      %s\n' "$2"
+  return 0
+}
+
+fail() {
+  printf '  ✗ %s\n%s\n' "$1" "$2"
+  failures=$((failures + 1))
+}
+
+# The phase's own lines in the build log
+phase_lines() {
+  grep -E 'organization policy|policy exception|Generated [0-9]+ secret|Sandbox: |error:|Error' "$build_log" | sed 's/^\[[0-9:]*\]: *//' | sort -u | head -8
+}
+
+# expect_build <0|fail> "<title>" "<expected text in the log>" <configuration> [<settings>...]
+expect_build() {
+  local outcome=$1 title=$2 expected=$3 status
+  shift 3
+  xcode_build "$@"
+  status=$?
+  if { [[ $outcome == 0 && $status -eq 0 ]] || [[ $outcome == fail && $status -ne 0 ]]; } &&
+    grep -qF -- "$expected" "$build_log" && ! grep -qF -e "$api_value" -e "$maps_value" -e "$token" "$build_log"; then
+    pass "$title" "$(grep -m1 -F -- "$expected" "$build_log" | sed 's/^\[[0-9:]*\]: *//' | cut -c1-220)"
+  else
+    fail "$title (xcodebuild exit $status; expected $outcome and \"$expected\")" "$(phase_lines)
+$(tail -n 15 "$build_log")"
+  fi
+}
+
+# expect_cli <0|fail> "<title>" "<expected text>" <secure-keys arguments...>
+expect_cli() {
+  local outcome=$1 title=$2 expected=$3 output status
+  shift 3
+  output=$(sk "$@" 2>&1)
+  status=$?
+  if { [[ $outcome == 0 && $status -eq 0 ]] || [[ $outcome == fail && $status -ne 0 ]]; } && [[ "$output" == *"$expected"* && "$output" != *"$api_value"* && "$output" != *"$maps_value"* ]]; then
+    pass "$title" "$(grep -m1 -F -- "$expected" <<<"$output" | sed 's/^\[[0-9:]*\]: *//')"
+  else
+    fail "$title (exit $status; expected $outcome and \"$expected\")" "$output"
+  fi
+}
+
+install_phase() {
+  sk source install --target CentralPolicyApp >/dev/null 2>&1 || fail "source install" "$(sk source install --target CentralPolicyApp 2>&1)"
+}
+
+echo "Building inside Xcode's user script sandbox"
+
+# X1: extends a URL, pulled before install
+fresh_app "$(url_policy)"
+sk policy pull >/dev/null 2>&1
+install_phase
+if grep -q '\$(SRCROOT)/.secure-keys/policy/base.yml' "$app/CentralPolicyApp.xcodeproj/project.pbxproj" &&
+  grep -q '\$(SRCROOT)/.secure-keys/policy/lock.json' "$app/CentralPolicyApp.xcodeproj/project.pbxproj"; then
+  pass "X1 source install declares the pulled copy and its lock as inputs"
+else
+  fail "X1 source install declares the pulled copy and its lock as inputs" "$(grep -n 'inputPaths' -A6 "$app/CentralPolicyApp.xcodeproj/project.pbxproj")"
+fi
+before=$(wc -l <"$server_log")
+expect_build 0 "X1 a sandboxed Debug build reads the pulled copy" "Generated 2 secret(s)" Debug
+expect_build 0 "X1 and so does Release" "BUILD SUCCEEDED" Release
+if [[ "$(wc -l <"$server_log")" == "$before" ]]; then
+  pass "X1 the builds made no request"
+else
+  fail "X1 the builds made no request" "$(tail -n +"$((before + 1))" "$server_log")"
+fi
+expect_cli 0 "X1 doctor passes the installed phase" "Central policy $base_url" doctor --target CentralPolicyApp
+
+# X2: the phase was installed before the policy extended one
+fresh_app $'version: 1\n'
+install_phase
+url_policy >"$app/.secure-keys-policy.yml"
+sk policy pull >/dev/null 2>&1
+expect_build fail "X2 a phase installed before extends: can't read the copy, and says why" \
+  "Xcode's user script sandbox blocks files the build phase doesn't list as inputs" Debug
+expect_cli fail "X2 doctor finds the missing inputs" \
+  "The build phase doesn't list .secure-keys/policy/base.yml and .secure-keys/policy/lock.json as inputs" doctor --target CentralPolicyApp
+install_phase
+expect_build 0 "X2 installing the phase again fixes it" "Generated 2 secret(s)" Debug
+
+# X3: a central policy read by path, inside the project and beside it
+fresh_app $'version: 1\nextends:\n  path: org-policy/base.yml\n'
+mkdir -p "$app/org-policy"
+cp "$work/org/base.yml" "$app/org-policy/base.yml"
+install_phase
+expect_build 0 "X3 a central policy inside the project, by path" "Generated 2 secret(s)" Debug
+
+fresh_app $'version: 1\nextends:\n  path: ../org/base.yml\n'
+install_phase
+if grep -q '\$(SRCROOT)/../org/base.yml' "$app/CentralPolicyApp.xcodeproj/project.pbxproj"; then
+  pass "X3 a central policy beside the project is declared as \$(SRCROOT)/../org/base.yml"
+else
+  fail "X3 a central policy beside the project is declared as \$(SRCROOT)/../org/base.yml" "$(grep -n 'inputPaths' -A6 "$app/CentralPolicyApp.xcodeproj/project.pbxproj")"
+fi
+expect_build 0 "X3 and a sandboxed build reads it" "Generated 2 secret(s)" Debug
+
+# X4, X5: an exception that lets Debug build without the sandbox
+expires=$(ruby -rdate -e 'print((Time.now.utc.to_date + 20).iso8601)')
+fresh_app "$(url_policy "$(printf 'exceptions:\n  - rule: generation.script_sandboxing\n    configurations: [Debug]\n    reason: A Debug-only tool needs to write outside the sandbox\n    ticket: SEC-77\n    owner: mobile-platform\n    expires: %s\n' "$expires")")"
+sk policy pull >/dev/null 2>&1
+install_phase
+expect_build 0 "X4 Debug builds without the sandbox, as the exception allows" \
+  "warning: policy exception SEC-77 waives generation.script_sandboxing (Debug) until $expires" Debug ENABLE_USER_SCRIPT_SANDBOXING=NO
+if grep -qE '^warning: policy exception SEC-77' "$build_log" || grep -qE 'warning: policy exception SEC-77' "$build_log"; then
+  pass "X5 the exception is a warning in Xcode's build log"
+else
+  fail "X5 the exception is a warning in Xcode's build log" "$(phase_lines)"
+fi
+expect_build fail "X4 Release without the sandbox is still refused" \
+  "the user script sandbox must stay on (ENABLE_USER_SCRIPT_SANDBOXING is NO in Release)" Release ENABLE_USER_SCRIPT_SANDBOXING=NO
+
+echo
+if [[ $failures -gt 0 ]]; then
+  echo "$failures scenario(s) failed" >&2
+  exit 1
+fi
+echo "Every scenario behaved as documented."

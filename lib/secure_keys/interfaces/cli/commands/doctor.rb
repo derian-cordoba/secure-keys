@@ -73,7 +73,8 @@ module SecureKeys
             project: File.basename(project),
             defined_environments:,
             keychain: selection.backend != 'environment',
-            policy: readable_policy(options)
+            policy: readable_policy(options),
+            base_policy_inputs: container.policy_file(path: options[:policy]).base_policy_inputs
           )
         rescue UsageError => e
           diagnose.project_skipped(reason: e.message, status: :fail)
@@ -107,9 +108,10 @@ module SecureKeys
             names:,
             analytics: analytics_enabled?,
             targets:,
+            ci: settings(options).ci?,
             rotation_limits: names && rotation_schedule(selection, policy).limits(names)
           )
-          diagnose.policy(policy:, facts:)
+          diagnose.policy(policy:, facts:, base_fetched_at: (container.policy_cache.lock&.fetched_at if policy.base&.remote?))
         rescue Domain::Policy::InvalidPolicy => e
           diagnose.policy_invalid(message: e.message)
         end

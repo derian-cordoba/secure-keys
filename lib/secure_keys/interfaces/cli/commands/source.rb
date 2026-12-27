@@ -31,7 +31,7 @@ module SecureKeys
 
         def generate(options)
           selection = selection(options)
-          policy(options)&.enforce!(PolicyFacts.build(selection:, options:, env: @context.env, analytics: analytics_enabled?))
+          waivers = policy(options)&.enforce!(PolicyFacts.build(selection:, options:, env: @context.env, analytics: analytics_enabled?, ci: settings(options).ci?)) || []
           output = options.fetch(:output, Infrastructure::Generation::SourceFile::DEFAULT_PATH)
           result = container.generate_source(
             source: selection.source,
@@ -51,6 +51,7 @@ module SecureKeys
             logger.success(message: "#{output} is up to date (#{result.names.length} secret(s) unchanged)#{suffix}")
           end
           report_rotation(statuses: result.rotation, selection:)
+          (waivers + result.waivers).each { |waiver| build_warning(waiver.message) }
           0
         end
 
@@ -182,6 +183,7 @@ module SecureKeys
             inventory: rotation_configured?(options),
             config_file: File.exist?(Infrastructure::Generation::PhaseDefinition::CONFIG_FILE),
             policy_file: File.exist?(Infrastructure::Generation::PhaseDefinition::POLICY_FILE),
+            base_policy_inputs: container.policy_file.base_policy_inputs,
             environments: environments(options),
             strict:,
             disable_sandboxing: options.flag?(:disable_script_sandboxing)

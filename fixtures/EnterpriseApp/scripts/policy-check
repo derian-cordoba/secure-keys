@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Shows the organization policy at work: each scenario breaks one rule in a throwaway copy of
 # this fixture and checks that secure-keys refuses, with the message a developer would see. The
-# last ones check that the committed setup follows every rule. Needs no Xcode, Keychain or Vault.
+# middle ones extend a central policy and ask for exceptions; the last ones check that the
+# committed setup follows every rule. Needs no Xcode, Keychain or Vault.
 #
 #   scripts/policy-check
 #
@@ -117,6 +118,77 @@ rm "$copy/.secure-keys-policy.yml"
 expect_refusal "SECURE_KEYS_POLICY must name a file that exists" \
   "was not found" \
   env SECURE_KEYS_POLICY="$copy/missing-policy.yml" "${secure_keys[@]}" source --env staging --redacted --output Generated.swift
+
+echo
+echo "A central policy, and the exceptions an app team may ask for"
+
+# The committed policy becomes the central one (as a checkout of the security team's repository
+# would provide it), and the app's file only extends it
+central_copy() {
+  copy=$(fresh_copy)
+  mkdir -p "$copy/org"
+  mv "$copy/.secure-keys-policy.yml" "$copy/org/base.yml"
+  printf 'version: 1\nextends:\n  path: org/base.yml\n%s' "${1:-}" >"$copy/.secure-keys-policy.yml"
+}
+
+# expect_output "<title>" "<expected message>" <command...>: whatever the exit status
+expect_output() {
+  local title=$1 expected=$2 output
+  shift 2
+  output=$(cd "$copy" && "$@" 2>&1)
+  if [[ "$output" == *"$expected"* ]]; then
+    printf '  ✓ %s\n      %s\n' "$title" "$(grep -m1 -F -- "$expected" <<<"$output" | sed 's/^\[[0-9:]*\]: *//')"
+  else
+    printf '  ✗ %s (expected "%s")\n%s\n' "$title" "$expected" "$output"
+    failures=$((failures + 1))
+  fi
+}
+
+in_days() {
+  ruby -rdate -e 'print((Date.today + Integer(ARGV[0])).iso8601)' -- "$1"
+}
+
+# exception <rule> <expires> [names]
+exception() {
+  printf 'exceptions:\n  - rule: %s\n' "$1"
+  if [[ -n "${3:-}" ]]; then printf '    names: [%s]\n' "$3"; fi
+  printf '    reason: Moving the charge call to the backend\n    ticket: SEC-1234\n    owner: payments\n    expires: %s\n' "$2"
+}
+
+central_copy $'generation:\n  allow_production: true\n'
+expect_refusal "extends: the app's file can tighten the central policy, never loosen it" \
+  "--allow-production is not allowed" \
+  "${secure_keys[@]}" source --env staging --allow-production --redacted --output Generated.swift
+
+central_copy "$(exception secrets.forbidden "$(in_days 30)" stripeSecretKey)"
+sed -i.bak 's/      - sentryDsn/      - sentryDsn\n      - stripeSecretKey/' "$copy/.secure-keys.yml"
+expect_output "exceptions: a waived name is reported with its ticket, never hidden" \
+  "waived by SEC-1234 (payments, until $(in_days 30))" \
+  "${secure_keys[@]}" doctor --target EnterpriseApp --env staging
+
+central_copy "$(exception secrets.forbidden "$(in_days -1)" stripeSecretKey)"
+sed -i.bak 's/      - sentryDsn/      - sentryDsn\n      - stripeSecretKey/' "$copy/.secure-keys.yml"
+expect_refusal "exceptions: once it expires, the rule applies again" \
+  "forbidden secret names: stripeSecretKey (*SecretKey)" \
+  "${secure_keys[@]}" source --env staging --redacted --output Generated.swift
+
+central_copy "$(exception secrets.forbidden "$(in_days 400)" stripeSecretKey)"
+printf 'exceptions_policy:\n  max_days: 90\n' >>"$copy/org/base.yml"
+expect_refusal "exceptions_policy.max_days: an exception can't last longer than the central policy allows" \
+  "more than 90 days from today (exceptions_policy.max_days)" \
+  "${secure_keys[@]}" source --env staging --redacted --output Generated.swift
+
+central_copy "$(exception secure_keys.minimum_version "$(in_days 30)")"
+printf 'exceptions_policy:\n  not_waivable: [secure_keys.minimum_version]\n' >>"$copy/org/base.yml"
+expect_refusal "exceptions_policy.not_waivable: some rules take no exception" \
+  "waives secure_keys.minimum_version, which the policy says can't be waived" \
+  "${secure_keys[@]}" source --env staging --redacted --output Generated.swift
+
+copy=$(fresh_copy)
+printf 'extends:\n  url: https://security.acme.example/secure-keys/base.yml\n' >>"$copy/.secure-keys-policy.yml"
+expect_refusal "extends.url: builds read only the pulled copy, never the network" \
+  "which hasn't been fetched: run 'secure-keys policy pull'" \
+  "${secure_keys[@]}" source --env staging --redacted --output Generated.swift
 
 echo
 echo "The committed setup follows every rule"

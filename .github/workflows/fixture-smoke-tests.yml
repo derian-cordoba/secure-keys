@@ -28,6 +28,9 @@ on:
           - EnterpriseApp
           - ScanningApp
           - SecretManagers
+          - CentralPolicy
+          - PolicyExceptions
+          - CentralPolicyApp
       runs-on:
         description: "GitHub runner label (leave blank for default)"
         required: false
@@ -518,6 +521,112 @@ jobs:
       - name: "[sources] command, 1Password, AWS and Vault, against local stand-ins"
         run: make managers-check SECURE_KEYS="$SECURE_KEYS"
 
+  central-policy-app:
+    name: "Smoke · CentralPolicyApp"
+    runs-on: ${{ inputs.runs-on || vars.RUNS_ON || 'macos-latest' }}
+    if: >
+      github.event_name == 'schedule' ||
+      inputs.fixture == 'all' ||
+      inputs.fixture == 'CentralPolicyApp'
+
+    defaults:
+      run:
+        working-directory: fixtures/CentralPolicyApp
+
+    env:
+      BUNDLE_GEMFILE: ${{ github.workspace }}/Gemfile
+      # The branch's secure-keys, in the script and in the build phase
+      SECURE_KEYS: bundle exec secure-keys
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.3.6"
+          bundler-cache: false
+
+      - name: Install dependencies
+        working-directory: .
+        run: bundle install
+
+      - name: "[sandbox] a central policy, its pulled copy and exceptions, inside Xcode's script sandbox"
+        run: make sandbox-check SECURE_KEYS="$SECURE_KEYS"
+
+  central-policy:
+    name: "Smoke · CentralPolicy (Linux)"
+    runs-on: ubuntu-latest
+    if: >
+      github.event_name == 'schedule' ||
+      inputs.fixture == 'all' ||
+      inputs.fixture == 'CentralPolicy'
+
+    defaults:
+      run:
+        working-directory: fixtures/CentralPolicy
+
+    env:
+      BUNDLE_GEMFILE: ${{ github.workspace }}/Gemfile
+      SECURE_KEYS: bundle exec secure-keys
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.3.6"
+          bundler-cache: false
+
+      - name: Install dependencies
+        working-directory: .
+        run: bundle install
+
+      - name: "[policy] pull, tamper with and merge a central policy, against a local stand-in host"
+        run: make central-check SECURE_KEYS="$SECURE_KEYS"
+
+  policy-exceptions:
+    name: "Smoke · PolicyExceptions (Linux)"
+    runs-on: ubuntu-latest
+    if: >
+      github.event_name == 'schedule' ||
+      inputs.fixture == 'all' ||
+      inputs.fixture == 'PolicyExceptions'
+
+    defaults:
+      run:
+        working-directory: fixtures/PolicyExceptions
+
+    env:
+      BUNDLE_GEMFILE: ${{ github.workspace }}/Gemfile
+      SECURE_KEYS: bundle exec secure-keys
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.3.6"
+          bundler-cache: false
+
+      - name: Install dependencies
+        working-directory: .
+        run: bundle install
+
+      - name: "[policy] each kind of exception, on each boundary, in every report"
+        run: make exceptions-check SECURE_KEYS="$SECURE_KEYS"
+
   summary:
     name: Smoke test summary
     runs-on: ubuntu-latest
@@ -531,6 +640,9 @@ jobs:
       - enterprise-app
       - scanning-app
       - secret-managers
+      - central-policy-app
+      - central-policy
+      - policy-exceptions
 
     steps:
       - name: Report results
@@ -547,6 +659,9 @@ jobs:
           echo "| EnterpriseApp        | ${{ needs.enterprise-app.result }} |"        >> $GITHUB_STEP_SUMMARY
           echo "| ScanningApp          | ${{ needs.scanning-app.result }} |"          >> $GITHUB_STEP_SUMMARY
           echo "| SecretManagers       | ${{ needs.secret-managers.result }} |"       >> $GITHUB_STEP_SUMMARY
+          echo "| CentralPolicyApp     | ${{ needs.central-policy-app.result }} |"    >> $GITHUB_STEP_SUMMARY
+          echo "| CentralPolicy        | ${{ needs.central-policy.result }} |"        >> $GITHUB_STEP_SUMMARY
+          echo "| PolicyExceptions     | ${{ needs.policy-exceptions.result }} |"     >> $GITHUB_STEP_SUMMARY
 
           # A cancelled job (a timeout, or a newer run on the same ref) didn't pass either
           if [[ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" == "true" ]]; then

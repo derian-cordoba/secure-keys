@@ -50,6 +50,19 @@ describe(SecureKeys::Application::GenerateSource) do
     expect(writer).not_to(have_received(:write))
   end
 
+  it('should build a name an active exception waives, and return the waiver for the build to warn about') do
+    exception = { 'rule' => 'secrets.forbidden', 'names' => ['github-token'], 'reason' => 'Migrating', 'ticket' => 'SEC-9', 'owner' => 'mobile', 'expires' => Date.new(2027, 2, 1) }
+    policy = SecureKeys::Domain::Policy::OrganizationPolicy.parse(
+      data: { 'version' => 1, 'secrets' => { 'forbidden' => ['github-*'] }, 'exceptions' => [exception] },
+      origin: 'org.yml',
+      today: Date.new(2027, 1, 10)
+    )
+    waived = SecureKeys::Application::SourceRequest.new(identifier: 'keys', delimiter: ',', names: nil, server_only: [], allow_production: true, policy:)
+
+    expect(use_case.call(request: waived, output: 'x').waivers.map(&:message)).to(eq(['policy exception SEC-9 waives secrets.forbidden (github-token) until 2027-02-01: Migrating']))
+    expect(writer).to(have_received(:write))
+  end
+
   describe('with a maximum age') do
     let(:now) { Time.utc(2026, 12, 24) }
     let(:use_case) do
@@ -103,7 +116,7 @@ describe(SecureKeys::Application::GenerateSource) do
   end
 
   it('should return the Swift property names it generated') do
-    expect(use_case.call(request:, output: 'x').to_h).to(eq(names: %w[apiKey githubToken], written: true, rotation: []))
+    expect(use_case.call(request:, output: 'x').to_h).to(eq(names: %w[apiKey githubToken], written: true, rotation: [], waivers: []))
   end
 
   it('should encrypt every secret with its own key') do
@@ -203,7 +216,7 @@ describe(SecureKeys::Application::GenerateSource) do
       content = File.read(output)
       File.utime(Time.at(0), Time.at(0), output)
 
-      expect(generate.to_h).to(eq(names: %w[apiKey githubToken], written: false, rotation: []))
+      expect(generate.to_h).to(eq(names: %w[apiKey githubToken], written: false, rotation: [], waivers: []))
       expect(File.read(output)).to(eq(content))
       expect(File.mtime(output)).to(eq(Time.at(0)))
     end

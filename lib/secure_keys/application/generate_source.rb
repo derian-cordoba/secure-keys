@@ -23,8 +23,9 @@ module SecureKeys
 
     # names: the Swift property names; written: false when the file on disk was already up to date
     # rotation: Domain::Rotation::Status of each secret, empty when none has a maximum age
-    SourceResult = Data.define(:names, :written, :rotation) do
-      def initialize(rotation: [], **)
+    # waivers: Domain::Policy::Waiver of each policy exception that let the build through
+    SourceResult = Data.define(:names, :written, :rotation, :waivers) do
+      def initialize(rotation: [], waivers: [], **)
         super
       end
     end
@@ -67,7 +68,7 @@ module SecureKeys
       def call(request:, output:, analytics: nil)
         names = resolve_names(request:)
         rotation = assess_rotation(names: names.map(&:value), request:)
-        enforce_policy!(names: names.map(&:value), rotation:, request:)
+        waivers = enforce_policy!(names: names.map(&:value), rotation:, request:)
         reject_server_only!(names:, request:)
         # Fail on bad names before touching the Keychain (which may prompt the user)
         @renderer.validate_names!(names.map(&:swift_name))
@@ -82,12 +83,12 @@ module SecureKeys
 
         access_ids = assign_access_ids(names:, analytics:)
         swift_names = names.map(&:swift_name)
-        return SourceResult.new(names: swift_names, written: false, rotation:) if unchanged?(values:, output:, access_ids:, hook: analytics&.hook)
+        return SourceResult.new(names: swift_names, written: false, rotation:, waivers:) if unchanged?(values:, output:, access_ids:, hook: analytics&.hook)
 
         secrets = values.map { |name, value| encrypt(name:, value:, access_id: access_ids[name.value]) }
         @writer.write(path: output, content: @renderer.render(secrets:, analytics: analytics&.hook))
 
-        SourceResult.new(names: swift_names, written: true, rotation:)
+        SourceResult.new(names: swift_names, written: true, rotation:, waivers:)
       end
 
       private
@@ -103,8 +104,9 @@ module SecureKeys
 
       # The name rules need the resolved names; the rotation rules the project's limits, and the
       # ages where the policy fails the build on them
+      # @return [Array<Domain::Policy::Waiver>] what exceptions waived
       def enforce_policy!(names:, rotation:, request:)
-        return unless request.policy
+        return [] unless request.policy
 
         schedule = request.rotation&.schedule
         request.policy.enforce!(

@@ -1,0 +1,10 @@
+# The payments app's policy. It extends Acme's central one (scripts/central-check points the
+# URL at a local stand-in) and adds its own forbidden names. The token comes from the variable
+# token_env names, never from this file.
+version: 1
+extends:
+  url: https://security.acme.example/secure-keys/base.yml
+  token_env: ORG_POLICY_TOKEN
+
+secrets:
+  forbidden: ["legacy*"]

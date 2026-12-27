@@ -34,7 +34,7 @@ describe(SecureKeys::Domain::Policy::Rules::RotationRule) do
     violations = rule('max_age' => '180d').violations(facts(rotation_limits: { 'apiKey' => 90 * 86_400, 'mapsKey' => 365 * 86_400, 'debugKey' => 300 }))
 
     expect(violations.map(&:to_h)).to(
-      eq([{ rule: 'rotation', message: "rotation max_age is above the organization's 180d: mapsKey (365d)", fix: :policy_rotation_max_age, details: { max_age: '180d', names: ['mapsKey'] } }])
+      eq([{ id: 'rotation.max_age', rule: 'rotation', message: "rotation max_age is above the organization's 180d: mapsKey (365d)", fix: :policy_rotation_max_age, details: { max_age: '180d', names: ['mapsKey'] } }])
     )
   end
 

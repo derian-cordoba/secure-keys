@@ -1,0 +1,7 @@
+version: 1
+exceptions:
+  - rule: sources.ci
+    reason: Every app may read CI variables
+    ticket: SEC-1
+    owner: security
+    expires: 2030-01-01

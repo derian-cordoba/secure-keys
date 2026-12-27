@@ -56,6 +56,8 @@ module SecureKeys
         # @param config_file [Boolean] .secure-keys.yml exists, so it is an input of the phase
         # @param policy_file [Boolean] .secure-keys-policy.yml exists, so it is an input of the phase:
         #   Xcode's user script sandbox denies reading a file the phase doesn't declare
+        # @param base_policy_inputs [Array<String>] the files of the central policy it extends, read too
+        #   (PolicyFile#base_policy_inputs); only with policy_file
         # @param environments [Hash{String => String}] build configuration => environment name
         # @param strict [Boolean] fail the build when a secret is printed or logged
         # @param disable_sandboxing [Boolean] turn off ENABLE_USER_SCRIPT_SANDBOXING
@@ -67,6 +69,7 @@ module SecureKeys
           inventory: false,
           config_file: false,
           policy_file: false,
+          base_policy_inputs: [],
           environments: {},
           strict: false,
           disable_sandboxing: false
@@ -78,6 +81,7 @@ module SecureKeys
           @inventory = inventory
           @config_file = config_file
           @policy_file = policy_file
+          @base_policy_inputs = policy_file ? base_policy_inputs : []
           @environments = environments
           @strict = strict
           @disable_sandboxing = disable_sandboxing
@@ -100,7 +104,7 @@ module SecureKeys
 
         # @return [Array<String>] relative to the project folder
         def input_paths
-          [(CONFIG_FILE if @config_file), (POLICY_FILE if @policy_file)].compact
+          [(CONFIG_FILE if @config_file), (POLICY_FILE if @policy_file), *@base_policy_inputs].compact
         end
 
         # The generated file comes first: the script writes it to SCRIPT_OUTPUT_FILE_0

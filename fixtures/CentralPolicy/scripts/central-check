@@ -1,0 +1,423 @@
+#!/usr/bin/env bash
+# Checks how an app's policy extends Acme's central one, end to end: `policy pull` against a local
+# stand-in for the host (scripts/policy-server), builds that read only the pulled copy, a copy
+# that was tampered with, hosts that misbehave, `extends: path:`, and how the two files merge.
+# Each scenario runs in a throwaway copy of app/. The token and the secret values are made up
+# here, and must never appear in any output. Needs secure-keys and Ruby; no Xcode, Keychain,
+# network or Mac.
+#
+#   scripts/central-check
+#
+# SECURE_KEYS runs secure-keys (e.g. SECURE_KEYS="bundle exec secure-keys").
+set -uo pipefail
+
+fixture=$(cd "$(dirname "$0")/.." && pwd)
+read -r -a secure_keys <<<"${SECURE_KEYS:-secure-keys}"
+work=$(mktemp -d)
+server_pid=
+cleanup() {
+  [[ -n "$server_pid" ]] && kill "$server_pid" 2>/dev/null
+  rm -rf "$work"
+}
+trap cleanup EXIT
+failures=0
+
+# Nothing from the caller's own setup may reach secure-keys
+unset SECURE_KEYS_POLICY SECURE_KEYS_ENV SECURE_KEYS_ENV_FILE SRCROOT ENABLE_USER_SCRIPT_SANDBOXING
+
+random_value() { ruby -rsecurerandom -e 'print SecureRandom.hex(16)'; }
+token="fixture-$(random_value)"
+api_value=$(random_value)
+maps_value=$(random_value)
+export APP_SECRETS_DIR="$work/secrets"
+mkdir -p "$APP_SECRETS_DIR"
+printf '%s' "$api_value" >"$APP_SECRETS_DIR/apiKey"
+printf '%s' "$maps_value" >"$APP_SECRETS_DIR/mapsKey"
+
+# The security team's policies, outside every app copy
+cp -R "$fixture/org" "$work/org"
+
+server_log="$work/server.log"
+POLICY_SERVER_TOKEN=$token "$fixture/scripts/policy-server" "$work/org" "$work/server.port" "$server_log" &
+server_pid=$!
+disown "$server_pid"
+for _ in {1..50}; do [[ -s "$work/server.port" ]] && break; sleep 0.1; done
+if [[ ! -s "$work/server.port" ]]; then
+  echo "scripts/policy-server didn't start"
+  exit 1
+fi
+host="http://127.0.0.1:$(cat "$work/server.port")"
+base_url="$host/secure-keys/base.yml"
+export ORG_POLICY_TOKEN=$token
+
+# A port nothing listens on, for a host that is down
+dead_port=$(ruby -rsocket -e 's = TCPServer.new("127.0.0.1", 0); print s.addr[1]; s.close')
+
+# MARK: helpers
+
+# A fresh copy of app/, whose policy extends <url> (default: the stand-in's base.yml)
+fresh_app() {
+  app=$(mktemp -d "$work/app.XXXX")
+  cp -R "$fixture/app/." "$app"
+  set_url "${1:-$base_url}"
+}
+
+# Points the copy's extends.url at <url>
+set_url() {
+  URL=$1 ruby -i -pe 'sub(/^  url: .*/, "  url: #{ENV["URL"]}")' "$app/.secure-keys-policy.yml"
+}
+
+# Pins the copy's extends to <sha256>
+pin() {
+  PIN=$1 ruby -i -pe 'print "  sha256: #{ENV["PIN"]}\n" if $_.start_with?("  token_env:")' "$app/.secure-keys-policy.yml"
+}
+
+# Replaces the copy's policy with <yaml>
+write_policy() {
+  printf '%s' "$1" >"$app/.secure-keys-policy.yml"
+}
+
+sk() {
+  (cd "$app" && "${secure_keys[@]}" "$@")
+}
+
+build() {
+  sk source --env team --redacted --output Generated.swift "$@"
+}
+
+sha256() {
+  ruby -rdigest -e 'print Digest::SHA256.file(ARGV[0]).hexdigest' "$1"
+}
+
+requests() {
+  [[ -f "$server_log" ]] && wc -l <"$server_log" | tr -d ' ' || echo 0
+}
+
+leaks() {
+  [[ "$1" == *"$token"* || "$1" == *"$api_value"* || "$1" == *"$maps_value"* ]]
+}
+
+pass() {
+  printf '  ✓ %s\n' "$1"
+  [[ -n "${2:-}" ]] && printf '      %s\n' "$2"
+  return 0
+}
+
+fail() {
+  printf '  ✗ %s\n%s\n' "$1" "$2"
+  failures=$((failures + 1))
+}
+
+# The first line of <output> containing <text>, without the logger's timestamp
+line_with() {
+  grep -m1 -F -- "$2" <<<"$1" | sed 's/^\[[0-9:]*\]: *//'
+}
+
+# expect_refusal "<title>" "<expected text>" <command...>: exits non-zero and says <expected text>
+expect_refusal() {
+  local title=$1 expected=$2 output status
+  shift 2
+  output=$("$@" 2>&1)
+  status=$?
+  if [[ $status -ne 0 && "$output" == *"$expected"* ]] && ! leaks "$output"; then
+    pass "$title" "$(line_with "$output" "$expected")"
+  else
+    fail "$title (exit $status; expected \"$expected\")" "$output"
+  fi
+}
+
+# expect_success "<title>" "<expected text, or empty>" <command...>: exits 0 and says <expected text>
+expect_success() {
+  local title=$1 expected=$2 output status
+  shift 2
+  output=$("$@" 2>&1)
+  status=$?
+  if [[ $status -eq 0 && "$output" == *"$expected"* ]] && ! leaks "$output"; then
+    pass "$title" "${expected:+$(line_with "$output" "$expected")}"
+  else
+    fail "$title (exit $status; expected \"$expected\")" "$output"
+  fi
+}
+
+# expect_json "<title>" "<ruby expression on doc>" <command...>: the JSON it prints satisfies it
+expect_json() {
+  local title=$1 expression=$2 output
+  shift 2
+  output=$("$@" 2>/dev/null)
+  if OUTPUT=$output ruby -rjson -e "doc = JSON.parse(ENV['OUTPUT']); exit(($expression) ? 0 : 1)" 2>/dev/null; then
+    pass "$title"
+  else
+    fail "$title (expected: $expression)" "$output"
+  fi
+}
+
+# MARK: pulling
+
+echo "Pulling the central policy"
+
+fresh_app
+expect_refusal "C3 a build before any pull fails, and says what to run" \
+  "which hasn't been fetched: run 'secure-keys policy pull'" build
+
+expect_success "C1 policy pull keeps a copy, naming the host and the sha256, never the token" \
+  "Pulled the organization policy from $base_url into .secure-keys/policy/base.yml (sha256 $(sha256 "$work/org/base.yml"))" \
+  sk policy pull
+if [[ -f "$app/.secure-keys/policy/base.yml" && -f "$app/.secure-keys/policy/lock.json" && "$(cat "$app/.secure-keys/.gitignore" 2>/dev/null)" == "*" ]]; then
+  pass "C1 the copy and its lock are in the git-ignored .secure-keys/policy/"
+else
+  fail "C1 the copy and its lock are in the git-ignored .secure-keys/policy/" "$(ls -la "$app/.secure-keys" "$app/.secure-keys/policy" 2>&1)"
+fi
+if grep -q 'with-token' "$server_log" && ! grep -qF "$token" "$server_log"; then
+  pass "C1 the request carried the bearer token"
+else
+  fail "C1 the request carried the bearer token" "$(cat "$server_log")"
+fi
+
+before=$(requests)
+expect_success "C2 the build reads the copy" "Generated 2 secret(s)" build
+expect_success "C2 doctor reads the copy" "" sk doctor --env team
+if [[ "$(requests)" == "$before" ]]; then
+  pass "C2 neither the build nor doctor called the host"
+else
+  fail "C2 neither the build nor doctor called the host" "$(tail -n +"$((before + 1))" "$server_log")"
+fi
+
+fresh_app
+before=$(requests)
+expect_refusal "C4 a token variable that isn't set fails before calling the host" \
+  "needs a token in ORG_POLICY_TOKEN (extends.token_env), which is not set" \
+  bash -c 'cd "$1" && shift && env -u ORG_POLICY_TOKEN "$@" policy pull' _ "$app" "${secure_keys[@]}"
+if [[ "$(requests)" == "$before" ]]; then
+  pass "C4 no request was made without a token"
+else
+  fail "C4 no request was made without a token" "$(tail -n +"$((before + 1))" "$server_log")"
+fi
+wrong="wrong-$(random_value)"
+output=$(cd "$app" && ORG_POLICY_TOKEN=$wrong "${secure_keys[@]}" policy pull 2>&1)
+if [[ $? -ne 0 && "$output" == *"answered HTTP 401 (is the token in extends.token_env allowed to read it?)"* && "$output" != *"$wrong"* ]]; then
+  pass "C4 a wrong token fails with a hint, and isn't printed" "$(line_with "$output" "HTTP 401")"
+else
+  fail "C4 a wrong token fails with a hint, and isn't printed" "$output"
+fi
+set_url "$host/secure-keys/forbidden.yml"
+expect_refusal "C4 a token without access to the file (403) gets the same hint" "answered HTTP 403 (is the token" sk policy pull
+
+# A good copy first: a failed pull must leave it as it was
+fresh_app
+sk policy pull >/dev/null 2>&1
+good=$(sha256 "$app/.secure-keys/policy/base.yml")
+for case in "missing.yml|answered HTTP 404" "failing.yml|answered HTTP 500" \
+  "moved.yml|redirects to another address: put the final URL in extends.url" \
+  "huge.yml|is larger than 64 KiB, the most a policy may be"; do
+  set_url "$host/secure-keys/${case%%|*}"
+  expect_refusal "C5 ${case%%|*}: $(cut -d'|' -f2 <<<"$case" | cut -c1-40)" "${case#*|}" sk policy pull
+done
+set_url "http://127.0.0.1:$dead_port/secure-keys/base.yml"
+expect_refusal "C5 a host that is down" "couldn't be reached (127.0.0.1: ECONNREFUSED)" sk policy pull
+if [[ "$(sha256 "$app/.secure-keys/policy/base.yml")" == "$good" ]]; then
+  pass "C5 the failed pulls left the earlier copy as it was"
+else
+  fail "C5 the failed pulls left the earlier copy as it was" "$(cat "$app/.secure-keys/policy/base.yml")"
+fi
+
+# MARK: pins and tampering
+
+echo
+echo "Pins, and a copy that changed"
+
+fresh_app
+pin "$(sha256 "$work/org/base.yml")"
+expect_success "C6 a download matching the pin is kept" "matching extends.sha256" sk policy pull
+expect_success "C6 and the build reads it" "Generated 2 secret(s)" build
+printf '# edited by hand\n' >>"$app/.secure-keys/policy/base.yml"
+expect_refusal "C7 a pinned copy edited by hand fails" ".secure-keys/policy/base.yml doesn't match extends.sha256" build
+
+fresh_app
+pin "$(printf 'f%.0s' {1..64})"
+expect_refusal "C6 a download that doesn't match the pin is refused" "nothing was saved" sk policy pull
+if [[ ! -e "$app/.secure-keys/policy/base.yml" ]]; then
+  pass "C6 and nothing was saved"
+else
+  fail "C6 and nothing was saved" "$(ls -la "$app/.secure-keys/policy")"
+fi
+
+fresh_app
+sk policy pull >/dev/null 2>&1
+printf 'analytics: required\n' >>"$app/.secure-keys/policy/base.yml"
+expect_refusal "C8 an unpinned copy edited by hand fails" ".secure-keys/policy/base.yml changed after it was fetched" build
+
+fresh_app
+sk policy pull >/dev/null 2>&1
+set_url "$host/secure-keys/base-v2.yml"
+expect_refusal "C9 extends.url changed after the pull" "was fetched from $base_url, not $host/secure-keys/base-v2.yml" build
+
+fresh_app
+sk policy pull >/dev/null 2>&1
+printf '{' >"$app/.secure-keys/policy/lock.json"
+expect_refusal "C10 a corrupt lock.json" "which hasn't been fetched" build
+rm "$app/.secure-keys/policy/lock.json"
+expect_refusal "C10 a deleted lock.json" "which hasn't been fetched" build
+sk policy pull >/dev/null 2>&1
+rm "$app/.secure-keys/policy/base.yml"
+expect_refusal "C10 a deleted base.yml" "which hasn't been fetched" build
+
+# MARK: central policies that are wrong
+
+echo
+echo "A central policy that is wrong is never kept"
+
+for case in "invalid-yaml.yml|invalid YAML" "unknown-key.yml|generation: unknown key redactoin" \
+  "extends-another.yml|extends another policy; a central policy can't extend one itself" \
+  "lists-exceptions.yml|the central policy can't list exceptions yet"; do
+  fresh_app "$host/secure-keys/${case%%|*}"
+  expect_refusal "C11 ${case%%|*}" "${case#*|}" sk policy pull
+  [[ -e "$app/.secure-keys/policy/base.yml" ]] && fail "C11 ${case%%|*} was kept" "$(cat "$app/.secure-keys/policy/base.yml")"
+done
+
+for case in "http://security.acme.example/base.yml|must be an https:// URL, not 'http://security.acme.example'" \
+  "file:///etc/base.yml|must be an https:// URL" \
+  "https://user:secret@security.acme.example/base.yml|must not carry credentials; use token_env:" \
+  "https://security acme/base.yml|is not a valid URL"; do
+  fresh_app "${case%%|*}"
+  expect_refusal "C12 ${case%%|*}" "${case#*|}" build
+done
+
+fresh_app "$base_url?ref=main&token=in-the-query"
+output=$(sk policy pull 2>&1)
+if [[ $? -eq 0 && "$output" != *"ref=main"* && "$output" != *"in-the-query"* ]] && ! grep -q 'in-the-query' "$app/.secure-keys/policy/lock.json"; then
+  pass "C13 a query string is sent, but kept out of messages and the lock" "$(line_with "$output" "Pulled")"
+else
+  fail "C13 a query string is sent, but kept out of messages and the lock" "$output"
+fi
+expect_success "C13 and the build reads that copy" "Generated 2 secret(s)" build
+
+# MARK: extends: path:
+
+echo
+echo "extends: path:"
+
+fresh_app
+mkdir -p "$app/org-policy"
+cp "$work/org/base.yml" "$app/org-policy/base.yml"
+write_policy $'version: 1\nextends:\n  path: org-policy/base.yml\n'
+expect_success "C14 a central policy inside the project, read in place" "Generated 2 secret(s)" build
+expect_success "C15 pull says there is nothing to pull for a path" "which is read from there: there is nothing to pull" sk policy pull
+expect_json "C17 the build phase lists the path as an input" \
+  'doc["input_paths"] == [".secure-keys.yml", ".secure-keys-policy.yml", "org-policy/base.yml"]' sk source phase --format json --redacted
+
+fresh_app
+write_policy $'version: 1\nextends:\n  path: ../org/base.yml\n'
+expect_success "C14 a central policy outside the project (a checkout beside it)" "Generated 2 secret(s)" build
+expect_json "C17 the phase lists it relative to the project" \
+  'doc["input_paths"] == [".secure-keys.yml", ".secure-keys-policy.yml", "../org/base.yml"]' sk source phase --format json --redacted
+
+write_policy $'version: 1\nextends:\n  path: ../org/missing.yml\n'
+expect_refusal "C14 a missing central policy" "The organization policy extends ../org/missing.yml, which was not found" build
+
+write_policy $'version: 1\n'
+expect_refusal "C15 pull without extends" "doesn't extend a central policy (extends:)" sk policy pull
+rm "$app/.secure-keys-policy.yml"
+expect_refusal "C15 pull without a policy" "There is no organization policy here" sk policy pull
+
+# A policy kept outside the project, named by SECURE_KEYS_POLICY: its path: is relative to it
+fresh_app
+mkdir -p "$work/policies"
+printf 'version: 1\nextends:\n  path: ../org/base.yml\nsecrets:\n  forbidden: ["maps*"]\n' >"$work/policies/payments.yml"
+expect_refusal "C16 SECURE_KEYS_POLICY: its path: is relative to that file" \
+  "The organization policy ($work/policies/payments.yml (extends ../org/base.yml)) forbids this: forbidden secret names: mapsKey (maps*)" \
+  env SECURE_KEYS_POLICY="$work/policies/payments.yml" bash -c 'cd "$1" && shift && "$@" source --env team --redacted --output Generated.swift' _ "$app" "${secure_keys[@]}"
+expect_refusal "C16 --policy does the same" "forbidden secret names: mapsKey (maps*)" \
+  sk doctor --env team --policy "$work/policies/payments.yml"
+
+# MARK: the phase, doctor and policy show
+
+echo
+echo "The build phase, doctor and policy show"
+
+fresh_app
+sk policy pull >/dev/null 2>&1
+expect_json "C17 the build phase lists the copy and its lock" \
+  'doc["input_paths"] == [".secure-keys.yml", ".secure-keys-policy.yml", ".secure-keys/policy/base.yml", ".secure-keys/policy/lock.json"]' \
+  sk source phase --format json --redacted
+
+expect_success "C18 doctor: a copy pulled today" "pulled today" sk doctor --env team
+eight_days_ago() {
+  ruby -rjson -rtime -e 'lock = JSON.parse(File.read(ARGV[0])); lock["fetched_at"] = (Time.now.utc - 8 * 86_400).iso8601; File.write(ARGV[0], JSON.generate(lock))' "$1"
+}
+eight_days_ago "$app/.secure-keys/policy/lock.json"
+expect_success "C18 doctor: an unpinned copy 8 days old warns, and says to pull" \
+  "pulled 8 days ago: it may have changed since" sk doctor --env team
+expect_success "C18 the fix names the command" "secure-keys policy pull (CI should run it before every build)" sk doctor --env team
+
+fresh_app
+pin "$(sha256 "$work/org/base.yml")"
+sk policy pull >/dev/null 2>&1
+eight_days_ago "$app/.secure-keys/policy/lock.json"
+output=$(sk doctor --env team 2>&1)
+if [[ "$output" == *"pulled 8 days ago"* && "$output" != *"may have changed"* ]]; then
+  pass "C18 doctor: a pinned copy never goes stale" "$(line_with "$output" "pulled 8 days ago")"
+else
+  fail "C18 doctor: a pinned copy never goes stale" "$output"
+fi
+
+fresh_app
+sk policy pull >/dev/null 2>&1
+expect_success "C19 policy show names both files" "Organization policy: .secure-keys-policy.yml (extends $base_url)" sk policy show
+expect_success "C19 and the copy" "Central policy: $base_url, pulled " sk policy show
+expect_json "C19 policy show --format json" \
+  "doc['schema_version'] == 1 && doc['base']['location'] == '$base_url' && doc['base']['pinned'] == false && doc['base']['sha256'] == '$(sha256 "$work/org/base.yml")' && !doc['base']['fetched_at'].nil? && doc['exceptions_policy'] == { 'local' => 'allowed', 'max_days' => 90, 'not_waivable' => ['secure_keys.minimum_version'] }" \
+  sk policy show --format json
+
+# MARK: merging
+
+echo
+echo "Merging: the app's file can tighten the central policy, never loosen it"
+
+# The central policy from a path, so each case only rewrites the app's file
+merge_app() {
+  fresh_app
+  write_policy "$(printf 'version: 1\nextends:\n  path: ../org/base.yml\n%s' "$1")"
+}
+
+merge_app $'sources:\n  allowed: [command, vault, 1password]\nsecrets:\n  forbidden: ["legacy*"]\ngeneration:\n  redaction: strict\n  script_sandboxing: required\nrotation:\n  max_age: 90d\n  unknown_age: fail\n  enforce: build\nsecure_keys:\n  minimum_version: 3.5.0\n'
+expect_json "C20 tightening: each setting takes the stricter value" \
+  "r = doc['rules']; r['sources.allowed'] == %w[command vault] && r['sources.ci'] == %w[command vault aws] && r['secrets.forbidden'] == ['*SecretKey', '*AdminToken', 'legacy*'] && r['generation.allow_production'] == false && r['generation.redaction'] == 'strict' && r['generation.script_sandboxing'] == 'required' && r['analytics'] == 'forbidden' && r['rotation.max_age'] == '90d' && r['rotation.unknown_age'] == 'fail' && r['rotation.enforce'] == 'build' && r['secure_keys.minimum_version'] == '3.6.0'" \
+  sk policy show --format json
+
+merge_app $'sources:\n  allowed: [keychain, command, vault, aws, environment, 1password]\ngeneration:\n  allow_production: true\n  redaction: none\n  script_sandboxing: optional\nanalytics: allowed\nrotation:\n  max_age: 365d\n'
+expect_json "C21 loosening: every permissive value is ignored" \
+  "r = doc['rules']; r['sources.allowed'] == %w[keychain command vault aws] && r['generation.allow_production'] == false && r['generation.redaction'] == 'redacted' && !r.key?('generation.script_sandboxing') && r['analytics'] == 'forbidden' && r['rotation.max_age'] == '180d'" \
+  sk policy show --format json
+expect_refusal "C21 loosening: --allow-production is still refused" "--allow-production is not allowed" build --allow-production
+expect_refusal "C21 loosening: an unredacted build is still refused" "secrets must be generated redacted (--redacted), not none" \
+  sk source --env team --output Generated.swift
+printf '\nanalytics:\n  enabled: true\n' >>"$app/.secure-keys.yml"
+expect_refusal "C21 loosening: analytics stays forbidden" "analytics must be off" build
+printf 'environments:\n  ci:\n    source: environment\n    keys: [apiKey]\n' >"$app/.secure-keys.yml"
+expect_refusal "C21 loosening: a source only the app allows is still refused" \
+  "source 'environment' is not allowed (allowed: keychain, command, vault, aws)" \
+  env apiKey=x bash -c 'cd "$1" && shift && "$@" source --env ci --redacted --output Generated.swift' _ "$app" "${secure_keys[@]}"
+
+merge_app $'secrets:\n  forbidden: ["maps*"]\n'
+expect_refusal "C20 the app's forbidden names add to the central ones, before any value is read" \
+  "forbidden secret names: mapsKey (maps*)" build
+
+merge_app $'sources:\n  allowed: [environment, 1password]\n'
+expect_refusal "C22 no source in common is an error naming both files" \
+  ".secure-keys-policy.yml (extends ../org/base.yml): sources.allowed: the policies allow no source in common (keychain, command, vault, aws and environment, 1password)" build
+merge_app $'analytics: required\n'
+expect_refusal "C22 analytics forbidden in one and required in the other" "one policy forbids analytics and the other requires it" build
+
+merge_app $'secure_keys:\n  minimum_version: 99.0.0\n'
+expect_refusal "C23 a minimum version above this one, in the app's file" "secure-keys 99.0.0 or later is required" build
+fresh_app
+sed 's/minimum_version: 3.6.0/minimum_version: 99.0.0/' "$work/org/base.yml" >"$work/org/base-future.yml"
+write_policy $'version: 1\nextends:\n  path: ../org/base-future.yml\n'
+expect_refusal "C23 a minimum version above this one, in the central policy" "secure-keys 99.0.0 or later is required" build
+
+echo
+if [[ $failures -gt 0 ]]; then
+  echo "$failures scenario(s) failed" >&2
+  exit 1
+fi
+echo "Every scenario behaved as documented."

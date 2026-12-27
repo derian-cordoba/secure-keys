@@ -1,0 +1,13 @@
+# Secrets read with a wrapper script, so the fixture needs no Keychain. No values.
+environments:
+  # What the app embeds today
+  team:
+    source: command
+    command: scripts/read-secret {name}
+    keys: [apiKey, mapsKey]
+
+  # Two server keys the app still carries, which the central policy forbids
+  legacy:
+    source: command
+    command: scripts/read-secret {name}
+    keys: [apiKey, paymentsSecretKey, legacySecretKey]

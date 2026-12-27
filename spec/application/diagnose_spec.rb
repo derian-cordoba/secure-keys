@@ -215,9 +215,9 @@ describe(SecureKeys::Application::Diagnose) do
       }
     end
 
-    def project(keychain: true, defined_environments: nil, policy: nil, **overrides)
+    def project(keychain: true, defined_environments: nil, policy: nil, base_policy_inputs: [], **overrides)
       target = SecureKeys::Infrastructure::Diagnostics::TargetFacts.new(**facts, **overrides)
-      diagnose.project(targets: [target], project: 'App.xcodeproj', defined_environments:, keychain:, policy:)
+      diagnose.project(targets: [target], project: 'App.xcodeproj', defined_environments:, keychain:, policy:, base_policy_inputs:)
     end
 
     def organization_policy(generation = {})
@@ -285,6 +285,14 @@ describe(SecureKeys::Application::Diagnose) do
       expect(project(sandboxed_configurations: %w[Debug], inputs: ['.secure-keys-policy.yml'], policy:).map(&:status)).not_to(include(:fail))
       expect(project(sandboxed_configurations: [], policy:).map(&:status)).not_to(include(:fail))
       expect(project(sandboxed_configurations: %w[Debug]).map(&:status)).not_to(include(:fail))
+    end
+
+    it('should fail a sandboxed phase that does not list the copy of the central policy the file extends') do
+      base = %w[.secure-keys/policy/base.yml .secure-keys/policy/lock.json]
+      missing = project(sandboxed_configurations: %w[Debug], inputs: ['.secure-keys-policy.yml'], policy: organization_policy, base_policy_inputs: base).find { |check| check.status == :fail }
+
+      expect(missing.label).to(eq("The build phase doesn't list .secure-keys/policy/base.yml and .secure-keys/policy/lock.json as inputs"))
+      expect(project(sandboxed_configurations: %w[Debug], inputs: ['.secure-keys-policy.yml', *base], policy: organization_policy, base_policy_inputs: base).map(&:status)).not_to(include(:fail))
     end
 
     it('should check SECURE_KEYS_ENV against the environments in .secure-keys.yml') do

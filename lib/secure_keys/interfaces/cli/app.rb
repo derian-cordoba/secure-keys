@@ -6,6 +6,7 @@ require_relative 'commands/doctor'
 require_relative 'commands/env'
 require_relative 'commands/hooks'
 require_relative 'commands/keys'
+require_relative 'commands/policy'
 require_relative 'commands/source'
 require_relative 'commands/validate'
 require_relative '../../bootstrap/container'
@@ -24,6 +25,7 @@ module SecureKeys
         'hooks' => Commands::Hooks,
         'env' => Commands::Env,
         'analytics' => Commands::Analytics,
+        'policy' => Commands::Policy,
       }.freeze
 
       def initialize(container: Bootstrap::Container.new, input: $stdin, out: $stdout, err: $stderr, env: ENV)
@@ -95,6 +97,7 @@ module SecureKeys
           \thooks install|uninstall            Add or remove the pre-commit hook
           \tenv init|list|diff                 Manage .secure-keys.yml environments
           \tanalytics init|salt|names          Set up secret-access analytics IDs
+          \tpolicy pull|show                   Pull the central organization policy, or print the policy in effect
 
           Options:
               -h, --help                       Show this help

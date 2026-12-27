@@ -16,6 +16,10 @@ module SecureKeys
         #     ci: [aws, vault]
         class SourceRule
           KEYS = %w[allowed ci].freeze
+          # The ids of the violations it reports, which exceptions name
+          ALLOWED = 'sources.allowed'.freeze
+          CI = 'sources.ci'.freeze
+          IDS = [ALLOWED, CI].freeze
           SOURCES = Environments::EnvironmentConfig::SOURCES
 
           # @param data [Hash, nil] the `sources:` section
@@ -41,6 +45,23 @@ module SecureKeys
             @ci = ci
           end
 
+          # The stricter of this rule and +other+: only sources both allow
+          # @param other [SourceRule]
+          # @return [SourceRule]
+          # @raise [InvalidPolicy] when the two allow no source in common
+          def tighten(other)
+            SourceRule.new(
+              allowed: intersect(mine: @allowed, theirs: other.allowed, key: ALLOWED),
+              ci: intersect(mine: @ci, theirs: other.ci, key: CI)
+            )
+          end
+
+          # What it requires, by setting, leaving out what it doesn't restrict (`policy show`)
+          # @return [Hash{String => Object}]
+          def settings
+            { 'sources.allowed' => @allowed, 'sources.ci' => @ci }.compact
+          end
+
           # @param facts [Facts]
           # @return [Array<Violation>]
           def violations(facts)
@@ -48,15 +69,25 @@ module SecureKeys
             return [] if backend.nil?
 
             list = []
-            list << violation("source '#{backend}' is not allowed (allowed: #{@allowed.join(', ')})", allowed: @allowed) if @allowed && !@allowed.include?(backend)
-            list << violation("CI builds must read secrets from #{@ci.join(' or ')}, not '#{backend}'", allowed: @ci) if facts.ci && @ci && !@ci.include?(backend)
+            list << violation(id: ALLOWED, message: "source '#{backend}' is not allowed (allowed: #{@allowed.join(', ')})", allowed: @allowed) if @allowed && !@allowed.include?(backend)
+            list << violation(id: CI, message: "CI builds must read secrets from #{@ci.join(' or ')}, not '#{backend}'", allowed: @ci) if facts.ci && @ci && !@ci.include?(backend)
             list
           end
 
           private
 
-          def violation(message, allowed:)
-            Violation.new(rule: 'sources', message:, fix: :policy_source, details: { allowed: })
+          # nil allows every source
+          def intersect(mine:, theirs:, key:)
+            return mine || theirs if mine.nil? || theirs.nil?
+
+            common = mine & theirs
+            raise InvalidPolicy, "#{key}: the policies allow no source in common (#{mine.join(', ')} and #{theirs.join(', ')})" if common.empty?
+
+            common.freeze
+          end
+
+          def violation(id:, message:, allowed:)
+            Violation.new(id:, message:, fix: :policy_source, details: { allowed: })
           end
         end
       end

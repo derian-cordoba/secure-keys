@@ -17,7 +17,8 @@ module SecureKeys
       # rotation_limits: the max age the project sets for each secret, in days (before the cap)
       # rotation: Rotation::Status of each secret, given only where the policy enforces ages (a build
       #   with rotation.enforce: build); doctor reports ages in its own Rotation group
-      Facts = Data.define(:backend, :ci, :names, :allow_production, :sandbox_disabled, :redaction, :analytics, :version, :rotation_limits, :rotation) do
+      # target: the Xcode target these facts are about, for exceptions scoped to targets
+      Facts = Data.define(:backend, :ci, :names, :allow_production, :sandbox_disabled, :redaction, :analytics, :version, :rotation_limits, :rotation, :target) do
         def initialize(
           backend: nil,
           ci: nil,
@@ -28,9 +29,24 @@ module SecureKeys
           analytics: nil,
           version: nil,
           rotation_limits: nil,
-          rotation: nil
+          rotation: nil,
+          target: nil
         )
           super
+        end
+
+        # The same facts without the items exceptions waive, so a rule run on them reports only the
+        # rest, with a message that names only the rest
+        # @param names [Array<String>]
+        # @param configurations [Array<String>]
+        # @return [Facts]
+        def without(names: [], configurations: [])
+          with(
+            names: self.names && (self.names - names),
+            rotation_limits: rotation_limits&.except(*names),
+            rotation: rotation&.reject { |status| names.include?(status.name) },
+            sandbox_disabled: sandbox_disabled && (sandbox_disabled - configurations)
+          )
         end
       end
     end

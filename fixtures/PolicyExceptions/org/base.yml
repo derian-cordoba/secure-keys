@@ -1,0 +1,12 @@
+# Acme's central policy, as the app's file extends it: no app embeds a server key, and the
+# security team decides how exceptions work. Each scenario in scripts/exceptions-check adds its
+# own rules and exceptions in the app's file.
+version: 1
+
+secrets:
+  forbidden: ["*SecretKey"]
+
+exceptions_policy:
+  local: allowed
+  max_days: 30
+  not_waivable: [secure_keys.minimum_version]

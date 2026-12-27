@@ -1,3 +1,5 @@
+# rubocop:disable Naming/MethodParameterName
+
 require_relative '../../domain/policy/facts'
 require_relative '../../infrastructure/generation/strict_flags'
 require_relative '../../../version'
@@ -14,17 +16,20 @@ module SecureKeys
       # @param options [Options]
       # @param env [Hash]
       # @param analytics [Boolean] .secure-keys.yml turns analytics on
-      def build(selection:, options:, env:, analytics:)
+      # @param ci [Boolean] the build runs on CI (Settings#ci?). Not SecretSelection#ci?, which for an
+      #   environment means it reads environment variables: sources.ci applies to every CI build
+      def build(selection:, options:, env:, analytics:, ci:)
         xcode = !env.fetch('SRCROOT', '').to_s.empty?
         redacted = options.flag?(:redacted)
         Domain::Policy::Facts.new(
           backend: selection.backend,
-          ci: selection.ci?,
+          ci:,
           allow_production: options.flag?(:allow_production),
           sandbox_disabled: xcode ? unsandboxed(env) : nil,
           redaction: xcode ? redaction(redacted:, strict: Infrastructure::Generation::StrictFlags.present?(env['OTHER_SWIFT_FLAGS'])) : (:none unless redacted),
           analytics:,
-          version: SecureKeys::VERSION
+          version: SecureKeys::VERSION,
+          target: xcode ? env['TARGET_NAME'] : nil
         )
       end
 
@@ -43,10 +48,11 @@ module SecureKeys
       # @param targets [Array<Infrastructure::Diagnostics::TargetFacts>]
       # @return [Hash{String, nil => Domain::Policy::Facts}]
       # @param rotation_limits [Hash{String => Integer}, nil] the project's max age per secret
-      def doctor(selection:, names:, analytics:, targets:, rotation_limits: nil)
+      # @param ci [Boolean] doctor checks a CI build (Settings#ci?: on CI, or --ci)
+      def doctor(selection:, names:, analytics:, targets:, ci:, rotation_limits: nil)
         project = Domain::Policy::Facts.new(
           backend: selection.backend,
-          ci: selection.ci?,
+          ci:,
           names:,
           analytics:,
           version: SecureKeys::VERSION,
@@ -59,7 +65,8 @@ module SecureKeys
               target.name,
               Domain::Policy::Facts.new(
                 sandbox_disabled: target.unsandboxed_configurations,
-                redaction: target.redaction
+                redaction: target.redaction,
+                target: target.name
               )
             ]
           end
@@ -78,3 +85,5 @@ module SecureKeys
     end
   end
 end
+
+# rubocop:enable Naming/MethodParameterName

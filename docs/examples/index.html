@@ -40,7 +40,7 @@
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">secure-keys</a><span aria-hidden="true">/</span><span>Examples</span></nav>
 <span class="eyebrow">Examples</span>
 <h1>Real projects, <em>built in CI</em></h1>
-<p class="lede">The repository's <a href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures"><code>fixtures/</code></a> folder holds six apps and five feature checks. CI builds the SwiftUI app with real Xcode on every pull request, in default and strict mode, and smoke-tests the others twice a week. Each page walks through the setup, the code and the reasoning.</p>
+<p class="lede">The repository's <a href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures"><code>fixtures/</code></a> folder holds six apps and eight feature checks. CI builds the SwiftUI app with real Xcode on every pull request, in default and strict mode, and smoke-tests the others twice a week. Each page walks through the setup, the code and the reasoning.</p>
 
 <div class="grid two">
   <a class="card" href="swiftui-backend.html">
@@ -87,7 +87,7 @@
 </div>
 
 <h2 id="checks">Feature checks</h2>
-<p>Each of these runs one feature end to end with a single <code>make</code> target, and checks every state it prints. They need no Xcode project, account or network. Two run on Linux too, and CI runs those every week.</p>
+<p>Each of these runs one feature end to end with a single <code>make</code> target, and checks every state it prints. They need no account or network, and all but CentralPolicyApp need no Xcode project. Four run on Linux too, and CI runs every one of them twice a week.</p>
 <div class="grid two">
   <a class="card" href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures/ScanningApp">
     <div class="tags"><span class="tag">validate scan</span><span class="tag">validate lint</span><span class="tag">Linux</span></div>
@@ -117,6 +117,24 @@
     <div class="tags"><span class="tag">@Redacted</span><span class="tag">#obfuscated</span><span class="tag">SwiftPM</span></div>
     <h3>RedactedModels</h3>
     <p><code>make redaction-check</code> prints a struct, a class and an actor every way an app might log them, and checks that no <code>@Sensitive</code> value appears.</p>
+    <span class="more">Open →</span>
+  </a>
+  <a class="card" href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures/CentralPolicy">
+    <div class="tags"><span class="tag">Organization policy</span><span class="tag">extends</span><span class="tag">Linux</span></div>
+    <h3>CentralPolicy</h3>
+    <p><code>make central-check</code> pulls a central policy from a local stand-in host, then tampers with the copy, breaks the host every common way and merges the two files, setting by setting.</p>
+    <span class="more">Open →</span>
+  </a>
+  <a class="card" href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures/PolicyExceptions">
+    <div class="tags"><span class="tag">Organization policy</span><span class="tag">Exceptions</span><span class="tag">Linux</span></div>
+    <h3>PolicyExceptions</h3>
+    <p><code>make exceptions-check</code> waives each kind of rule, on each date boundary and time zone, and checks every malformed entry and every report.</p>
+    <span class="more">Open →</span>
+  </a>
+  <a class="card" href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures/CentralPolicyApp">
+    <div class="tags"><span class="tag">Organization policy</span><span class="tag">Xcode</span><span class="tag">Script sandbox</span></div>
+    <h3>CentralPolicyApp</h3>
+    <p><code>make sandbox-check</code> builds an app with real Xcode and the script sandbox on, reading a central policy's pulled copy, a policy beside the project, and an exception for Debug.</p>
     <span class="more">Open →</span>
   </a>
 </div>
