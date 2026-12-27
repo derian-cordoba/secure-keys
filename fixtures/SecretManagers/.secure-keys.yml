@@ -1,0 +1,43 @@
+# The same two secrets, read from four kinds of secret manager. No values, so it's safe to commit.
+# scripts/managers-check runs each environment against a local stand-in (scripts/fake-cloud,
+# scripts/fake-bin/op), so nothing here needs an account; point them at your own to use them.
+environments:
+  # Any secret manager with a CLI: secure-keys runs the command once per name, without a shell,
+  # with {name} replaced. Here, a team's wrapper script.
+  team:
+    source: command
+    command: scripts/team-secrets {name}
+    keys: [apiKey, mapsKey]
+    server_only: [stripeSecretKey]   # never embedded, even if someone adds it to keys:
+
+  # 1Password: every field of one item, with a single `op item get` per build. Each secret is
+  # the field labeled with its name. The item's updated_at says when the values changed.
+  onepassword:
+    source: 1password
+    1password:
+      vault: Mobile
+      item: iOS Staging
+    keys: [apiKey, mapsKey]
+    rotation:
+      max_age: 90d
+
+  # AWS Secrets Manager: one secret holding a JSON object of names and values, read with one
+  # signed GetSecretValue call. On a Mac the AWS CLI's credentials; in CI a role, through OIDC.
+  aws:
+    source: aws
+    aws:
+      secret: mobile/secret-managers/production
+      region: us-east-1
+    keys: [apiKey, mapsKey]
+    rotation:
+      max_age: 90d
+
+  # Vault KV v2: one key per name in one secret, with one call. VAULT_ADDR says where Vault is;
+  # the token comes from a JWT login in CI, VAULT_TOKEN, or `vault login`.
+  vault:
+    source: vault
+    vault:
+      path: mobile/secret-managers/staging
+    keys: [apiKey, mapsKey]
+    rotation:
+      max_age: 90d

@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# Plants each kind of leak secure-keys looks for in a throwaway git copy of this fixture, and
+# checks that it is caught, with the value masked in every report:
+#
+#   validate scan   a live credential in Swift, a key in an .xcconfig build setting
+#   validate lint   a generated secret passed to print or a Logger
+#   reports         JSON and SARIF (for GitHub code scanning), without the values
+#   accepting       `secure-keys:ignore` on one line, and a baseline for what's already there
+#   hooks           the pre-commit hook refuses a commit that adds a leak
+#
+# The fake credentials are built while the script runs, so nothing in this repository looks
+# like one. Needs secure-keys and git; no Xcode, Keychain or Mac.
+#
+#   scripts/scan-check
+#
+# SECURE_KEYS runs secure-keys (e.g. SECURE_KEYS="bundle exec secure-keys").
+set -uo pipefail
+
+fixture=$(cd "$(dirname "$0")/.." && pwd)
+read -r -a secure_keys <<<"${SECURE_KEYS:-secure-keys}"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+failures=0
+
+# Fake credentials in the formats the scan knows, never real ones
+repeat() { printf "%${2}s" '' | tr ' ' "$1"; }
+stripe_key="sk_live_$(repeat a 24)"
+github_token="ghp_$(repeat b 36)"
+google_key="AIza$(repeat c 35)"
+xcconfig_value="9f8e7d6c5b4a3f2e1d0c"
+
+sk() {
+  (cd "$work" && "${secure_keys[@]}" "$@")
+}
+
+git_in_work() {
+  git -C "$work" -c user.name=scan-check -c user.email=scan-check@example.com -c commit.gpgsign=false "$@"
+}
+
+pass() {
+  printf '  ✓ %s\n' "$1"
+  [[ -n "${2:-}" ]] && printf '      %s\n' "$2"
+  return 0
+}
+
+fail() {
+  printf '  ✗ %s\n%s\n' "$1" "$2"
+  failures=$((failures + 1))
+}
+
+# The report line that names +rule+, without the logger's timestamp
+finding() {
+  grep -m1 -F -- "[$2]" <<<"$1" | sed 's/^\[[0-9:]*\]: *//; s/^[[:space:]]*//'
+}
+
+# expect_finding "<title>" "<rule>" "<secret that must not appear>" <command...>
+expect_finding() {
+  local title=$1 rule=$2 secret=$3 output status
+  shift 3
+  output=$(sk "$@" 2>&1)
+  status=$?
+  if [[ $status -ne 0 && "$output" == *"[$rule]"* && "$output" != *"$secret"* ]]; then
+    pass "$title" "$(finding "$output" "$rule")"
+  else
+    fail "$title (exit $status; expected [$rule], masked)" "$output"
+  fi
+}
+
+# expect_clean "<title>" <command...>
+expect_clean() {
+  local title=$1 output
+  shift
+  if output=$(sk "$@" 2>&1); then
+    pass "$title"
+  else
+    fail "$title" "$output"
+  fi
+}
+
+(cd "$fixture" && tar cf - --exclude .secure-keys --exclude .secure-keys-baseline.json .) | (cd "$work" && tar xf -)
+git_in_work init -q
+git_in_work add -A
+git_in_work commit -qm "The committed fixture"
+
+echo "The committed code"
+expect_clean "validate scan finds nothing" validate scan
+expect_clean "validate lint finds nothing" validate lint
+
+echo
+echo "Leaks validate scan finds"
+cat >"$work/ScanningApp/Payments.swift" <<SWIFT
+enum Payments {
+    // Someone pasted the server's key to try a charge from the app
+    static let stripeKey = "$stripe_key"
+}
+SWIFT
+expect_finding "a live Stripe key in Swift" stripe_secret_key "$stripe_key" validate scan
+printf 'MAPS_API_KEY = %s\n' "$xcconfig_value" >>"$work/ScanningApp/Config/App.xcconfig"
+expect_finding "a key in an .xcconfig build setting, which ships in Info.plist" xcconfig_secret "$xcconfig_value" validate scan
+
+echo
+echo "Leaks validate lint finds"
+cat >"$work/ScanningApp/Debug.swift" <<'SWIFT'
+import os
+
+enum Debug {
+    static func dump() {
+        print("API key: \(SecureKeys.apiKey)")
+        Logger().debug("maps \(SecureKeys.mapsKey)")
+    }
+}
+SWIFT
+# The lint reports the expression, never a value, so there is no value to look for
+expect_finding "a secret passed to print" secret_logged "<no value>" validate lint
+output=$(sk validate lint 2>&1)
+if [[ "$output" == *"Logger"*"SecureKeys.mapsKey"* ]]; then
+  pass "a secret passed to a Logger"
+else
+  fail "a secret passed to a Logger" "$output"
+fi
+
+echo
+echo "Reports for CI, without the values"
+sk validate scan --output scan.json >/dev/null 2>&1
+sk validate scan --output scan.sarif >/dev/null 2>&1
+# shellcheck disable=SC2016 # Ruby code, not shell
+summary=$(cd "$work" && ruby -rjson -e '
+  json = JSON.parse(File.read("scan.json"))
+  sarif = JSON.parse(File.read("scan.sarif"))
+  rules = sarif["runs"][0]["results"].map { |r| r["ruleId"] }.sort.uniq
+  puts "#{json.fetch("findings").size} finding(s) in scan.json; SARIF #{sarif["version"]} with #{rules.join(", ")}"' 2>&1)
+if [[ "$summary" == "2 finding(s) in scan.json; SARIF 2.1.0 with stripe_secret_key, xcconfig_secret" ]] &&
+  ! grep -qF -e "$stripe_key" -e "$xcconfig_value" "$work/scan.json" "$work/scan.sarif"; then
+  pass "JSON and SARIF reports list the findings, masked" "$summary"
+else
+  fail "JSON and SARIF reports" "$summary"
+fi
+rm -f "$work/scan.json" "$work/scan.sarif"
+
+echo
+echo "Accepting what can't be fixed today"
+printf 'let mapsSDKKey = "%s" // restricted to our bundle ID  secure-keys:ignore\n' "$google_key" >"$work/ScanningApp/Vendor.swift"
+output=$(sk validate scan 2>&1)
+if [[ "$output" != *"gcp_api_key"* && "$output" == *"stripe_secret_key"* ]]; then
+  pass "secure-keys:ignore leaves out that one line"
+else
+  fail "secure-keys:ignore" "$output"
+fi
+expect_clean "--update-baseline accepts the findings already there" validate scan --update-baseline
+if [[ -f "$work/.secure-keys-baseline.json" ]] && ! grep -qF -e "$stripe_key" -e "$xcconfig_value" "$work/.secure-keys-baseline.json"; then
+  pass ".secure-keys-baseline.json holds fingerprints, not values"
+else
+  fail ".secure-keys-baseline.json" "$(cat "$work/.secure-keys-baseline.json" 2>&1)"
+fi
+expect_clean "the next scan passes, and lists them as accepted" validate scan
+printf 'let token = "%s"\n' "$github_token" >"$work/ScanningApp/Release.swift"
+expect_finding "a new leak still fails" github_token "$github_token" validate scan
+rm "$work/ScanningApp/Release.swift"
+
+echo
+echo "Before each commit"
+git_in_work add -A
+git_in_work commit -qm "Leaks accepted in the baseline" --no-verify
+expect_clean "hooks install adds the pre-commit hook" hooks install --command "${secure_keys[*]}"
+printf 'let token = "%s"\n' "$github_token" >"$work/ScanningApp/Release.swift"
+git_in_work add ScanningApp/Release.swift
+if output=$(git_in_work commit -qm "Add a token" 2>&1); then
+  fail "a commit that adds a token is refused" "$output"
+else
+  pass "a commit that adds a token is refused" "$(finding "$output" github_token)"
+fi
+git_in_work rm -q --cached ScanningApp/Release.swift
+rm "$work/ScanningApp/Release.swift"
+printf 'let greeting = "Hello"\n' >"$work/ScanningApp/Greeting.swift"
+git_in_work add ScanningApp/Greeting.swift
+if output=$(git_in_work commit -qm "Add a greeting" 2>&1); then
+  pass "a clean commit goes through"
+else
+  fail "a clean commit goes through" "$output"
+fi
+expect_clean "hooks uninstall removes it" hooks uninstall
+
+echo
+if ((failures == 0)); then
+  echo "Every leak was caught, and no report showed a value."
+else
+  echo "$failures check(s) failed."
+  exit 1
+fi

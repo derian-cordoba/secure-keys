@@ -15,6 +15,8 @@ module SecureKeys
           staged_only ? [*BASE_ARGV, '--cached'] : BASE_ARGV.dup
         end
 
+        # Yields each added line of the diff
+        # @return [Integer] the number of files with added lines
         def each_line(staged_only:)
           diff_output = Infrastructure::ProcessRunner.new.capture(argv: self.class.argv(staged_only:))
 
@@ -23,6 +25,7 @@ module SecureKeys
           current_file = nil
           line_number = 0
           in_header = false
+          files = Set.new
 
           diff_output.each_line do |line|
             if line.start_with?('diff --git ')
@@ -38,6 +41,7 @@ module SecureKeys
               next
             elsif line.start_with?('+') && current_file
               line_number += 1
+              files << current_file
               yield(
                 file_path: current_file,
                 line_number:,
@@ -49,7 +53,7 @@ module SecureKeys
             end
           end
 
-          diff_output.lines.count
+          files.size
         end
 
         private

@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Bug fixes
+
+- **`@Redacted` compiles on an actor** (#102). The generated `description` and `customMirror` read the actor's state from a nonisolated context. They're now `nonisolated`, and each `var` shows as `<isolated>`, because reading it needs `await`. A `let` must have a `Sendable` type or be `@Sensitive`. Contributed by @santelizvargas.
+- **`@Redacted` compiles on a type in a `public` or `package` extension** (#104). The type takes its access level from the extension, but the macro looked only at the type's own modifiers, so `description` wasn't public enough: `property 'description' must be declared public`. A modifier on the type still wins. Contributed by @santelizvargas.
+- **No warning for an optional property in a `@Redacted` type** (#105). The generated `customMirror` raised `expression implicitly coerced from 'String?' to 'Any'` for each optional property that isn't `@Sensitive`, which broke builds that treat warnings as errors. The output doesn't change. Contributed by @santelizvargas.
+- **`validate scan --staged` and `validate lint --staged` count files, not lines.** Their "Files scanned" line showed the number of lines in the staged diff. It now shows how many files have added lines.
+
+### Documentation
+
+- **Four new example projects in `fixtures/`, one per feature.** Each runs the feature from start to finish with one `make` target and checks every state it prints, with no Xcode project, account or network:
+  - `ScanningApp` (`make scan-check`) plants a live key, an `.xcconfig` secret and a logged secret in a throwaway git copy. It checks that `validate scan`, `validate lint`, `secure-keys:ignore`, the baseline, the JSON and SARIF reports and the pre-commit hook catch each one, with the value masked.
+  - `SecretManagers` (`make managers-check`) reads the same secrets with `source: command`, `1password`, `aws` and `vault`, against local stand-ins for each. It checks that each store gets one call per build, that ages come from the store's own date, and that broken setups fail without showing a value.
+  - `AccessAnalytics` (`make analytics-check`) builds an app for Debug and Release with `swiftc`. It shows which secrets the app reads, by opaque ID, and checks that the stripped binary holds no name, value or salt and that Release reports nothing.
+  - `RedactedModels` (`make redaction-check`) uses `@Redacted`, `@Sensitive` and `#obfuscated` on a struct, a class and an actor. It checks that no sensitive value appears in `print`, `dump` or interpolation, however `@Sensitive` is written. It builds with warnings as errors, and covers the recent fixes: a type in a `public extension` (#104), an optional property (#105) and an actor (#102).
+
+  `ScanningApp` and `SecretManagers` also run on Linux, and the fixture smoke tests run them there. The Examples page lists every feature check, including `RotationClock`.
+- **The mode picker on How it works switches modes again.** Its buttons stayed on `--strict`: the widget and the section's heading shared the `modes` ID, so the script looked for the buttons inside the heading. The widget has its own ID now, and the heading keeps `#modes`, so links to it still work.
+
 ## 3.6.0
 
 ### Features

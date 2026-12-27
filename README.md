@@ -698,6 +698,8 @@ The table shows the command for each manager. [`docs/secret-managers.md`](docs/s
 - **User script sandboxing** can block the CLI from reading its configuration and sign-in state, as it can block the Keychain. If the phase fails that way, reinstall it with `--disable-script-sandboxing`; `doctor` warns when sandboxing is on.
 - `secure-keys doctor --env production` runs the command for each secret and reports the ones that fail, with the program's error. `secure-keys keys` manages the Keychain only, so it refuses a command environment.
 
+[`fixtures/SecretManagers`](fixtures/SecretManagers) reads the same secrets with `source: command`, `1password`, `aws` and `vault`, against local stand-ins for each, so `make managers-check` needs no account or network.
+
 ## Multiple environments
 
 Use one `.secure-keys.yml` for every environment. Each build configuration picks its environment through the `SECURE_KEYS_ENV` build setting.
@@ -950,6 +952,8 @@ Each read passes through three roles, each behind a protocol: a tracker records 
 | `CompositeReporter` | Reporter | Several reporters at once; this is what `configure(reporters:)` uses |
 | `FirebaseReporter` | Reporter | Logs `eventName` to Firebase Analytics with `secret_id` and `configuration`. Generated only when the app links `FirebaseAnalytics` (`#if canImport`) |
 
+[`fixtures/AccessAnalytics`](fixtures/AccessAnalytics) builds a small app for Debug and Release with `swiftc` and runs it. `make analytics-check` shows which secrets it reads, by ID, and checks that the stripped binary holds no name, value or salt.
+
 ### Platform reporters
 
 Firebase is built in: if your app links `FirebaseAnalytics` (Swift Package Manager or CocoaPods), the generated file includes `FirebaseReporter`.
@@ -1017,6 +1021,8 @@ flowchart LR
     SC --> O["report, optional JSON<br/>exit 1 on findings"]
     LI --> O
 ```
+
+To see each check at work, run `make scan-check` in [`fixtures/ScanningApp`](fixtures/ScanningApp). It plants each kind of leak in a throwaway git copy and checks that the scan, the lint, the baseline, the SARIF report and the pre-commit hook catch it, with the value masked. It runs on Linux too.
 
 ### Scan for hard-coded credentials
 
@@ -1221,6 +1227,8 @@ extension Session: CustomStringConvertible, CustomDebugStringConvertible, Custom
 - In a struct, `@Redacted` shows a `lazy var` as `<lazy>`, because reading it would mutate the struct.
 - In an actor, `@Redacted` shows each `var` as `<isolated>`, because reading it needs `await`. A `let` must have a `Sendable` type or be `@Sensitive`; otherwise the expansion doesn't compile in the Swift 6 language mode.
 - `@Redacted` doesn't change `Codable`. Leave sensitive properties out of encoding yourself.
+
+[`fixtures/RedactedModels`](fixtures/RedactedModels) is a Swift package that uses these macros on a struct, a class and an actor. `make redaction-check` prints each one every way an app might log it, and checks that no `@Sensitive` value appears.
 
 ## Security model
 

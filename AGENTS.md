@@ -48,6 +48,13 @@ fixtures/EnterpriseApp          a committed .xcodeproj (Debug/Staging/Release: K
                                 scripts/vault-dev starts a local Vault/OpenBao for Staging; smoke-tested
 fixtures/RotationClock          Keychain secrets with 1- and 2-minute rotation limits; scripts/rotation-clock (make clock)
                                 checks each state as the clock passes it (about a minute, real Keychain, no Xcode)
+fixtures/ScanningApp            scripts/scan-check (make scan-check) plants leaks in a git copy and checks scan, lint, ignore,
+                                baseline, SARIF and the pre-commit hook; fake credentials are built at runtime, never committed
+fixtures/SecretManagers         command, 1password, aws and vault against local stand-ins (scripts/fake-cloud, fake-bin/op);
+                                make managers-check. These two run on Linux in fixture-smoke-tests.yml
+fixtures/AccessAnalytics        analytics: generates for Debug and Release, compiles App/main.swift with swiftc, checks the events
+                                and the stripped binary (make analytics-check; a Mac, no Xcode project)
+fixtures/RedactedModels         a SwiftPM package using swift/SecureKeysMacros; make redaction-check (a Mac with Swift 6)
 fixtures/TuistApp, XcodeGenApp  apps whose project is generated from a manifest (Project.swift, project.yml) that declares
                                 the phase `source phase` prints; they need Tuist 4 / XcodeGen 2, and fixture-smoke-tests.yml
                                 builds them. Regenerate the manifests' secure-keys parts when the phase changes

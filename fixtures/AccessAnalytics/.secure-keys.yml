@@ -1,0 +1,14 @@
+# Three secrets, and analytics that tells which of them the app reads. No values, so it's safe to
+# commit: scripts/analytics-check passes random values as environment variables, as CI does.
+environments:
+  demo:
+    source: environment
+    keys:
+      - apiKey
+      - mapsKey
+      - legacyKey      # nothing reads it any more: analytics shows it, so it can be removed
+
+analytics:
+  enabled: true
+  configurations: [Debug]     # Release builds get the same API, but report nothing
+  report: first_per_launch    # each secret once per launch

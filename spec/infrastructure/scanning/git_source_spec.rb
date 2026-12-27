@@ -28,6 +28,36 @@ describe(SecureKeys::Infrastructure::Scanning::GitSource) do
 
   # MARK: parsing
 
+  it('should count the files with added lines, not the lines of the diff') do
+    # given
+    stub_diff(<<~DIFF)
+      diff --git a/App/A.swift b/App/A.swift
+      --- a/App/A.swift
+      +++ b/App/A.swift
+      @@ -1,2 +1,3 @@
+       let a = 1
+      +let b = 2
+      +let c = 3
+      diff --git a/App/B.swift b/App/B.swift
+      --- a/App/B.swift
+      +++ b/App/B.swift
+      @@ -0,0 +1 @@
+      +let d = 4
+      diff --git a/App/Old.swift b/App/Old.swift
+      deleted file mode 100644
+      --- a/App/Old.swift
+      +++ /dev/null
+      @@ -1 +0,0 @@
+      -let e = 5
+    DIFF
+
+    # when
+    count = source.each_line(staged_only: true) { |**| nil }
+
+    # then
+    expect(count).to(eq(2))
+  end
+
   it('should not mistake an added line starting with "++ " for a file header') do
     # given
     stub_diff(<<~DIFF)

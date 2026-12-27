@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# A stand-in for the 1Password CLI. It answers the one call secure-keys makes,
+#   op item get <item> --vault <vault> --format json --reveal
+# with the item in $FAKE_OP_ITEM (a JSON file shaped like op's output), and logs each call.
+set -euo pipefail
+[[ "${1:-} ${2:-}" == "item get" ]] || { echo "[ERROR] unsupported in this fixture: op $*" >&2; exit 1; }
+echo "op $*" >>"${FAKE_OP_LOG:-/dev/null}"
+[[ "$3" == "iOS Staging" ]] || { echo "[ERROR] \"$3\" isn't an item in any vault." >&2; exit 1; }
+cat "$FAKE_OP_ITEM"

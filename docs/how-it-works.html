@@ -118,7 +118,7 @@
 
 <h2 id="modes">Make printing a secret a build error</h2>
 <p>Most leaks come from a debug print or a log line. <strong>Redacted mode</strong> turns each secret into a <code>SecureKeys.Secret</code> that prints as <code>&lt;redacted&gt;</code>; <strong>strict mode</strong> also stops the build. Pick a mode to see what the same code does.</p>
-<div id="modes">
+<div id="mode-demo">
   <div class="tabs" role="group" aria-label="Mode">
     <button type="button" data-mode="plain" aria-pressed="false">default</button>
     <button type="button" data-mode="redacted" aria-pressed="false">--redacted</button>

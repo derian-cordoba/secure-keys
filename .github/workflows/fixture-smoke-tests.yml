@@ -26,6 +26,8 @@ on:
           - TuistApp
           - XcodeGenApp
           - EnterpriseApp
+          - ScanningApp
+          - SecretManagers
       runs-on:
         description: "GitHub runner label (leave blank for default)"
         required: false
@@ -445,6 +447,77 @@ jobs:
         if: always()
         run: scripts/vault-dev stop
 
+  # The feature checks that need no Mac run on Linux, where minutes are cheaper
+  scanning-app:
+    name: "Smoke · ScanningApp (Linux)"
+    runs-on: ubuntu-latest
+    if: >
+      github.event_name == 'schedule' ||
+      inputs.fixture == 'all' ||
+      inputs.fixture == 'ScanningApp'
+
+    defaults:
+      run:
+        working-directory: fixtures/ScanningApp
+
+    env:
+      BUNDLE_GEMFILE: ${{ github.workspace }}/Gemfile
+      SECURE_KEYS: bundle exec secure-keys
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.3.6"
+          bundler-cache: false
+
+      - name: Install dependencies
+        working-directory: .
+        run: bundle install
+
+      - name: "[scan] each planted leak is caught, masked, and the hook refuses it"
+        run: make scan-check SECURE_KEYS="$SECURE_KEYS"
+
+  secret-managers:
+    name: "Smoke · SecretManagers (Linux)"
+    runs-on: ubuntu-latest
+    if: >
+      github.event_name == 'schedule' ||
+      inputs.fixture == 'all' ||
+      inputs.fixture == 'SecretManagers'
+
+    defaults:
+      run:
+        working-directory: fixtures/SecretManagers
+
+    env:
+      BUNDLE_GEMFILE: ${{ github.workspace }}/Gemfile
+      SECURE_KEYS: bundle exec secure-keys
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.3.6"
+          bundler-cache: false
+
+      - name: Install dependencies
+        working-directory: .
+        run: bundle install
+
+      - name: "[sources] command, 1Password, AWS and Vault, against local stand-ins"
+        run: make managers-check SECURE_KEYS="$SECURE_KEYS"
+
   summary:
     name: Smoke test summary
     runs-on: ubuntu-latest
@@ -456,6 +529,8 @@ jobs:
       - tuist-app
       - xcodegen-app
       - enterprise-app
+      - scanning-app
+      - secret-managers
 
     steps:
       - name: Report results
@@ -470,6 +545,8 @@ jobs:
           echo "| TuistApp             | ${{ needs.tuist-app.result }} |"             >> $GITHUB_STEP_SUMMARY
           echo "| XcodeGenApp          | ${{ needs.xcodegen-app.result }} |"          >> $GITHUB_STEP_SUMMARY
           echo "| EnterpriseApp        | ${{ needs.enterprise-app.result }} |"        >> $GITHUB_STEP_SUMMARY
+          echo "| ScanningApp          | ${{ needs.scanning-app.result }} |"          >> $GITHUB_STEP_SUMMARY
+          echo "| SecretManagers       | ${{ needs.secret-managers.result }} |"       >> $GITHUB_STEP_SUMMARY
 
           # A cancelled job (a timeout, or a newer run on the same ref) didn't pass either
           if [[ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
