@@ -40,7 +40,7 @@
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">secure-keys</a><span aria-hidden="true">/</span><span>Examples</span></nav>
 <span class="eyebrow">Examples</span>
 <h1>Real projects, <em>built in CI</em></h1>
-<p class="lede">The repository's <a href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures"><code>fixtures/</code></a> folder holds six projects. CI builds the SwiftUI one with real Xcode on every pull request, in default and strict mode, and smoke-tests the others twice a week. Each page walks through the setup, the code and the reasoning.</p>
+<p class="lede">The repository's <a href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures"><code>fixtures/</code></a> folder holds six apps and five feature checks. CI builds the SwiftUI app with real Xcode on every pull request, in default and strict mode, and smoke-tests the others twice a week. Each page walks through the setup, the code and the reasoning.</p>
 
 <div class="grid two">
   <a class="card" href="swiftui-backend.html">
@@ -82,6 +82,41 @@
     <div class="tags"><span class="tag">XcodeGen 2</span><span class="tag">optional source</span></div>
     <h3>XcodeGenApp</h3>
     <p><code>project.yml</code> with the <code>preBuildScripts</code> that <code>source phase --format xcodegen</code> prints. Needs XcodeGen: <code>brew install xcodegen</code>.</p>
+    <span class="more">Open →</span>
+  </a>
+</div>
+
+<h2 id="checks">Feature checks</h2>
+<p>Each of these runs one feature end to end with a single <code>make</code> target, and checks every state it prints. They need no Xcode project, account or network. Two run on Linux too, and CI runs those every week.</p>
+<div class="grid two">
+  <a class="card" href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures/ScanningApp">
+    <div class="tags"><span class="tag">validate scan</span><span class="tag">validate lint</span><span class="tag">Linux</span></div>
+    <h3>ScanningApp</h3>
+    <p><code>make scan-check</code> plants a live key, an <code>.xcconfig</code> secret and a logged secret in a git copy, and checks that the scan, the baseline, SARIF and the pre-commit hook catch them, masked.</p>
+    <span class="more">Open →</span>
+  </a>
+  <a class="card" href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures/SecretManagers">
+    <div class="tags"><span class="tag">command</span><span class="tag">1Password</span><span class="tag">AWS</span><span class="tag">Vault</span><span class="tag">Linux</span></div>
+    <h3>SecretManagers</h3>
+    <p><code>make managers-check</code> reads the same secrets from each store against local stand-ins: one call each, ages from the store's date, and errors without values.</p>
+    <span class="more">Open →</span>
+  </a>
+  <a class="card" href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures/RotationClock">
+    <div class="tags"><span class="tag">Key rotation</span><span class="tag">Keychain</span></div>
+    <h3>RotationClock</h3>
+    <p><code>make clock</code> plays the rotation schedule out in about a minute, with 1- and 2-minute limits, against the real Keychain.</p>
+    <span class="more">Open →</span>
+  </a>
+  <a class="card" href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures/AccessAnalytics">
+    <div class="tags"><span class="tag">Analytics</span><span class="tag">swiftc</span></div>
+    <h3>AccessAnalytics</h3>
+    <p><code>make analytics-check</code> builds an app for Debug and Release and shows which secrets it reads, by opaque ID, and that the stripped binary holds no name, value or salt.</p>
+    <span class="more">Open →</span>
+  </a>
+  <a class="card" href="https://github.com/derian-cordoba/secure-keys/tree/main/fixtures/RedactedModels">
+    <div class="tags"><span class="tag">@Redacted</span><span class="tag">#obfuscated</span><span class="tag">SwiftPM</span></div>
+    <h3>RedactedModels</h3>
+    <p><code>make redaction-check</code> prints a struct, a class and an actor every way an app might log them, and checks that no <code>@Sensitive</code> value appears.</p>
     <span class="more">Open →</span>
   </a>
 </div>

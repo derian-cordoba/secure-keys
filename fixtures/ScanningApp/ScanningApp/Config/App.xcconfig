@@ -1,0 +1,4 @@
+// Build settings end up in Info.plist and in the app, so none of them holds a secret.
+API_HOST = api.example.com
+// A reference to another setting isn't a value, so the scan doesn't report it.
+API_TOKEN = $(inherited)

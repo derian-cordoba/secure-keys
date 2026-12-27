@@ -1,0 +1,67 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# A stand-in for AWS Secrets Manager and Vault on 127.0.0.1, so the fixture runs without an
+# account or a network. It answers the two calls secure-keys makes, the way the real services
+# do, and refuses a request that isn't signed (AWS) or carries the wrong token (Vault):
+#
+#   POST /    X-Amz-Target: secretsmanager.GetSecretValue    the SecretString and its CreatedDate
+#   GET  /v1/secret/data/<path>                              KV v2 data and metadata.created_time
+#
+#   scripts/fake-cloud <port file> <request log>
+#
+# FAKE_CLOUD_SECRETS: a JSON object of names and values. FAKE_CLOUD_CHANGED: when they last
+# changed (seconds since 1970). AWS_ACCESS_KEY_ID and VAULT_TOKEN: the credentials it accepts.
+require 'json'
+require 'socket'
+
+port_file, log_file = ARGV
+secrets = ENV.fetch('FAKE_CLOUD_SECRETS')
+changed = Integer(ENV.fetch('FAKE_CLOUD_CHANGED'))
+access_key = ENV.fetch('AWS_ACCESS_KEY_ID')
+vault_token = ENV.fetch('VAULT_TOKEN')
+aws_secret = 'mobile/secret-managers/production'
+vault_path = '/v1/secret/data/mobile/secret-managers/staging'
+
+def aws(request, secrets, changed, access_key, aws_secret)
+  return [400, { __type: 'UnknownOperationException' }] unless request[:headers]['x-amz-target'] == 'secretsmanager.GetSecretValue'
+
+  authorization = request[:headers]['authorization'].to_s
+  return [400, { __type: 'IncompleteSignatureException', message: 'Missing Authentication Token' }] unless authorization.start_with?('AWS4-HMAC-SHA256 Credential=')
+  return [400, { __type: 'UnrecognizedClientException', message: 'The security token included in the request is invalid.' }] unless authorization.include?("Credential=#{access_key}/")
+
+  id = JSON.parse(request[:body])['SecretId']
+  return [400, { __type: 'ResourceNotFoundException', message: "Secrets Manager can't find the specified secret." }] unless id == aws_secret
+
+  [200, { ARN: "arn:aws:secretsmanager:us-east-1:000000000000:secret:#{id}", Name: id, SecretString: secrets, CreatedDate: changed }]
+end
+
+def vault(request, secrets, changed, vault_token, vault_path)
+  return [403, { errors: ['permission denied'] }] unless request[:headers]['x-vault-token'] == vault_token
+  return [404, { errors: [] }] unless request[:path] == vault_path
+
+  created = Time.at(changed).utc.strftime('%Y-%m-%dT%H:%M:%S.000000Z')
+  [200, { data: { data: JSON.parse(secrets), metadata: { created_time: created, version: 3 } } }]
+end
+
+server = TCPServer.new('127.0.0.1', 0)
+File.write(port_file, server.addr[1].to_s)
+loop do
+  client = server.accept
+  method, path = client.gets.to_s.split
+  headers = {}
+  while (line = client.gets) && line != "\r\n"
+    name, value = line.split(':', 2)
+    headers[name.downcase] = value.to_s.strip
+  end
+  request = { method:, path:, headers:, body: client.read(headers.fetch('content-length', '0').to_i).to_s }
+  service = path.start_with?('/v1/') ? 'vault' : 'aws'
+  status, body = service == 'vault' ? vault(request, secrets, changed, vault_token, vault_path) : aws(request, secrets, changed, access_key, aws_secret)
+  File.open(log_file, 'a') { |log| log.puts("#{service} #{method} #{path} #{status}") }
+  payload = JSON.generate(body)
+  client.write("HTTP/1.1 #{status} X\r\nContent-Type: application/json\r\nContent-Length: #{payload.bytesize}\r\nConnection: close\r\n\r\n#{payload}")
+rescue StandardError => e
+  warn "fake-cloud: #{e.class}"
+ensure
+  client&.close
+end

@@ -127,7 +127,7 @@
   }
 
   /* Default, redacted and strict */
-  const modesRoot = $('#modes');
+  const modesRoot = $('#mode-demo');
   if (modesRoot) {
     const MODES = {
       plain: {
