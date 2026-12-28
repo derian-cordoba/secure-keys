@@ -27,8 +27,9 @@ permissions: {}
 jobs:
   bump-version:
     if: startsWith(github.ref, 'refs/heads/release/v') || startsWith(github.ref, 'refs/heads/hotfix/v')
-    # Not ubuntu-latest: setup-ruby has no build of the Ruby in .ruby-version (3.3.6) for Ubuntu 26.04
-    runs-on: ubuntu-24.04
+    # macOS: Gemfile.lock lists only darwin platforms, and with the bundle cache (USE_BUNDLE_CACHE)
+    # Bundler installs frozen, so it refuses Linux
+    runs-on: ${{ vars.RUNS_ON || 'macos-latest' }}
     permissions:
       contents: read
 
@@ -101,10 +102,11 @@ jobs:
         run: |
           set -euo pipefail
           bundle exec bump set "$VERSION" --no-commit --no-bundle
-          sed -i -E "s|badge/version-[0-9]+\.[0-9]+\.[0-9]+-|badge/version-${VERSION}-|" README.md
-          sed -i -E "s|const VERSION = '[0-9]+\.[0-9]+\.[0-9]+';|const VERSION = '${VERSION}';|" docs/assets/site.js
+          # Ruby, not sed: the same on macOS and Linux
+          ruby -pi -e 'sub(/badge\/version-\d+\.\d+\.\d+-/) { "badge/version-#{ENV.fetch("VERSION")}-" }' README.md
+          ruby -pi -e 'sub(/const VERSION = \x27\d+\.\d+\.\d+\x27;/) { "const VERSION = \x27#{ENV.fetch("VERSION")}\x27;" }' docs/assets/site.js
           if grep -q '^## Unreleased$' CHANGELOG.md; then
-            sed -i "s/^## Unreleased$/## ${VERSION}/" CHANGELOG.md
+            ruby -pi -e 'sub(/\A## Unreleased$/) { "## #{ENV.fetch("VERSION")}" }' CHANGELOG.md
           else
             echo "::warning::CHANGELOG.md has no '## Unreleased' section; add '## ${VERSION}' by hand"
           fi
