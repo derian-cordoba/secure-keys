@@ -68,6 +68,8 @@ fixtures/TuistApp, XcodeGenApp  apps whose project is generated from a manifest 
 script/test-xcode               builds fixtures/SwiftUIApp with real xcodebuild (needs full Xcode; the
                                 project.xcproj variant needs Xcode 27.2+ and is skipped before)
 script/test-docker              RuboCop + RSpec on Linux in an offline container
+script/check-promotion          which branch may merge into staging and main (promotion-guard); spec/ci/branch_flow_spec.rb
+script/sync-branches            brings main and staging back into the earlier branches (sync-branches.yml)
 ci/gitlab/secure-keys.gitlab-ci.yml  the GitLab CI template: hidden jobs .secure-keys (install, SECURE_KEYS_COMMAND, doctor)
                                 and .secure-keys-scan; settings are SECURE_KEYS_SETUP_* variables; spec/ci runs its scripts
                                 with bash against fake ruby/gem/bundle. The Bitrise Step is its own repo
@@ -90,7 +92,7 @@ script/test-xcode                                   # full Xcode only; also runs
 gem build secure-keys.gemspec                       # check packaging
 ```
 
-CI (`.github/workflows/tests.yml`) runs RSpec, `script/test-xcode` and the macro package tests on macOS. The `tests` check is required on `main`. To save macOS minutes, the macOS job runs only when a change touches Ruby, `lib/`, `bin/`, `spec/`, `swift/`, `fixtures/` (except Markdown), `script/test-xcode`, `ci/`, the dependencies or the workflow itself. On pull requests, a `changes` job on Linux decides and the macOS job is skipped by `if:` otherwise, which still reports `tests` as passed (a workflow skipped by `paths:` would leave the required check pending forever). Pushes to `main` use a `paths:` filter. Keep the two lists in sync, and widen them when the tests start depending on another path.
+CI (`.github/workflows/tests.yml`) runs RSpec, `script/test-xcode` and the macro package tests on macOS. The `tests` check is required on `develop`, `staging` and `main` (see "Branches and releases"); a PR into `staging` or a hotfix always runs it whole. To save macOS minutes, the macOS job runs only when a change touches Ruby, `lib/`, `bin/`, `spec/`, `swift/`, `fixtures/` (except Markdown), `script/test-xcode`, `script/check-promotion`, `script/sync-branches`, `ci/`, the dependencies or the workflow itself. On pull requests, a `changes` job on Linux decides and the macOS job is skipped by `if:` otherwise, which still reports `tests` as passed (a workflow skipped by `paths:` would leave the required check pending forever). Pushes use a `paths:` filter. Keep the two lists in sync, and widen them when the tests start depending on another path.
 
 ## Testing notes
 
@@ -156,20 +158,37 @@ Templates use `<#placeholder#>` markers filled by `infrastructure/generation/sou
   - The example pages describe `fixtures/` and quote their code. Update both together.
 - `CHANGELOG.md` gets a section for every release.
 
-## Releases
+## Branches and releases
 
-1. Bump `lib/version.rb`, the `secure-keys (x.y.z)` line in `Gemfile.lock`, the README version badge, and `VERSION` in `docs/assets/site.js`, and add a `CHANGELOG.md` section.
-2. Push a `release/vX.Y.Z` branch and open a PR to `main`. `bump-version.yml` bumps the version itself if you did not.
-3. `main` requires a passing `tests` check, one code-owner approval and squash merges.
-4. Merging runs `publish-gem.yml` on the push to `main`. A `detect` job finds the merged `release/vX.Y.Z` pull request; the `publish` job runs in the `release` environment (deployments from `main` only) and:
-   - checks that the branch version matches `lib/version.rb`;
-   - builds the gem reproducibly (`SOURCE_DATE_EPOCH` = commit date), generates a CycloneDX SBOM from a clean install, and attests provenance and the SBOM;
-   - pushes to RubyGems with **trusted publishing** (OIDC, no API key) and a Sigstore attestation;
+Three long-lived branches; `develop` is the default. Full guide with diagrams: `CONTRIBUTING.md`.
+
+| Branch | Holds | Merges in (method) | Required checks |
+|---|---|---|---|
+| `develop` | integration | any branch (**squash**); `sync/*` (merge commit, automatic) | `tests` |
+| `staging` | the release candidate | `release/vX.Y.Z`, `fix/*`, `sync/main-to-staging` (**merge commit**) | `tests`, `rc`, `promotion-guard` |
+| `main` | what is released | `staging`, `hotfix/vX.Y.Z`, `docs/*` (**merge commit**) | `tests`, `rc`, `promotion-guard` |
+
+Promotions use merge commits, never squash: `develop` ⊂ `staging` ⊂ `main` stays true by ancestry, and main's tree after a promotion is exactly the tree tested on staging. Feature PRs go to `develop`, never straight to `staging` or `main`.
+
+**Release:**
+
+1. Create `release/vX.Y.Z` from the `develop` commit to ship, with `## Unreleased` in `CHANGELOG.md`. `bump-version.yml` bumps `lib/version.rb`, `Gemfile.lock`, the README badge and `VERSION` in `docs/assets/site.js`, renames `## Unreleased` to `## X.Y.Z`, and opens the PR into `staging`.
+2. `rc.yml` runs on that PR: `script/test-docker`, every fixture smoke test (macOS included), and the gem built and tested **installed** (`--version`, and the CentralPolicy, PolicyExceptions and SecretManagers fixtures against the installed binary). `tests` runs whole, without its path filter.
+3. On the push to `staging`, `rc.yml` builds the gem once (reproducible, `SOURCE_DATE_EPOCH` = commit date), generates the SBOM, attests both, and keeps them in a **draft** GitHub Release `vX.Y.Z` with `build-info.json` (the tree it was built from). A bug found here is fixed with a `fix/*` branch from `staging`, which rebuilds the draft.
+4. Open the PR `staging → main`. `promotion-guard` (`branch-flow.yml`, rules in `script/check-promotion`) checks the version is new, has a CHANGELOG section, and that the draft was built from this exact tree. A promotion that changes `lib/`, `bin/` or the gemspec without a new version is refused.
+5. The push to `main` runs `publish-gem.yml`: `detect` publishes when `lib/version.rb` has a version without a tag. The `publish` job waits for the maintainer's approval of the `release` environment (deployments from `main` only), then:
+   - downloads the draft's gem, checks `SHA256SUMS` and that main's tree equals the draft's tree;
+   - pushes **those bytes** to RubyGems with **trusted publishing** (OIDC, no API key) and a Sigstore attestation;
    - mirrors to GitHub Packages with `GITHUB_TOKEN` (non-blocking);
-   - creates the `vX.Y.Z` tag and the GitHub Release with the gem, SBOM, `SHA256SUMS` and Sigstore bundle;
+   - publishes the draft (which creates the `vX.Y.Z` tag) with generated notes and the Sigstore bundle;
    - moves the major tag (`v3`) that the GitHub Action is used by, unless a newer release in that major exists;
    - bumps the Homebrew formula with `HOMEBREW_TAP_TOKEN` (falls back to `GH_PAT`).
+6. `sync-branches.yml` (`script/sync-branches`) brings `main` back: it fast-forwards `staging` when it can, and opens a `sync/*` PR into `develop` (and into `staging` after a hotfix) that merges itself with a merge commit once approved.
 
-   The job is safe to re-run: when the version is already on RubyGems, it downloads that gem instead of pushing, and only completes the missing steps. Re-running a run uses the workflow as it was at that commit, so when the fix is in the workflow itself, merge the fix and start the workflow by hand from `main` with the version (`gh workflow run publish-gem.yml --ref main -f version=X.Y.Z`); it still checks that the version matches `lib/version.rb`. Actions are pinned to commit SHAs; Dependabot updates them.
+**Hotfix:** create `hotfix/vX.Y.Z` (the next patch) from `main`. `bump-version.yml` opens its PR into `main`, where `rc.yml` runs everything and builds the draft; add the CHANGELOG section by hand. The sync takes it back to `staging` and `develop`. **Docs fix:** `docs/*` from `main` may change only `docs/` and Markdown; it updates the site (Pages serves `docs/` from `main`) and publishes nothing.
+
+Bots push and open PRs with the release GitHub App (`RELEASE_APP_ID`, `RELEASE_APP_PRIVATE_KEY`) or, until it exists, `GH_PAT`; `GITHUB_TOKEN` would start no workflow and the required checks would never report.
+
+The publish job is safe to re-run: when the version is already on RubyGems, it downloads that gem instead of pushing, and only completes the missing steps. Re-running a run uses the workflow as it was at that commit, so when the fix is in the workflow itself, merge the fix and start the workflow by hand from `main` with the version (`gh workflow run publish-gem.yml --ref main -f version=X.Y.Z`); it still needs a draft built from main's tree (`gh workflow run rc.yml --ref main -f draft=true`). Actions are pinned to commit SHAs; Dependabot updates them.
 
 Publishing to RubyGems cannot be undone, and a version number can never be reused.

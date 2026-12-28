@@ -6,7 +6,8 @@ name: Scorecard
 on:
   push:
     branches:
-      - main
+      # Scorecard reads the default branch
+      - develop
   branch_protection_rule:
   schedule:
     - cron: "23 6 * * 1"

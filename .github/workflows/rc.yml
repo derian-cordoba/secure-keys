@@ -1,0 +1,312 @@
+name: Release candidate
+
+# What a release passes before it reaches main, beyond what every pull request runs (see AGENTS.md,
+# "Branches and releases"):
+#
+# - A pull request into staging, or a hotfix into main: the Linux container suite, every fixture
+#   smoke test (macOS included), and the gem, built and tested installed rather than from the checkout.
+# - A push to staging, or a hotfix pull request, when lib/version.rb has a version that isn't tagged:
+#   the gem is built once and kept, with its SBOM and attestations, in a draft GitHub Release vX.Y.Z,
+#   with the tree it was built from. publish-gem.yml pushes that exact gem once the same tree is on
+#   main, and branch-flow.yml checks the tree before the promotion.
+# - A promotion from staging, or a docs fix, into main: nothing runs again.
+#
+# `rc` is the required check: one job that always reports, and fails when a job it needs failed.
+
+on:
+  pull_request:
+    branches:
+      - staging
+      - main
+
+  push:
+    branches:
+      - staging
+
+  # A rehearsal on any branch: every job, without the draft unless asked
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Keep the gem in a draft Release (only for a version that isn't tagged)
+        required: false
+        default: false
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: rc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      full: ${{ steps.plan.outputs.full }}
+      package: ${{ steps.plan.outputs.package }}
+      draft: ${{ steps.plan.outputs.draft }}
+      version: ${{ steps.plan.outputs.version }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Decide what runs
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+          DRAFT_INPUT: ${{ inputs.draft }}
+        run: |
+          set -euo pipefail
+          version=$(sed -nE "s/.*VERSION = '([0-9]+\.[0-9]+\.[0-9]+)'.*/\1/p" lib/version.rb)
+          tagged=false
+          if git ls-remote --exit-code --tags origin "refs/tags/v${version}" > /dev/null 2>&1; then
+            tagged=true
+          fi
+
+          full=false
+          package=false
+          draft=false
+          case "$EVENT" in
+            pull_request)
+              if [ "$BASE" = staging ] || [[ "$HEAD" == hotfix/* ]]; then
+                full=true
+                package=true
+              fi
+              if [ "$BASE" = main ] && [[ "$HEAD" == hotfix/* ]]; then
+                draft=true
+              fi
+              ;;
+            push)
+              package=true
+              draft=true
+              ;;
+            workflow_dispatch)
+              full=true
+              package=true
+              draft=${DRAFT_INPUT:-false}
+              ;;
+          esac
+
+          # A released version is never rebuilt: there is nothing to keep, and on a push nothing to test
+          if [ "$tagged" = true ]; then
+            draft=false
+            [ "$EVENT" = push ] && package=false
+          fi
+
+          echo "v${version} (tagged: ${tagged}): full=${full} package=${package} draft=${draft}"
+          {
+            echo "version=${version}"
+            echo "full=${full}"
+            echo "package=${package}"
+            echo "draft=${draft}"
+          } >> "$GITHUB_OUTPUT"
+
+  container:
+    name: RSpec and RuboCop in a Linux container
+    needs: plan
+    if: needs.plan.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run script/test-docker
+        run: script/test-docker
+
+  fixtures:
+    name: Fixtures
+    needs: plan
+    if: needs.plan.outputs.full == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/fixture-smoke-tests.yml
+    with:
+      fixture: all
+
+  package:
+    name: Build, install and keep the gem
+    needs: plan
+    if: needs.plan.outputs.package == 'true'
+    # Not ubuntu-latest: setup-ruby has no build of the Ruby in .ruby-version (3.3.6) for Ubuntu 26.04
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # the draft Release
+      id-token: write # attestations
+      attestations: write
+      artifact-metadata: write
+
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      DRAFT: ${{ needs.plan.outputs.draft }}
+      GEM_NAME: secure-keys
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      # Outside the checkout, so nothing built ends up in the gem; absolute, as actions/attest requires
+      - name: Set the output folders
+        run: |
+          echo "DIST=${RUNNER_TEMP}/dist" >> "$GITHUB_ENV"
+          echo "INSTALLED=${RUNNER_TEMP}/installed" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The RubyGems version publish-gem.yml used to build with, so the build stays reproducible
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          rubygems: 4.1.2
+
+      - name: Build the gem (reproducible)
+        id: gem
+        run: |
+          set -euo pipefail
+          mkdir -p "$DIST"
+          file="${DIST}/${GEM_NAME}-${VERSION}.gem"
+          # The commit date as the build date: rebuilding this commit gives the same SHA-256
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) gem build "${GEM_NAME}.gemspec" --output "$file"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+
+      # The gem as a user gets it: installed into an empty folder, its dependencies resolved from
+      # RubyGems, and run without the checkout's Gemfile. A file missing from spec.files fails here.
+      - name: Install the gem in an empty folder
+        env:
+          GEM_FILE: ${{ steps.gem.outputs.file }}
+        run: | # zizmor: ignore[adhoc-packages]
+          set -euo pipefail
+          gem install "$GEM_FILE" --install-dir "${INSTALLED}/gems" --bindir "${INSTALLED}/bin" --no-document
+          echo "GEM_HOME=${INSTALLED}/gems" >> "$GITHUB_ENV"
+          echo "GEM_PATH=${INSTALLED}/gems" >> "$GITHUB_ENV"
+
+      - name: Check the installed gem
+        run: |
+          set -euo pipefail
+          unset BUNDLE_GEMFILE
+          bin="${INSTALLED}/bin/secure-keys"
+          reported=$("$bin" --version)
+          echo "$reported"
+          [[ "$reported" == *"$VERSION"* ]] || { echo "::error::The installed gem reports '${reported}', not ${VERSION}"; exit 1; }
+          "$bin" --help > /dev/null
+          (cd "$RUNNER_TEMP" && "$bin" doctor --help > /dev/null)
+
+      - name: "[installed gem] CentralPolicy"
+        working-directory: fixtures/CentralPolicy
+        run: make central-check SECURE_KEYS="${INSTALLED}/bin/secure-keys"
+
+      - name: "[installed gem] PolicyExceptions"
+        working-directory: fixtures/PolicyExceptions
+        run: make exceptions-check SECURE_KEYS="${INSTALLED}/bin/secure-keys"
+
+      - name: "[installed gem] SecretManagers"
+        working-directory: fixtures/SecretManagers
+        run: make managers-check SECURE_KEYS="${INSTALLED}/bin/secure-keys"
+
+      # The SBOM lists what a user installs: only the gemspecs installed above are cataloged.
+      # Scanning the repository would list development gems.
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        id: syft
+
+      - name: Generate the SBOM (CycloneDX)
+        id: sbom
+        env:
+          SYFT: ${{ steps.syft.outputs.cmd }}
+        run: |
+          set -euo pipefail
+          sbom="${DIST}/${GEM_NAME}-${VERSION}.cdx.json"
+          "$SYFT" scan "dir:${INSTALLED}/gems" \
+            --override-default-catalogers ruby-installed-gemspec-cataloger \
+            --select-catalogers -file \
+            --source-name "$GEM_NAME" --source-version "$VERSION" \
+            --quiet --output "cyclonedx-json=${sbom}"
+          echo "file=$sbom" >> "$GITHUB_OUTPUT"
+          ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["components"].map { |c| c["purl"] }.sort' "$sbom"
+
+      - name: Record what was built
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          cd "$DIST"
+          shasum -a 256 "${GEM_NAME}-${VERSION}.gem" "${GEM_NAME}-${VERSION}.cdx.json" > SHA256SUMS
+          cat SHA256SUMS
+          printf '{\n  "version": "%s",\n  "tree": "%s",\n  "commit": "%s",\n  "run": "%s"\n}\n' \
+            "$VERSION" "$(git -C "$GITHUB_WORKSPACE" rev-parse 'HEAD^{tree}')" "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" "$RUN_URL" > build-info.json
+          cat build-info.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gem-${{ needs.plan.outputs.version }}
+          path: ${{ env.DIST }}
+          if-no-files-found: error
+
+      - name: Attest build provenance
+        if: env.DRAFT == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ steps.gem.outputs.file }}
+
+      - name: Attest the SBOM
+        if: env.DRAFT == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ steps.gem.outputs.file }}
+          sbom-path: ${{ steps.sbom.outputs.file }}
+
+      # A draft is invisible to users and never expires, unlike an artifact. publish-gem.yml publishes it.
+      - name: Keep the release candidate in a draft Release
+        if: env.DRAFT == 'true'
+        run: |
+          set -euo pipefail
+          tag="v${VERSION}"
+          assets=("${DIST}/${GEM_NAME}-${VERSION}.gem" "${DIST}/${GEM_NAME}-${VERSION}.cdx.json" "${DIST}/SHA256SUMS" "${DIST}/build-info.json")
+          notes="Release candidate for ${tag}, not published yet. Built from $(git rev-parse --short HEAD); see build-info.json."
+
+          draft=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          case "$draft" in
+            none)
+              gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --draft --title "$tag" --notes "$notes"
+              echo "Created the draft Release ${tag}"
+              ;;
+            true)
+              gh release upload "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+              gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --notes "$notes"
+              echo "Replaced the draft Release ${tag}"
+              ;;
+            *)
+              echo "::error::${tag} is already published; bump the version"
+              exit 1
+              ;;
+          esac
+
+  rc:
+    name: rc
+    needs:
+      - plan
+      - container
+      - fixtures
+      - package
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+
+    steps:
+      - name: Report
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo "$RESULTS" | jq -e 'any(.[]; .result == "failure" or .result == "cancelled")' > /dev/null; then
+            echo "::error::A release candidate job failed or was cancelled"
+            exit 1
+          fi

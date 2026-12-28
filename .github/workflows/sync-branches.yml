@@ -1,0 +1,66 @@
+name: Sync branches
+
+# Brings what reached main or staging back into the earlier branches: a release's version bump, a fix
+# to the release candidate, a hotfix. Fast-forwards when it can, else opens a sync/* pull request that
+# merges itself (merge commit) once approved and green. See script/sync-branches.
+#
+# The token is the release GitHub App's when RELEASE_APP_ID is set, else GH_PAT: GITHUB_TOKEN's pushes
+# and pull requests start no workflow, so the required checks would never report. A fast-forward of
+# staging needs that identity in the staging ruleset's bypass list.
+
+on:
+  push:
+    branches:
+      - main
+      - staging
+
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: sync-branches
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app
+        if: vars.RELEASE_APP_ID != ''
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Sync
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.GH_PAT }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Set RELEASE_APP_ID and RELEASE_APP_PRIVATE_KEY, or GH_PAT"
+            exit 1
+          fi
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+          case "$EVENT:$REF" in
+            push:main) pairs=(main:staging main:develop) ;;
+            push:staging) pairs=(staging:develop) ;;
+            *) pairs=(main:staging main:develop staging:develop) ;;
+          esac
+          script/sync-branches "${pairs[@]}"

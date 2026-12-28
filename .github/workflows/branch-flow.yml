@@ -1,0 +1,44 @@
+name: Branch flow
+
+# promotion-guard, a required check on staging and main: only the branches the flow allows merge into
+# them, and a release carries its version, CHANGELOG section and release candidate. The rules are in
+# script/check-promotion; see AGENTS.md, "Branches and releases".
+
+on:
+  pull_request:
+    branches:
+      - staging
+      - main
+    # edited: the base branch can change after the pull request is opened
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - edited
+
+permissions: {}
+
+concurrency:
+  group: branch-flow-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  promotion-guard:
+    name: promotion-guard
+    runs-on: ubuntu-latest
+    permissions:
+      # Draft Releases are listed only to tokens that can write them; this job only reads one
+      contents: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check the branch flow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+        run: script/check-promotion "$BASE" "$HEAD"

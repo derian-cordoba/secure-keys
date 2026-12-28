@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# Checks that a pull request follows the branch flow (see AGENTS.md, "Branches and releases"):
+#
+#   feature, fix, chore ──squash──▶ develop
+#   release/vX.Y.Z (cut from develop), fix/*, sync/main-to-staging ──merge──▶ staging
+#   staging, hotfix/vX.Y.Z, docs/* ──merge──▶ main ──▶ publish
+#
+#   script/check-promotion <base> <head>
+#
+# Runs in the pull request's merge commit (HEAD), with origin/<base> and origin/main fetched.
+# For a promotion that releases, it also checks the draft GitHub Release that rc.yml built, with gh.
+# The promotion-guard job in .github/workflows/branch-flow.yml runs it; it also runs locally.
+set -euo pipefail
+
+base=${1:?usage: script/check-promotion <base> <head>}
+head=${2:?usage: script/check-promotion <base> <head>}
+
+fail() {
+  echo "::error::$*"
+  exit 1
+}
+
+ok() {
+  echo "✓ $*"
+}
+
+version_at() {
+  git show "$1:lib/version.rb" | sed -nE "s/.*VERSION = '([0-9]+\.[0-9]+\.[0-9]+)'.*/\1/p"
+}
+
+# newer <a> <b>: a is a later version than b
+newer() {
+  [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" == "$1" ]]
+}
+
+tagged() {
+  git ls-remote --exit-code --tags origin "refs/tags/v$1" >/dev/null 2>&1
+}
+
+has_changelog() {
+  grep -qxF "## $1" CHANGELOG.md
+}
+
+# The files this pull request changes
+changed_files() {
+  git diff --name-only "origin/$base" HEAD
+}
+
+# Files whose change alters the gem's behavior: they reach main only with a new version
+shipped_changes() {
+  changed_files | grep -E '^(lib/|bin/|[^/]+\.gemspec$)' || true
+}
+
+new=$(version_at HEAD)
+current=$(version_at "origin/$base")
+released=$(version_at origin/main)
+
+# The release candidate that rc.yml built for <version> must be for exactly this tree
+check_draft() {
+  local version=$1 tree info
+  tree=$(git rev-parse 'HEAD^{tree}')
+  info=$(gh release download "v$version" --repo "${GITHUB_REPOSITORY:-derian-cordoba/secure-keys}" --pattern build-info.json --output - 2>/dev/null) ||
+    fail "No release candidate for v$version. rc.yml builds it on every push to staging; re-run this check once it has finished."
+  [[ "$(sed -nE 's/.*"tree": *"([0-9a-f]+)".*/\1/p' <<<"$info")" == "$tree" ]] ||
+    fail "The release candidate for v$version was built from another tree than this pull request's. Wait for rc.yml on staging to finish, then re-run this check."
+  ok "the release candidate for v$version was built from this tree ($tree)"
+}
+
+case "$base" in
+main)
+  case "$head" in
+  staging)
+    if [[ "$new" == "$current" ]]; then
+      [[ -z "$(shipped_changes)" ]] ||
+        fail "This promotion changes $(shipped_changes | paste -sd ' ' -), but not the version ($new): a change to lib/, bin/ or the gemspec reaches main only as a release."
+      ok "no change to the gem; nothing will be published"
+    else
+      newer "$new" "$current" || fail "The version on staging ($new) must be newer than main's ($current)."
+      ! tagged "$new" || fail "v$new is already released."
+      has_changelog "$new" || fail "CHANGELOG.md has no '## $new' section."
+      check_draft "$new"
+      ok "promotes v$new"
+    fi
+    ;;
+  hotfix/v*)
+    version=${head#hotfix/v}
+    [[ "$new" == "$version" ]] || fail "The branch is $head, but lib/version.rb says $new."
+    IFS=. read -r major minor patch <<<"$current"
+    [[ "$new" == "$major.$minor.$((patch + 1))" ]] ||
+      fail "A hotfix is the next patch of main's version: $major.$minor.$((patch + 1)), not $new."
+    ! tagged "$new" || fail "v$new is already released."
+    has_changelog "$new" || fail "CHANGELOG.md has no '## $new' section."
+    ok "hotfix v$new"
+    ;;
+  docs/*)
+    other=$(changed_files | grep -vE '^docs/|\.md$' || true)
+    [[ -z "$other" ]] || fail "A docs/* branch changes only docs/ and Markdown files, not: $(paste -sd ' ' - <<<"$other")"
+    ok "documentation only"
+    ;;
+  *)
+    fail "Only staging, hotfix/vX.Y.Z or docs/* merge into main, not $head. Open this pull request against develop."
+    ;;
+  esac
+  ;;
+staging)
+  case "$head" in
+  release/v*)
+    version=${head#release/v}
+    [[ "$new" == "$version" ]] || fail "The branch is $head, but lib/version.rb says $new. bump-version.yml bumps it when the branch is created."
+    newer "$new" "$released" || fail "v$new must be newer than the released $released."
+    ! tagged "$new" || fail "v$new is already released."
+    has_changelog "$new" || fail "CHANGELOG.md has no '## $new' section."
+    ok "release candidate v$new"
+    ;;
+  fix/*)
+    [[ "$new" == "$current" ]] || fail "A fix to staging keeps the version ($current); it is $new here."
+    ok "a fix to the release candidate"
+    ;;
+  sync/main-to-staging)
+    ok "brings main back into staging"
+    ;;
+  *)
+    fail "Only release/vX.Y.Z (cut from develop), fix/* or sync/main-to-staging merge into staging, not $head."
+    ;;
+  esac
+  ;;
+*)
+  ok "$base takes any branch"
+  ;;
+esac

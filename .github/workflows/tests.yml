@@ -5,13 +5,15 @@ name: Tests
 # `tests` is a required check on main, and a workflow skipped by a `paths:` filter never reports
 # it: the pull request waits for it forever. A job skipped by `if:` reports success instead. So on
 # pull requests the workflow always runs, a quick job on Linux looks at the changed files, and the
-# macOS job is skipped when none of them matters. Pushes to main aren't gated by a check, so they
-# keep the `paths:` filter.
+# macOS job is skipped when none of them matters. Pushes aren't gated by a check, so they keep the
+# `paths:` filter. A pull request into staging, or a hotfix, always runs everything: it is a release.
 #
 # Keep the paths list and the case patterns in the `changes` job in sync.
 on:
   push:
     branches:
+      - develop
+      - staging
       - main
     paths:
       # Ruby code and specs, the Swift templates and macros, the fixtures that script/test-xcode
@@ -24,6 +26,8 @@ on:
       - fixtures/**
       - "!fixtures/**.md"
       - script/test-xcode
+      - script/check-promotion
+      - script/sync-branches
       - ci/**
       - Gemfile
       - Gemfile.lock
@@ -66,6 +70,8 @@ jobs:
           EVENT: ${{ github.event_name }}
           REPOSITORY: ${{ github.repository }}
           NUMBER: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
         run: |
           set -euo pipefail
 
@@ -75,11 +81,18 @@ jobs:
             exit 0
           fi
 
+          # A release candidate or a hotfix is tested whole, whatever it changes
+          if [ "$BASE" = staging ] || [[ "$HEAD" == hotfix/* ]]; then
+            echo "Into ${BASE} from ${HEAD}: everything runs"
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           code=false
           while IFS= read -r file; do
             case "$file" in
               fixtures/*.md) ;;
-              *.rb | lib/* | bin/* | spec/* | swift/* | fixtures/* | script/test-xcode | ci/* | \
+              *.rb | lib/* | bin/* | spec/* | swift/* | fixtures/* | script/test-xcode | script/check-promotion | script/sync-branches | ci/* | \
                 Gemfile | Gemfile.lock | *.gemspec | .ruby-version | .rspec | .github/workflows/tests.yml)
                 echo "Tests needed for ${file}"
                 code=true

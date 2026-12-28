@@ -1,6 +1,11 @@
 name: Publish gem
 
-# Publishes a release when a `release/vX.Y.Z` pull request is squash-merged into main.
+# Publishes a release when its version reaches main: a promotion from staging, or a hotfix. See
+# AGENTS.md, "Branches and releases".
+#
+# It doesn't build the gem. rc.yml built it once, tested it installed, attested it and kept it in a
+# draft GitHub Release vX.Y.Z with the tree it was built from. This job checks that main's tree is that
+# tree, then pushes those exact bytes, after the maintainer approves the `release` environment.
 #
 # Running on `push` to main (not on `pull_request: closed`) means the job runs the workflow
 # as it is on main, with `github.ref == refs/heads/main`. That lets the `release` environment
@@ -8,8 +13,7 @@ name: Publish gem
 # that environment. No long-lived RubyGems token is stored anywhere.
 #
 # The job can be re-run: when the version is already on RubyGems, it downloads that exact
-# gem instead of building and pushing again, then finishes whatever is missing (attestations,
-# Release assets, Homebrew formula).
+# gem instead of pushing again, then finishes whatever is missing (Release, tag, Homebrew formula).
 
 on:
   push:
@@ -38,26 +42,27 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read
     outputs:
       version: ${{ steps.release.outputs.version }}
 
     steps:
-      - name: Find the release pull request for this commit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Find whether main has a version that isn't released
         id: release
         env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-          SHA: ${{ github.sha }}
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           INPUT_VERSION: ${{ inputs.version }}
         run: |
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::Run this workflow from main, not ${REF}"
+            exit 1
+          fi
+
           if [ "$EVENT" = "workflow_dispatch" ]; then
-            if [ "$REF" != "refs/heads/main" ]; then
-              echo "::error::Run this workflow from main, not ${REF}"
-              exit 1
-            fi
             if [[ ! "$INPUT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
               echo "::error::The version must look like X.Y.Z, got '${INPUT_VERSION}'"
               exit 1
@@ -67,14 +72,14 @@ jobs:
             exit 0
           fi
 
-          branch=$(gh api "repos/${REPOSITORY}/commits/${SHA}/pulls" \
-            --jq '[.[] | select(.merged_at != null and .base.ref == "main" and .merge_commit_sha == env.SHA)][0].head.ref // ""')
-
-          if [[ "$branch" =~ ^release/v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-            echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
-            echo "Release v${BASH_REMATCH[1]} (merged from ${branch})"
+          # A version on main without its tag is a release; any other push (a docs fix, a promotion
+          # that changes no version) publishes nothing
+          version=$(sed -nE "s/.*VERSION = '([0-9]+\.[0-9]+\.[0-9]+)'.*/\1/p" lib/version.rb)
+          if git ls-remote --exit-code --tags origin "refs/tags/v${version}" > /dev/null 2>&1; then
+            echo "v${version} is already released, nothing to publish"
           else
-            echo "Not a release merge (branch: '${branch:-none}'), nothing to publish"
+            echo "version=${version}" >> "$GITHUB_OUTPUT"
+            echo "Release v${version}"
           fi
 
   publish:
@@ -84,10 +89,8 @@ jobs:
     runs-on: ${{ vars.RUNS_ON || 'macos-latest' }}
     environment: release
     permissions:
-      contents: write # create the tag and the GitHub Release
-      id-token: write # RubyGems trusted publishing, Sigstore signing, attestations
-      attestations: write
-      artifact-metadata: write
+      contents: write # publish the draft Release, which creates the tag
+      id-token: write # RubyGems trusted publishing, Sigstore signing (rc.yml made the attestations)
       packages: write # GitHub Packages mirror
 
     env:
@@ -96,9 +99,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
 
     steps:
-      # Build outputs live outside the checkout, so they can't end up in the gem. The path must be
-      # absolute without `..`: actions/attest rejects relative segments in subject-path and sbom-path.
-      # The runner context isn't available in a job's env:, hence $GITHUB_ENV.
+      # Downloads live outside the checkout. The runner context isn't available in a job's env:,
+      # hence $GITHUB_ENV.
       - name: Set the output folder
         run: echo "DIST=${RUNNER_TEMP}/dist" >> "$GITHUB_ENV"
 
@@ -132,63 +134,46 @@ jobs:
             *)   echo "::error::Unexpected status ${status} from RubyGems"; exit 1 ;;
           esac
 
-      - name: Build the gem (reproducible)
+      # The gem rc.yml built and tested, from its draft Release, or the exact bytes RubyGems serves
+      # when this is a re-run after the push
+      - name: Get the gem
         id: gem
         env:
           PUBLISHED: ${{ steps.rubygems.outputs.published }}
         run: |
+          set -euo pipefail
           mkdir -p "$DIST"
           file="${DIST}/${GEM_NAME}-${VERSION}.gem"
+          tag="v${VERSION}"
+
+          if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$DIST" \
+            --pattern "${GEM_NAME}-${VERSION}.gem" --pattern "${GEM_NAME}-${VERSION}.cdx.json" \
+            --pattern SHA256SUMS --pattern build-info.json; then
+            echo "::error::There is no release candidate for ${tag}. rc.yml builds it on a push to staging (or a hotfix pull request), or by hand with draft: true."
+            exit 1
+          fi
+          (cd "$DIST" && shasum -a 256 -c SHA256SUMS)
+
+          # The tree the candidate was built from must be exactly what main has now
+          built=$(ruby -rjson -e 'print JSON.parse(File.read(ARGV[0])).fetch("tree")' "${DIST}/build-info.json")
+          here=$(git rev-parse 'HEAD^{tree}')
+          if [ "$built" != "$here" ]; then
+            echo "::error::The release candidate for ${tag} was built from tree ${built}, but main has ${here}. Build it again on staging, or by hand from main with rc.yml (draft: true)."
+            exit 1
+          fi
+          echo "The release candidate was built from main's tree (${here})"
 
           if [ "$PUBLISHED" = "true" ]; then
-            # Use the exact bytes RubyGems serves, so the assets describe the published gem.
+            # Use the exact bytes RubyGems serves, so the assets describe the published gem
+            rm -f "$file"
             (cd "$DIST" && gem fetch "$GEM_NAME" --version "$VERSION")
-          else
-            # The commit date as the build date makes the build reproducible: rebuilding
-            # this commit with the same RubyGems version gives the same SHA-256.
-            SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) gem build "${GEM_NAME}.gemspec" --output "$file"
+            if ! (cd "$DIST" && shasum -a 256 -c SHA256SUMS --ignore-missing); then
+              echo "::warning::The gem on RubyGems differs from the release candidate"
+            fi
           fi
 
           test -f "$file"
           echo "file=$file" >> "$GITHUB_OUTPUT"
-          (cd "$DIST" && shasum -a 256 "$(basename "$file")" > SHA256SUMS && cat SHA256SUMS)
-
-      # The SBOM lists what a user installs: the gem is installed into an empty folder, which
-      # resolves its runtime dependencies, and only the installed gemspecs are cataloged.
-      # Scanning the repository would list development gems, and scanning the whole folder
-      # would list the lockfiles that some dependencies bundle.
-      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
-        id: syft
-
-      - name: Generate the SBOM (CycloneDX)
-        id: sbom
-        env:
-          GEM_FILE: ${{ steps.gem.outputs.file }}
-          SYFT: ${{ steps.syft.outputs.cmd }}
-        # Resolved like a user's install on purpose, not from Gemfile.lock.
-        run: | # zizmor: ignore[adhoc-packages]
-          gem install "$GEM_FILE" --install-dir "${RUNNER_TEMP}/sbom-gems" --no-document
-
-          sbom="${DIST}/${GEM_NAME}-${VERSION}.cdx.json"
-          "$SYFT" scan "dir:${RUNNER_TEMP}/sbom-gems" \
-            --override-default-catalogers ruby-installed-gemspec-cataloger \
-            --select-catalogers -file \
-            --source-name "$GEM_NAME" --source-version "$VERSION" \
-            --quiet --output "cyclonedx-json=${sbom}"
-
-          echo "file=$sbom" >> "$GITHUB_OUTPUT"
-          ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0]))["components"].map { |c| c["purl"] }.sort' "$sbom"
-
-      - name: Attest build provenance
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: ${{ steps.gem.outputs.file }}
-
-      - name: Attest the SBOM
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: ${{ steps.gem.outputs.file }}
-          sbom-path: ${{ steps.sbom.outputs.file }}
 
       # Exports a short-lived API key as GEM_HOST_API_KEY (and two aliases) for later steps.
       - name: Configure RubyGems trusted publishing
@@ -233,25 +218,28 @@ jobs:
           fi
           rm -f "$HOME/.gem/credentials"
 
-      - name: Create the tag and the GitHub Release
+      # Publishing the draft creates the tag at this commit
+      - name: Publish the GitHub Release and its tag
         env:
           SHA: ${{ github.sha }}
         run: |
+          set -euo pipefail
           tag="v${VERSION}"
-          assets=("${DIST}/${GEM_NAME}-${VERSION}.gem" "${DIST}/${GEM_NAME}-${VERSION}.cdx.json" "${DIST}/SHA256SUMS")
+          assets=("${DIST}/${GEM_NAME}-${VERSION}.gem" "${DIST}/${GEM_NAME}-${VERSION}.cdx.json" "${DIST}/SHA256SUMS" "${DIST}/build-info.json")
           if [ -f "${DIST}/${GEM_NAME}-${VERSION}.gem.sigstore.json" ]; then
             assets+=("${DIST}/${GEM_NAME}-${VERSION}.gem.sigstore.json")
           fi
+          gh release upload "$tag" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
 
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            echo "Release ${tag} exists; updating its assets"
-            gh release upload "$tag" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          if [ "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ]; then
+            previous=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // empty')
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+              -f tag_name="$tag" -f target_commitish="$SHA" ${previous:+-f previous_tag_name="$previous"} \
+              --jq .body > "${RUNNER_TEMP}/notes.md"
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --target "$SHA" --notes-file "${RUNNER_TEMP}/notes.md"
+            echo "Published ${tag} at ${SHA}"
           else
-            gh release create "$tag" "${assets[@]}" \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$SHA" \
-              --title "$tag" \
-              --generate-notes
+            echo "${tag} is already published; its assets are up to date"
           fi
 
       # Projects use the GitHub Action (action.yml) as derian-cordoba/secure-keys@v3, which must
