@@ -13,3 +13,7 @@
 !.rspec
 !README.md
 !LICENSE
+!ci/
+!ci/**
+!script/check-promotion
+!script/sync-branches

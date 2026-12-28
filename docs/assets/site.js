@@ -8,7 +8,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '3.7.0';
+  const VERSION = '3.7.1';
   const REPO = 'https://github.com/derian-cordoba/secure-keys';
 
   const NAV = [

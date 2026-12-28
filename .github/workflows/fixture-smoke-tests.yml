@@ -466,7 +466,8 @@ jobs:
   # The feature checks that need no Mac run on Linux, where minutes are cheaper
   scanning-app:
     name: "Smoke · ScanningApp (Linux)"
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: setup-ruby has no build of Ruby 3.3.6 for Ubuntu 26.04
+    runs-on: ubuntu-24.04
     if: >
       github.event_name == 'schedule' ||
       inputs.fixture == 'all' ||
@@ -501,7 +502,8 @@ jobs:
 
   secret-managers:
     name: "Smoke · SecretManagers (Linux)"
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: setup-ruby has no build of Ruby 3.3.6 for Ubuntu 26.04
+    runs-on: ubuntu-24.04
     if: >
       github.event_name == 'schedule' ||
       inputs.fixture == 'all' ||
@@ -572,7 +574,8 @@ jobs:
 
   central-policy:
     name: "Smoke · CentralPolicy (Linux)"
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: setup-ruby has no build of Ruby 3.3.6 for Ubuntu 26.04
+    runs-on: ubuntu-24.04
     if: >
       github.event_name == 'schedule' ||
       inputs.fixture == 'all' ||
@@ -607,7 +610,8 @@ jobs:
 
   policy-exceptions:
     name: "Smoke · PolicyExceptions (Linux)"
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: setup-ruby has no build of Ruby 3.3.6 for Ubuntu 26.04
+    runs-on: ubuntu-24.04
     if: >
       github.event_name == 'schedule' ||
       inputs.fixture == 'all' ||

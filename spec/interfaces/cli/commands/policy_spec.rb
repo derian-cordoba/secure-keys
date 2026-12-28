@@ -8,8 +8,10 @@ describe('secure-keys with an organization policy') do
   let(:dir) { Dir.mktmpdir('secure_keys_policy_spec') }
   let(:output) { File.join(dir, '.secure-keys/Generated/SecureKeys.swift') }
   let(:project_path) { File.join(dir, 'App.xcodeproj') }
+  # The bin folder on PATH, so doctor's toolchain check finds secure-keys in CI mode on any machine
   let(:env) do
     {
+      'PATH' => "#{File.dirname(bin)}#{File::PATH_SEPARATOR}#{ENV.fetch('PATH', '')}",
       'SECURE_KEYS_CI' => 'true', 'CI' => 'true', 'SECURE_KEYS_POLICY' => nil, 'SRCROOT' => nil,
       'SECURE_KEYS_IDENTIFIER' => 'apiKey,mapsKey', 'apiKey' => 'api-value-123', 'mapsKey' => 'maps-value-456',
     }
