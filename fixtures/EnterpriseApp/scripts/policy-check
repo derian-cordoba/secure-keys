@@ -230,7 +230,8 @@ expect_ids "a waived rule keeps its id, as a warning, and an exception about to 
 
 # expect_sarif "<title>" "<level rule file:line [suppressed]>"... : runs doctor --format sarif
 # twice in $copy and checks each expected alert, that every result has a rule and a location,
-# that the run is staging's category, and that both runs give the same fingerprints
+# that the run is staging's category, that both runs give the same fingerprints, and that no two
+# alerts share the line hash GitHub tells them apart by
 expect_sarif() {
   local title=$1 first second
   shift
@@ -252,6 +253,8 @@ expect_sarif() {
     abort("missing: #{missing.join(", ")}\nreported: #{alerts.join(", ")}") unless missing.empty?
     fingerprints = ->(run) { run["results"].map { |result| result["partialFingerprints"] } }
     abort("the second run gave other fingerprints") unless fingerprints.(first) == fingerprints.(second)
+    hashes = fingerprints.(first).map { |fingerprint| fingerprint["primaryLocationLineHash"] }
+    abort("two alerts share a line hash, so GitHub would merge them") unless hashes.all? && hashes.uniq == hashes
   ' "$first" "$second" "$@"; then
     printf '  ✓ %s\n' "$title"
     printf '      %s\n' "$@"
@@ -271,8 +274,8 @@ expect_sarif "doctor --format sarif: an alert per problem, at the line to change
 
 central_copy "$(exception secrets.forbidden "$(in_days 7)" stripeSecretKey)"
 sed -i.bak 's/      - sentryDsn/      - sentryDsn\n      - stripeSecretKey/' "$copy/.secure-keys.yml"
-expect_sarif "doctor --format sarif: a waived rule is a suppressed alert, never hidden" \
-  "error policy.secrets.forbidden .secure-keys-policy.yml:5 suppressed" \
+expect_sarif "doctor --format sarif: a waived rule is a note, never hidden" \
+  "note policy.secrets.forbidden .secure-keys-policy.yml:5 suppressed" \
   "warning policy.exception_expiring .secure-keys-policy.yml:8"
 
 echo

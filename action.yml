@@ -42,6 +42,14 @@ inputs:
       so the build reads its current version. Set the variable its `token_env:` names on the job.
     required: false
     default: "true"
+  doctor-sarif:
+    description: >-
+      A path (relative to working-directory) where doctor also writes its problems as SARIF, for
+      github/codeql-action/upload-sarif and the repository's Security tab. The text report stays in
+      the log. The file is written before doctor fails the step, so upload it with `if: always()`.
+      Needs secure-keys 3.8.0 or later.
+    required: false
+    default: ""
   target:
     description: The app target that doctor checks (`--target`). Needed when the project has several.
     required: false
@@ -62,6 +70,9 @@ outputs:
   version:
     description: The secure-keys version in use
     value: ${{ steps.install.outputs.version }}
+  doctor-sarif:
+    description: The absolute path of the SARIF file doctor wrote, when doctor-sarif was set
+    value: ${{ steps.doctor.outputs.sarif }}
 
 runs:
   using: composite
@@ -190,17 +201,36 @@ runs:
         fi
 
     - name: Check the secrets and the Xcode integration
+      id: doctor
       if: inputs.doctor == 'true'
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
         TARGET: ${{ inputs.target }}
         ENVIRONMENT: ${{ inputs.environment }}
+        SARIF: ${{ inputs.doctor-sarif }}
       run: |
         set -euo pipefail
 
         args=(doctor)
         if [ -n "$TARGET" ]; then args+=(--target "$TARGET"); fi
         if [ -n "$ENVIRONMENT" ]; then args+=(--env "$ENVIRONMENT"); fi
-        # SECURE_KEYS_COMMAND is "bundle exec secure-keys" or a path, never user input
+
+        # The alerts first, so they are written even when a check fails; the text report's exit
+        # status decides the step
+        if [ -n "$SARIF" ]; then
+          case "$SARIF" in
+            /*) sarif="$SARIF" ;;
+            *) sarif="$PWD/$SARIF" ;;
+          esac
+          mkdir -p "$(dirname "$sarif")"
+          # SECURE_KEYS_COMMAND is "bundle exec secure-keys" or a path, never user input
+          $SECURE_KEYS_COMMAND "${args[@]}" --format sarif > "$sarif" || true
+          if ! ruby -rjson -e 'JSON.parse(File.read(ARGV[0])).fetch("runs")' "$sarif" 2> /dev/null; then
+            echo "::error::doctor wrote no SARIF to ${SARIF} (doctor-sarif needs secure-keys 3.8.0 or later)"
+            exit 1
+          fi
+          echo "sarif=${sarif}" >> "$GITHUB_OUTPUT"
+        fi
+
         $SECURE_KEYS_COMMAND "${args[@]}"

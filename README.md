@@ -506,10 +506,31 @@ Set the secrets on the job, as above, so `doctor` sees them too. The action's in
 | `setup-ruby` | `true` | `false` when an earlier step already set up Ruby |
 | `doctor` | `true` | Run `secure-keys doctor` |
 | `policy-pull` | `true` | Run `secure-keys policy pull` first when `.secure-keys-policy.yml` extends a central policy |
+| `doctor-sarif` | | A path where `doctor` also writes its problems as SARIF, for GitHub code scanning (3.8.0+; see below) |
 | `target`, `environment` | | Passed to `doctor` as `--target` and `--env` |
 | `working-directory` | `.` | The folder with your `.xcodeproj` (and `Gemfile`) |
 
-Its outputs are `command` (also exported as `SECURE_KEYS_COMMAND`) and `version`. For the strictest supply chain, pin the action to a commit SHA, as you would any third-party action.
+Its outputs are `command` (also exported as `SECURE_KEYS_COMMAND`), `version`, and `doctor-sarif`, the SARIF file's absolute path. For the strictest supply chain, pin the action to a commit SHA, as you would any third-party action.
+
+**`doctor`'s problems on the Security tab.** With `doctor-sarif`, the action also writes [`doctor --format sarif`](#troubleshooting), before `doctor` fails the step, and `upload-sarif` turns it into code scanning alerts that outlive the job's log. The job needs `security-events: write`:
+
+```yaml
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: derian-cordoba/secure-keys@v3
+        id: secure-keys
+        with:
+          target: YourApp
+          environment: production
+          doctor-sarif: doctor.sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always() && steps.secure-keys.outputs.doctor-sarif != ''
+        with:
+          sarif_file: ${{ steps.secure-keys.outputs.doctor-sarif }}
+```
 
 Without the action, set up Ruby yourself and set `SECURE_KEYS_COMMAND` for the build:
 
@@ -1823,9 +1844,9 @@ Every id `doctor` reports:
 ```
 
 - **One alert per warning or failure.** Its rule is `secure-keys/doctor/<id>` from the table above; a failure is an `error`, a warning a `warning`. Passes and skips are left out, so an alert closes by itself once its check passes.
-- **Alerts follow the problem, not the wording.** Each result's fingerprint hashes its id and subject, never the detail, so "30 days old" becoming "31 days old" is the same alert.
+- **Alerts follow the problem, not the wording or the line.** Each result carries the fingerprint GitHub reads (`primaryLocationLineHash`), a hash of its id and subject, never the detail: "30 days old" becoming "31 days old", or an edit to that line, is the same alert, and two secrets missing at the same line are two alerts.
 - **Each points at the file to change:** the policy's section (or the exception) for the *Organization policy* group, the secret's name in `.secure-keys.yml` for secrets and rotation, the Xcode project for the project and the toolchain, the skipped `.env` file. Paths start at the repository's root, also when `doctor` runs in a subfolder of a monorepo.
-- **A waived rule is a suppressed alert, never hidden.** The dashboard lists it as accepted, with the exception's ticket, owner, end date and reason as the justification.
+- **A waived rule is a note, never hidden.** Its message carries the exception's ticket, owner, end date and reason. It is also a SARIF suppression, which GitHub ignores and other tools honour. When the exception ends, the note becomes an error on the same alert.
 - **One category per environment** (`secure-keys/doctor/<environment>/`, or `default`), so a passing `staging` run never closes `production`'s alerts.
 - **Never a value.** Like the other formats, it carries labels, details and fixes only. Secret *names* appear, and anyone who can read the repository's security alerts sees them; they are in `.secure-keys.yml` already.
 

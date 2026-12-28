@@ -96,8 +96,8 @@ Every problem doctor reports has a stable id
       error policy.secrets.forbidden .secure-keys-policy.yml:13
       error policy.analytics.mode .secure-keys-policy.yml:27
       error secrets.missing .secure-keys.yml:13
-  ✓ doctor --format sarif: a waived rule is a suppressed alert, never hidden
-      error policy.secrets.forbidden .secure-keys-policy.yml:5 suppressed
+  ✓ doctor --format sarif: a waived rule is a note, never hidden
+      note policy.secrets.forbidden .secure-keys-policy.yml:5 suppressed
       warning policy.exception_expiring .secure-keys-policy.yml:8
 
 The committed setup follows every rule

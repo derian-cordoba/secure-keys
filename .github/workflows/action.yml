@@ -99,3 +99,52 @@ jobs:
           xcodebuild -project SwiftUIApp.xcodeproj -scheme SwiftUIApp -configuration Debug -sdk iphonesimulator \
             -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO build
           test -f .secure-keys/Generated/SecureKeys.swift
+
+      # doctor-sarif needs this branch's secure-keys; the first run exported BUNDLE_GEMFILE, so
+      # these run it through Bundler from the fixture's folder
+      - name: Run the action with doctor-sarif
+        id: sarif
+        uses: ./
+        with:
+          setup-ruby: false
+          working-directory: fixtures/SwiftUIApp+Backend/client
+          target: SwiftUIApp
+          doctor-sarif: reports/doctor.sarif
+
+      - name: Check the SARIF of a passing doctor
+        env:
+          SARIF: ${{ steps.sarif.outputs.doctor-sarif }}
+        run: |
+          test "$SARIF" = "$GITHUB_WORKSPACE/fixtures/SwiftUIApp+Backend/client/reports/doctor.sarif"
+          ruby -rjson -e '
+            run = JSON.parse(File.read(ARGV[0])).fetch("runs").first
+            abort("results: #{run["results"]}") unless run["results"].empty?
+            abort("category: #{run["automationDetails"]}") unless run["automationDetails"] == { "id" => "secure-keys/doctor/default/" }
+          ' "$SARIF"
+
+      - name: Run the action with a missing secret
+        id: failing
+        continue-on-error: true
+        uses: ./
+        env:
+          stripeApiKey: ""
+        with:
+          setup-ruby: false
+          working-directory: fixtures/SwiftUIApp+Backend/client
+          target: SwiftUIApp
+          doctor-sarif: reports/failing.sarif
+
+      - name: Check that the step failed and the SARIF has the alert
+        env:
+          OUTCOME: ${{ steps.failing.outcome }}
+          SARIF: fixtures/SwiftUIApp+Backend/client/reports/failing.sarif
+        run: |
+          test "$OUTCOME" = failure
+          ruby -rjson -e '
+            results = JSON.parse(File.read(ARGV[0])).fetch("runs").first.fetch("results")
+            alert = results.find { |result| result["ruleId"] == "secure-keys/doctor/secrets.missing" } or abort("no secrets.missing: #{results}")
+            uri = alert.dig("locations", 0, "physicalLocation", "artifactLocation", "uri")
+            abort("location: #{uri}") unless uri == "fixtures/SwiftUIApp+Backend/client/SwiftUIApp.xcodeproj/project.pbxproj"
+            abort("no line hash") unless alert.dig("partialFingerprints", "primaryLocationLineHash")
+            abort("a value is in the report") if File.read(ARGV[0]).include?("fixture-only")
+          ' "$SARIF"

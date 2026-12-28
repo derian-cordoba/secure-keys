@@ -10,14 +10,22 @@ module SecureKeys
       # Renders a Diagnostics::Report as SARIF 2.1.0 (`secure-keys doctor --format sarif`), so
       # GitHub code scanning keeps every problem as an alert: one result per warning or failure,
       # keyed by the check's stable id and subject, and closed by code scanning once the check
-      # passes. A violation an exception waives is a suppressed result carrying the exception, so
-      # the dashboard shows it instead of hiding it. Passes and skips are left out. Like the other
-      # formats, it never holds a secret value: checks don't carry any.
+      # passes. Passes and skips are left out. A violation an exception waives is a note carrying
+      # the exception, never hidden; it is also marked as a SARIF suppression, which GitHub ignores
+      # but other tools honour. Like the other formats, it never holds a secret value: checks don't
+      # carry any.
       class DiagnosticsSarif
         RULE_PREFIX = 'secure-keys/doctor/'.freeze
         FINGERPRINT = 'secureKeys/doctor/v1'.freeze
+        # The only fingerprint GitHub reads. upload-sarif computes one from the location's line
+        # when it is missing, which would merge problems that share a line (missing secrets at the
+        # top of a project file) and split one whose line was edited; so it is ours: the hash of
+        # the id and subject, with the occurrence GitHub's format appends
+        LINE_HASH = 'primaryLocationLineHash'.freeze
+        LINE_HASH_LENGTH = 16
         DEFAULT_CATEGORY = 'default'.freeze
         LEVELS = { fail: 'error', warn: 'warning' }.freeze
+        WAIVED_LEVEL = 'note'.freeze
         WAIVED = :policy_exception
 
         # @param out [IO]
@@ -64,10 +72,10 @@ module SecureKeys
           waived = waived?(check)
           result = {
             'ruleId' => "#{RULE_PREFIX}#{check.id}",
-            'level' => waived ? LEVELS[:fail] : LEVELS.fetch(check.status),
+            'level' => waived ? WAIVED_LEVEL : LEVELS.fetch(check.status),
             'message' => { 'text' => message(check:) },
             'locations' => [@sarif.location(uri: location.uri, line: location.line)],
-            'partialFingerprints' => { FINGERPRINT => fingerprint(check:) }
+            'partialFingerprints' => fingerprints(check:)
           }
           result['suppressions'] = [{ 'kind' => 'external', 'status' => 'accepted', 'justification' => check.detail.to_s }] if waived
           result
@@ -80,9 +88,11 @@ module SecureKeys
           fix ? "#{text}. Fix: #{fix}" : text
         end
 
-        # The rule and the subject, never the detail, which changes between runs (ages, dates)
-        def fingerprint(check:)
-          @sha256.hexdigest(message: "#{check.id}\0#{check.subject}")
+        # The rule and the subject, never the detail, which changes between runs (ages, dates), nor
+        # the line. A waived violation keeps its rule's, so its alert is the same once it expires.
+        def fingerprints(check:)
+          digest = @sha256.hexdigest(message: "#{check.id}\0#{check.subject}")
+          { LINE_HASH => "#{digest[0, LINE_HASH_LENGTH]}:1", FINGERPRINT => digest }
         end
 
         def waived?(check)
