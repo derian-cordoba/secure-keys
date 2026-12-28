@@ -413,6 +413,7 @@ warning: policy exception SEC-1234 waives secrets.forbidden (legacySecretKey) un
   ✗ generation (App)  secrets must be generated strict (--strict), not none
       → secure-keys source install --target App --strict</code></pre></div>
 <p>With every rule followed, the group has one line: <code>✓ Every rule passes</code>. <code>doctor --format json</code> carries the same checks, for dashboards that track compliance across apps.</p>
+<p><strong>For the security team's dashboard,</strong> <code>doctor --format sarif</code> turns each broken rule into a GitHub code scanning alert, <code>secure-keys/doctor/policy.&lt;rule id&gt;</code>, at the rule's section of <code>.secure-keys-policy.yml</code>. Code scanning lists them across every repository of the organization, and closes each one when the rule passes again. A rule an <a href="#exceptions">exception</a> waives is a note, never a missing alert: its message carries the exception's ticket, owner, end date and reason, and it points at the exception. When the exception ends, the same alert becomes an error. An exception about to end is a warning of its own. In GitHub Actions, the action's <a href="recipes.html#code-scanning"><code>doctor-sarif</code></a> input writes the file.</p>
     </article>
     <nav class="pager" id="pager" aria-label="Previous and next page"></nav>
   </main>

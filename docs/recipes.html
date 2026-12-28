@@ -80,6 +80,27 @@ jobs:
   <li><strong>Never upload <code>.secure-keys/</code></strong> as an artifact or cache it: anyone who can download it can decrypt the values.</li>
   <li>With environments, use <code>--env production</code>, or the <code>SECURE_KEYS_ENV</code> build setting that <code>--environments</code> installs.</li>
 </ul>
+<h3 id="code-scanning" data-toc="yes">doctor's problems on the Security tab</h3>
+<p>A failed <code>doctor</code> stays in a log nobody reads once the job is re-run. With <code>doctor-sarif</code>, the action also writes the problems as <a href="reference.html#doctor">SARIF</a>, before <code>doctor</code> fails the step, and <code>upload-sarif</code> keeps each one as a code scanning alert: at the line to change, closed by itself once the check passes, with a waived policy rule shown as a note that carries its exception. The job needs <code>security-events: write</code>.</p>
+<div class="code"><div class="code-title"><span>.github/workflows/ios.yml</span></div><pre><code data-lang="yaml">  build:
+    runs-on: macos-latest
+    permissions:
+      contents: read
+      security-events: write   # upload-sarif
+    steps:
+      - uses: actions/checkout@v5
+      - uses: derian-cordoba/secure-keys@v3
+        id: secure-keys
+        with:
+          target: MyApp
+          environment: production
+          doctor-sarif: doctor.sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always() &amp;&amp; steps.secure-keys.outputs.doctor-sarif != ''
+        with:
+          sarif_file: ${{ steps.secure-keys.outputs.doctor-sarif }}
+      - run: xcodebuild -scheme MyApp -destination 'generic/platform=iOS Simulator' build</code></pre></div>
+<p>Each environment is its own category, so a passing <code>staging</code> job never closes <code>production</code>'s alerts. Alerts name secrets, never their values: anyone who can read the repository's security alerts sees the names, which <code>.secure-keys.yml</code> already holds. <code>doctor-sarif</code> needs secure-keys 3.8.0 or later.</p>
 
 <h2 id="secret-managers">Read from a secret manager</h2>
 <h3 id="wrapper">The wrapper script</h3>

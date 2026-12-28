@@ -49,7 +49,7 @@ describe(SecureKeys::CLI::Presenters::DiagnosticsSarif) do
 
   it('should give one result per warning or failure, never one for a pass or a skip') do
     expect(results.map { |result| result.values_at('ruleId', 'level') }).to(
-      eq([%w[secure-keys/doctor/secrets.missing error], %w[secure-keys/doctor/project.sandboxing warning], %w[secure-keys/doctor/policy.secrets.forbidden error]])
+      eq([%w[secure-keys/doctor/secrets.missing error], %w[secure-keys/doctor/project.sandboxing warning], %w[secure-keys/doctor/policy.secrets.forbidden note]])
     )
   end
 
@@ -78,7 +78,9 @@ describe(SecureKeys::CLI::Presenters::DiagnosticsSarif) do
     expect(results.first['locations']).to(eq([{ 'physicalLocation' => { 'artifactLocation' => { 'uri' => 'apps/ios/Secrets.yml' }, 'region' => { 'startLine' => 3 } } }]))
   end
 
-  it('should report a waived violation as a suppressed error carrying the exception') do
+  # GitHub ignores suppressions, so the note and its message are what the Security tab shows
+  it('should report a waived violation as a note carrying the exception, also marked as a suppression') do
+    expect(results.last.values_at('level', 'message')).to(eq(['note', { 'text' => "secrets: #{waived.detail}. Fix: #{SecureKeys::CLI::Presenters::Fixes.text(waived.fix)}" }]))
     expect(results.last['suppressions']).to(eq([{ 'kind' => 'external', 'status' => 'accepted', 'justification' => waived.detail }]))
     expect(results.first(2).map { |result| result.key?('suppressions') }).to(eq([false, false]))
   end
@@ -88,9 +90,26 @@ describe(SecureKeys::CLI::Presenters::DiagnosticsSarif) do
     other = check(**missing.to_h, subject: 'apiKey', label: 'apiKey')
     fingerprints = [missing, later, other].map { |problem| results(checks: [problem]).first['partialFingerprints'] }
 
-    expect(fingerprints.first.keys).to(eq(['secureKeys/doctor/v1']))
+    expect(fingerprints.first.keys).to(eq(%w[primaryLocationLineHash secureKeys/doctor/v1]))
     expect(fingerprints.first).to(eq(fingerprints[1]))
     expect(fingerprints.first).not_to(eq(fingerprints.last))
+  end
+
+  # The only fingerprint GitHub reads: without it, upload-sarif hashes the line, which would
+  # merge two secrets missing from the same line into one alert
+  it('should give GitHub its own line hash, so problems at the same line stay apart') do
+    other = check(**missing.to_h, subject: 'apiKey', label: 'apiKey')
+    hashes = results(checks: [missing, other]).map { |result| result['partialFingerprints']['primaryLocationLineHash'] }
+
+    expect(hashes).to(all(match(/\A\h{16}:1\z/)))
+    expect(hashes.uniq.length).to(eq(2))
+    expect(hashes.first).to(eq("#{results(checks: [missing]).first['partialFingerprints']['secureKeys/doctor/v1'][0, 16]}:1"))
+  end
+
+  it('should keep one alert when an exception ends and the waived note becomes an error') do
+    broken = check(**waived.to_h, status: :fail, fix: fix(:policy_forbidden_names, names: ['stripeSecretKey']))
+
+    expect(results(checks: [broken]).first['partialFingerprints']).to(eq(results(checks: [waived]).first['partialFingerprints']))
   end
 
   it('should keep each environment in its own category, so one never closes another one\'s alerts') do

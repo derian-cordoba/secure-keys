@@ -161,6 +161,7 @@ xcodebuild -scheme MyApp build</code></pre></div>
 <div class="code"><div class="code-title"><span>Terminal</span></div><pre><code data-lang="bash">gem install secure-keys --version "~> 3.0" --no-document
 export SECURE_KEYS_COMMAND="$(ruby -e 'print Gem.bindir')/secure-keys"</code></pre></div>
 <p>The secure-keys CI detection counts any non-empty <code>CI</code> variable, which every service sets, so values come from environment variables there.</p>
+<p><code>secure-keys doctor --format sarif &gt; doctor.sarif</code> writes the same problems as SARIF 2.1.0, for a service or dashboard that reads it. GitHub code scanning is covered by the <a href="recipes.html#code-scanning">GitHub Action</a>.</p>
 
     </article>
     <nav class="pager" id="pager" aria-label="Previous and next page"></nav>
