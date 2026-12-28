@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.7.1
+
+### Bug fixes
+
+- **`doctor` checks the `SECURE_KEYS_COMMAND` the build phase runs, outside a project too.** Without an `.xcodeproj` to read it from, `doctor` checked the default `secure-keys` command, even when `SECURE_KEYS_COMMAND` named another one. Off CI, where it checks the command against the build phase's `PATH`, it then failed with "secure-keys is on your shell's PATH but not the build phase's".
+
 ## 3.7.0
 
 **Upgrade if your policy sets `sources.ci`.** In 3.6.0, a CI build whose environment read from `command`, `keychain` or `1password` passed `sources.ci` without a word (see Bug fixes). A central policy can require this release with `secure_keys.minimum_version: 3.7.0`.

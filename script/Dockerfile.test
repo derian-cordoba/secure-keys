@@ -1,28 +1,32 @@
 # Pinned by digest (the multi-arch index), so a retagged image can't change what runs;
 # Dependabot proposes new digests.
-FROM ruby:4.0-alpine@sha256:2683bb75460193a2a7c3bb63189929587a224bcdeeb01247361350a588969208 AS base
+FROM ruby:3.3-alpine@sha256:6a1f01fd95af6c4664654f3db2f152e21ee9ee4af4428221f7548bbffc88ab77 AS base
 
 WORKDIR /suite
 
 FROM base AS dependencies
 
-RUN apk add --no-cache build-base linux-headers yaml-dev
+# libffi-dev: fiddle, which reaches the Keychain on macOS, may compile against it
+RUN apk add --no-cache build-base linux-headers yaml-dev libffi-dev
 
 COPY Gemfile Gemfile.lock secure-keys.gemspec ./
 COPY lib/ ./lib/
 
-# Gemfile reads .ruby-version. Test the image's patched Ruby 3.3 runtime.
-RUN ruby -e 'puts RUBY_VERSION' > .ruby-version && bundle install
+# Gemfile reads .ruby-version. Test the image's patched Ruby 3.3 runtime, the oldest Ruby secure-keys supports.
+RUN ruby -e 'puts RUBY_VERSION' > .ruby-version && bundle config set --local without debug && bundle install
 
 FROM base AS tests
 
-# The staged-change scanner invokes git at runtime.
-RUN apk add --no-cache git
+# The staged-change scanner invokes git at runtime; fiddle loads libffi; spec/ci runs scripts with bash.
+RUN apk add --no-cache git libffi bash
 
 COPY --from=dependencies /usr/local/bundle/ /usr/local/bundle/
 COPY --from=dependencies /suite/ /suite/
 COPY bin/ ./bin/
 COPY spec/ ./spec/
+# spec/ci runs the GitLab template and the branch flow scripts
+COPY ci/ ./ci/
+COPY script/check-promotion script/sync-branches ./script/
 COPY .rubocop.yml .rspec README.md LICENSE ./
 
 CMD ["sh", "-ec", "bundle exec rubocop --cache false && bundle exec rspec"]

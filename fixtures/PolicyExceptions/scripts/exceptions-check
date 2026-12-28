@@ -24,6 +24,13 @@ unset SECURE_KEYS_POLICY SECURE_KEYS_ENV SECURE_KEYS_ENV_FILE SECURE_KEYS_CI CIR
   JENKINS_HOME JENKINS_URL TRAVIS CI APPCENTER_BUILD_ID TEAMCITY_VERSION GO_PIPELINE_NAME bamboo_buildKey \
   GITLAB_CI XCS TF_BUILD GITHUB_ACTION GITHUB_ACTIONS BITRISE_IO BUDDY CODEBUILD_BUILD_ARN
 
+# Off CI, doctor checks the command against the PATH Xcode gives the build phase, which doesn't have
+# a CI runner's Ruby. So the phase gets this secure-keys by its absolute path, as `source install
+# --command` would set it.
+program=$(command -v "${secure_keys[0]}") || { echo "${secure_keys[0]} was not found" >&2; exit 1; }
+SECURE_KEYS_COMMAND=$(printf '%q ' "$program" "${secure_keys[@]:1}")
+export SECURE_KEYS_COMMAND=${SECURE_KEYS_COMMAND% }
+
 random_value() { ruby -rsecurerandom -e 'print SecureRandom.hex(16)'; }
 export APP_SECRETS_DIR="$work/secrets"
 mkdir -p "$APP_SECRETS_DIR"
