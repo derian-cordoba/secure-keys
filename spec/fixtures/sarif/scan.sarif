@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "secure-keys",
+          "version": "<VERSION>",
+          "informationUri": "https://github.com/derian-cordoba/secure-keys",
+          "rules": [
+            {
+              "id": "aws_access_key",
+              "name": "AwsAccessKey",
+              "shortDescription": {
+                "text": "AWS Access Key ID"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "github_token",
+              "name": "GithubToken",
+              "shortDescription": {
+                "text": "GitHub Personal Access Token"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            },
+            {
+              "id": "stripe_secret_key",
+              "name": "StripeSecretKey",
+              "shortDescription": {
+                "text": "Stripe Secret Key"
+              },
+              "defaultConfiguration": {
+                "level": "error"
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "github_token",
+          "level": "error",
+          "message": {
+            "text": "GitHub Personal Access Token: ghp_************************************"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Sources/A.swift"
+                },
+                "region": {
+                  "startLine": 3,
+                  "startColumn": 14
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "secureKeys/v1": "fe4076d317fb191a8aa7d41c177295adc37d8e8d1b77bdaf30d2559464a693c0"
+          }
+        },
+        {
+          "ruleId": "stripe_secret_key",
+          "level": "error",
+          "message": {
+            "text": "Stripe Secret Key: sk_l****************************"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Sources/B.swift"
+                },
+                "region": {
+                  "startLine": 8,
+                  "startColumn": 15
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "secureKeys/v1": "8cc7af7608fc24648a82e4c0c2212728de3db57fae0a79f75d03c820bf5f050b"
+          }
+        },
+        {
+          "ruleId": "aws_access_key",
+          "level": "error",
+          "message": {
+            "text": "AWS Access Key ID: AKIA****************"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Sources/C.swift"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 10
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "secureKeys/v1": "06cdd8b7225f0a0396f4185209abf99c12cc032a9fb5b2a5843bbe8df552881a"
+          }
+        }
+      ]
+    }
+  ]
+}

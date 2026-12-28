@@ -228,6 +228,53 @@ sed -i.bak 's/      - sentryDsn/      - sentryDsn\n      - stripeSecretKey/' "$c
 expect_ids "a waived rule keeps its id, as a warning, and an exception about to expire names its ticket" \
   "warn policy.secrets.forbidden" "warn policy.exception_expiring SEC-1234"
 
+# expect_sarif "<title>" "<level rule file:line [suppressed]>"... : runs doctor --format sarif
+# twice in $copy and checks each expected alert, that every result has a rule and a location,
+# that the run is staging's category, and that both runs give the same fingerprints
+expect_sarif() {
+  local title=$1 first second
+  shift
+  first=$(cd "$copy" && "${secure_keys[@]}" doctor --target EnterpriseApp --env staging --format sarif 2>/dev/null)
+  second=$(cd "$copy" && "${secure_keys[@]}" doctor --target EnterpriseApp --env staging --format sarif 2>/dev/null)
+  if ruby -rjson -e '
+    run = ->(sarif) { JSON.parse(sarif).fetch("runs").first }
+    first, second = run.(ARGV[0]), run.(ARGV[1])
+    abort("category: #{first["automationDetails"]}") unless first["automationDetails"] == { "id" => "secure-keys/doctor/staging/" }
+    rules = first["tool"]["driver"]["rules"].map { |rule| rule["id"] }
+    alerts = first["results"].map do |result|
+      abort("no rule for #{result["ruleId"]}") unless rules.include?(result["ruleId"])
+      location = result.dig("locations", 0, "physicalLocation") or abort("no location: #{result["ruleId"]}")
+      [result["level"], result["ruleId"].delete_prefix("secure-keys/doctor/"),
+       "#{location.dig("artifactLocation", "uri")}:#{location.dig("region", "startLine")}",
+       ("suppressed" if result["suppressions"])].compact.join(" ")
+    end
+    missing = ARGV.drop(2) - alerts
+    abort("missing: #{missing.join(", ")}\nreported: #{alerts.join(", ")}") unless missing.empty?
+    fingerprints = ->(run) { run["results"].map { |result| result["partialFingerprints"] } }
+    abort("the second run gave other fingerprints") unless fingerprints.(first) == fingerprints.(second)
+  ' "$first" "$second" "$@"; then
+    printf '  ✓ %s\n' "$title"
+    printf '      %s\n' "$@"
+  else
+    printf '  ✗ %s\n' "$title"
+    failures=$((failures + 1))
+  fi
+}
+
+copy=$(fresh_copy)
+sed -i.bak 's/      - sentryDsn/      - sentryDsn\n      - stripeSecretKey/' "$copy/.secure-keys.yml"
+printf '\nanalytics:\n  enabled: true\n' >>"$copy/.secure-keys.yml"
+expect_sarif "doctor --format sarif: an alert per problem, at the line to change" \
+  "error policy.secrets.forbidden .secure-keys-policy.yml:13" \
+  "error policy.analytics.mode .secure-keys-policy.yml:27" \
+  "error secrets.missing .secure-keys.yml:13"
+
+central_copy "$(exception secrets.forbidden "$(in_days 7)" stripeSecretKey)"
+sed -i.bak 's/      - sentryDsn/      - sentryDsn\n      - stripeSecretKey/' "$copy/.secure-keys.yml"
+expect_sarif "doctor --format sarif: a waived rule is a suppressed alert, never hidden" \
+  "error policy.secrets.forbidden .secure-keys-policy.yml:5 suppressed" \
+  "warning policy.exception_expiring .secure-keys-policy.yml:8"
+
 echo
 echo "The committed setup follows every rule"
 

@@ -40,7 +40,7 @@ describe('secure-keys doctor') do
       '--allow-production           Report live production credentials as a warning instead of a failure',
       '--ci                         Check environment variables instead of the Keychain (default: auto-detected)',
       '--policy PATH                Organization policy (default: $SECURE_KEYS_POLICY, else .secure-keys-policy.yml)',
-      '--format FORMAT              text or json, for dashboards and other tools (default: text)',
+      '--format FORMAT              text, json (dashboards and other tools) or sarif (GitHub code scanning) (default: text)',
       '-i, --identifier IDENTIFIER      Key list identifier (default: "secure-keys")',
       '-d, --delimiter DELIMITER        Key list delimiter (default: ",")',
       '--env-file PATH              Load variables from a dotenv file (default: $SECURE_KEYS_ENV_FILE)',
@@ -50,7 +50,8 @@ describe('secure-keys doctor') do
       'secure-keys doctor',
       'secure-keys doctor --env development --target MyApp',
       'secure-keys doctor --ci   # in a CI job, before xcodebuild',
-      'secure-keys doctor --format json > doctor.json'
+      'secure-keys doctor --format json > doctor.json',
+      'secure-keys doctor --ci --format sarif > doctor.sarif'
     ]
 
     %w[-h --help].each do |option|
@@ -89,6 +90,26 @@ describe('secure-keys doctor') do
 
       expect(code).not_to(eq(0))
       expect(log).to(include('xml'))
+    end
+  end
+
+  describe('--format sarif') do
+    it('should print only SARIF, with an alert for each problem, the exit status of the text report, and never a value') do
+      stdout, stderr, status = Open3.capture3(ci_env.except('MAPSKEY'), bin, 'doctor', '--format', 'sarif', chdir: dir)
+      run = JSON.parse(stdout)['runs'].first
+
+      expect([status.exitstatus, stderr]).to(eq([1, '']))
+      expect(run['results'].map { |result| result.values_at('ruleId', 'level') }).to(eq([%w[secure-keys/doctor/secrets.missing error]]))
+      expect(run['results'].first['message']['text']).to(start_with('mapsKey: '))
+      expect(run['automationDetails']).to(eq('id' => 'secure-keys/doctor/default/'))
+      expect(stdout).not_to(include('api-value-123'))
+    end
+
+    it('should be an empty log when every check passes') do
+      stdout, _, status = Open3.capture3(ci_env, bin, 'doctor', '--format', 'sarif', chdir: dir)
+
+      expect(status.exitstatus).to(eq(0))
+      expect(JSON.parse(stdout)['runs'].first['results']).to(eq([]))
     end
   end
 

@@ -1,6 +1,8 @@
 require_relative '../command'
 require_relative '../presenters/diagnostics_report'
 require_relative '../presenters/diagnostics_json'
+require_relative '../presenters/diagnostics_sarif'
+require_relative '../diagnostic_locations'
 require_relative '../../../application/diagnose'
 require_relative '../../../infrastructure/generation/build_phase_installer'
 
@@ -9,9 +11,11 @@ module SecureKeys
     module Commands
       # `secure-keys doctor`: checks secrets, the Xcode integration and the toolchain without
       # building and without printing any value. Exits 1 when a check fails. `--format json`
-      # prints the same report for other tools.
+      # prints the same report for other tools, and `--format sarif` for GitHub code scanning.
       class Doctor < Command
-        FORMATS = %w[text json].freeze
+        FORMATS = %w[text json sarif].freeze
+        # The files of an Xcode project, newest format last
+        PROJECT_FILES = %w[project.pbxproj project.xcproj].freeze
 
         def call(argv)
           option_parser, options = parser('Usage: secure-keys doctor [--options]') { |parser, values| define(parser, values) }
@@ -34,16 +38,30 @@ module SecureKeys
 
           report = Domain::Diagnostics::Report.new(checks:)
 
-          if options[:format] == 'json'
-            Presenters::DiagnosticsJson.new(out:).render(context: context(selection), report:, rotation:)
-          else
-            Presenters::DiagnosticsReport.new(out:).render(heading: heading(selection), report:)
+          case options[:format]
+          when 'json' then Presenters::DiagnosticsJson.new(out:).render(context: context(selection), report:, rotation:)
+          when 'sarif' then Presenters::DiagnosticsSarif.new(out:).render(context: context(selection), report:, locations: locations(options))
+          else Presenters::DiagnosticsReport.new(out:).render(heading: heading(selection), report:)
           end
 
           report.ok? ? 0 : 1
         end
 
         private
+
+        # The files SARIF points each problem at, from the repository's root
+        def locations(options)
+          configuration = Infrastructure::Environments::YamlRepository::CONFIG_FILE
+          policy = options[:policy] || Infrastructure::Policy::PolicyFile::DEFAULT_PATH
+          project = project_path(options)
+
+          DiagnosticLocations.new(
+            prefix: container.repository_prefix.call(directory: Dir.pwd),
+            policy: (policy if File.file?(policy)),
+            configuration: (configuration if File.file?(configuration)),
+            project: project && PROJECT_FILES.map { |name| File.join(project, name) }.find { |path| File.file?(path) }
+          )
+        end
 
         def request(selection:, options:)
           Application::DiagnoseRequest.new(
@@ -180,7 +198,7 @@ module SecureKeys
           parser.on('--policy PATH', String, 'Organization policy (default: $SECURE_KEYS_POLICY, else .secure-keys-policy.yml)') do |value|
             values[:policy] = value
           end
-          parser.on('--format FORMAT', FORMATS, 'text or json, for dashboards and other tools (default: text)') { |value| values[:format] = value }
+          parser.on('--format FORMAT', FORMATS, 'text, json (dashboards and other tools) or sarif (GitHub code scanning) (default: text)') { |value| values[:format] = value }
           parser.on('-i', '--identifier IDENTIFIER', String, 'Key list identifier (default: "secure-keys")') do |value|
             values[:identifier] = value
           end
@@ -197,6 +215,7 @@ module SecureKeys
           parser.separator("\tsecure-keys doctor --env development --target MyApp")
           parser.separator("\tsecure-keys doctor --ci   # in a CI job, before xcodebuild")
           parser.separator("\tsecure-keys doctor --format json > doctor.json")
+          parser.separator("\tsecure-keys doctor --ci --format sarif > doctor.sarif")
         end
       end
     end

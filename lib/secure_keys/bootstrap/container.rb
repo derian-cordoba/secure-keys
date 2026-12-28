@@ -18,6 +18,7 @@ require_relative '../infrastructure/generation/phase_definition'
 require_relative '../infrastructure/generation/source_file'
 require_relative '../infrastructure/generation/source_renderer'
 require_relative '../infrastructure/git/hook_installer'
+require_relative '../infrastructure/git/repository_prefix'
 require_relative '../infrastructure/policy/base_fetcher'
 require_relative '../infrastructure/policy/policy_cache'
 require_relative '../infrastructure/policy/policy_file'
@@ -186,6 +187,12 @@ module SecureKeys
 
       def hook_installer
         Infrastructure::HookInstaller.new
+      end
+
+      # MARK: reports
+
+      def repository_prefix
+        Infrastructure::Git::RepositoryPrefix.new
       end
     end
   end

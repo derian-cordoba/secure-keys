@@ -28,7 +28,8 @@ lib/secure_keys/                The implementation, in layers; each folder has i
   infrastructure/               SecureKeys::Infrastructure — adapters: secrets (Keychain via Fiddle, ENV, a command, 1Password, AWS, Vault, OIDC tokens), http,
                                 generation (renderer, source file, the build phase's PhaseDefinition and its installer/uninstaller),
                                 environments (YAML), policy (PolicyFile), rotation (InventoryFile), scanning, diagnostics inspectors,
-                                encryption (AesGcm, Sha256), configuration, git
+                                encryption (AesGcm, Sha256), configuration, git (hooks, RepositoryPrefix),
+                                reports (Sarif: the SARIF skeleton validate and doctor share)
     generation/projects/        the .xcodeproj adapters behind XcodeProject.open: PbxprojProject (xcodeproj gem) and
                                 JSONProject (Xcode 27 project.xcproj; json_project/ holds Document, FileTree,
                                 BuildPhases, BuildSettings), ScriptPhase, XcodebuildFormatter
