@@ -89,7 +89,7 @@ jobs:
 
           if [[ "$current_version" == "$VERSION" ]]; then
             echo "bumped=true" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Version already bumped::v$VERSION is already set in lib/version.rb. Open the pull request from ${GITHUB_REF_NAME} to the base branch manually."
+            echo "::notice title=Version already bumped::v$VERSION is already set in lib/version.rb"
           else
             echo "bumped=false" >> "$GITHUB_OUTPUT"
           fi
@@ -115,23 +115,42 @@ jobs:
           bundle config set frozen true
           git diff --stat
 
-      - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
-        if: steps.release.outputs.version != '' && steps.current.outputs.bumped != 'true'
-        with:
-          token: ${{ steps.app.outputs.token || secrets.GH_PAT }}
-          base: ${{ steps.release.outputs.base }}
-          branch: ${{ github.head_ref || github.ref_name }}
-          commit-message: "chore(release): ${{ steps.release.outputs.version }}"
-          assignees: ${{ vars.ASSIGNEES || 'derian-cordoba' }}
-          reviewers: ${{ vars.REVIEWERS || 'derian-cordoba' }}
-          title: "chore(release): ${{ steps.release.outputs.version }}"
-          add-paths: |
-            README.md
-            lib/version.rb
-            Gemfile.lock
-            docs/assets/site.js
-            CHANGELOG.md
-          body: |
-            ### Description
+      # Commits on the branch itself and opens its pull request. Not peter-evans/create-pull-request:
+      # it rebuilds the branch from the base (staging), which drops every develop commit the release
+      # was cut with, leaving only the version bump.
+      - name: Commit the bump and open the pull request
+        if: steps.release.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.GH_PAT }}
+          VERSION: ${{ steps.release.outputs.version }}
+          BASE: ${{ steps.release.outputs.base }}
+          BRANCH: ${{ github.ref_name }}
+          ASSIGNEES: ${{ vars.ASSIGNEES || 'derian-cordoba' }}
+          REVIEWERS: ${{ vars.REVIEWERS || 'derian-cordoba' }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Set RELEASE_APP_ID and RELEASE_APP_PRIVATE_KEY, or GH_PAT"
+            exit 1
+          fi
 
-            Bumped version to v${{ steps.release.outputs.version }}.
+          git add README.md lib/version.rb Gemfile.lock docs/assets/site.js CHANGELOG.md
+          if git diff --cached --quiet; then
+            echo "Nothing to commit: v${VERSION} is already on ${BRANCH}"
+          else
+            # The release app's bot account, so the maintainer can approve the pull request
+            git -c user.name='secure-keys-bot[bot]' -c user.email='374562233+secure-keys-bot[bot]@users.noreply.github.com' \
+              commit --quiet -m "chore(release): ${VERSION}"
+            git push --quiet "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${BRANCH}"
+            echo "Committed the bump to ${BRANCH} on top of $(git rev-parse --short HEAD~1)"
+          fi
+
+          if [ -n "$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // empty')" ]; then
+            echo "The pull request from ${BRANCH} into ${BASE} is already open"
+            exit 0
+          fi
+          gh pr create --repo "$GITHUB_REPOSITORY" --base "$BASE" --head "$BRANCH" \
+            --title "chore(release): ${VERSION}" --assignee "$ASSIGNEES" \
+            --body "Release v${VERSION}: ${BRANCH} into ${BASE}. See CONTRIBUTING.md, \"Releases\"."
+          gh pr edit "$BRANCH" --repo "$GITHUB_REPOSITORY" --add-reviewer "$REVIEWERS" ||
+            echo "::warning::Couldn't request a review from ${REVIEWERS}"
