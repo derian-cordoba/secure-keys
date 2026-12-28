@@ -56,10 +56,19 @@ module SecureKeys
         end
 
         # A fix only for a check that isn't a pass, as the text report shows it: the kind and its
-        # details as data, and the text a person would follow
+        # details as data, and the text a person would follow. id and subject (added in 3.8, schema
+        # version 1 still) identify a problem across runs; both are null for a pass.
         def check_hash(check)
           fix = check.fix && check.status != :pass ? { kind: check.fix.kind, details: check.fix.details, text: Fixes.text(check.fix) } : nil
-          { group: check.group, status: check.status, label: check.label, detail: check.detail, fix: }
+
+          {
+            group: check.group,
+            status: check.status,
+            label: check.label,
+            detail: check.detail,
+            fix:, id: check.id,
+            subject: check.subject
+          }
         end
       end
     end

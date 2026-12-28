@@ -10,6 +10,10 @@ module SecureKeys
 
         GROUP = 'Configuration'.freeze
 
+        # Stable ids of the problems these checks find (see Domain::Diagnostics::Check)
+        ENV_FILE_SKIPPED = 'configuration.env_file_skipped'.freeze
+        ANALYTICS_SALT = 'configuration.analytics_salt'.freeze
+
         # @param loaded [#path, #mode] the env file this run loaded (CLI::EnvFile::Loaded), or nil
         # @return [Array<Check>] empty when no file was loaded
         def call(loaded:)
@@ -26,7 +30,9 @@ module SecureKeys
               status: :warn,
               label: "Found #{loaded.path} but didn't load it",
               detail: 'since 3.0 a dotenv file is loaded only when asked for',
-              fix: Fix.new(kind: :load_env_file, details: { path: loaded.path })
+              fix: Fix.new(kind: :load_env_file, details: { path: loaded.path }),
+              id: ENV_FILE_SKIPPED,
+              subject: loaded.path
             )]
           else
             []
@@ -70,7 +76,8 @@ module SecureKeys
               status: :fail,
               label: 'No analytics salt',
               detail: 'builds that include the hook need it to derive secret IDs',
-              fix: Fix.new(kind: ci_mode ? :export_analytics_salt : :create_analytics_salt)
+              fix: Fix.new(kind: ci_mode ? :export_analytics_salt : :create_analytics_salt),
+              id: ANALYTICS_SALT
             )
           end
         end

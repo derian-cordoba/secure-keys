@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- **Every problem `doctor` reports has a stable id.** `doctor --format json` gives each warning and failure an `id`, such as `secrets.missing`, `project.phase_order` or `policy.secrets.forbidden`, and a `subject`, such as the secret's name or the target. Ids never change between releases, while labels may be reworded, so tools can match on them. The README lists every id. The JSON layout keeps `schema_version` 1: the fields are added, none is renamed.
+
 ## 3.7.1
 
 ### Bug fixes

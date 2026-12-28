@@ -15,6 +15,11 @@ module SecureKeys
 
         GROUP = 'Organization policy'.freeze
 
+        # Stable ids of the problems these checks find (see Domain::Diagnostics::Check). A broken or
+        # waived rule's id is its rule id under this prefix, such as `policy.secrets.forbidden`.
+        FILE_INVALID = 'policy.file_invalid'.freeze
+        RULE_PREFIX = 'policy.'.freeze
+
         # @param central [CentralPolicyChecks]
         # @param exceptions [PolicyExceptionChecks]
         def initialize(central: CentralPolicyChecks.new, exceptions: PolicyExceptionChecks.new)
@@ -40,7 +45,8 @@ module SecureKeys
             status: :fail,
             label: 'Policy file',
             detail: message,
-            fix: Fix.new(kind: :policy_file)
+            fix: Fix.new(kind: :policy_file),
+            id: FILE_INVALID
           )]
         end
 
@@ -61,7 +67,9 @@ module SecureKeys
             status: :fail,
             label: label(violation:, target:),
             detail: violation.message,
-            fix: Fix.new(kind: violation.fix, details: violation.details.merge(target:).compact)
+            fix: Fix.new(kind: violation.fix, details: violation.details.merge(target:).compact),
+            id: "#{RULE_PREFIX}#{violation.id}",
+            subject: target
           )
         end
 
@@ -72,7 +80,9 @@ module SecureKeys
             status: :warn,
             label: label(violation: waiver.violation, target:),
             detail: waived_detail(waiver:),
-            fix: Fix.new(kind: :policy_exception, details: { ticket: exception.ticket, expires: exception.expires.iso8601, rule: exception.rule })
+            fix: Fix.new(kind: :policy_exception, details: { ticket: exception.ticket, expires: exception.expires.iso8601, rule: exception.rule }),
+            id: "#{RULE_PREFIX}#{waiver.violation.id}",
+            subject: target
           )
         end
 

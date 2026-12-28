@@ -60,7 +60,7 @@ The [Organization policy guide](https://derian-cordoba.github.io/secure-keys/pol
 
 ## See each rule refuse
 
-`make policy-check` breaks one rule at a time in a throwaway copy of this folder, and checks that secure-keys refuses with the message a developer would see. Next it moves the policy to a central file that the app's policy extends, and asks for exceptions: one in force, one expired, one too long and one for a rule that takes none. Then it checks that the committed setup follows every rule. It needs no Xcode, Keychain or Vault:
+`make policy-check` breaks one rule at a time in a throwaway copy of this folder, and checks that secure-keys refuses with the message a developer would see. Next it moves the policy to a central file that the app's policy extends, and asks for exceptions: one in force, one expired, one too long and one for a rule that takes none. After that it reads `doctor --format json` twice and checks each problem's stable id and subject. Then it checks that the committed setup follows every rule. It needs no Xcode, Keychain or Vault:
 
 ```text
 $ make policy-check
@@ -86,6 +86,12 @@ A central policy, and the exceptions an app team may ask for
   ✓ exceptions_policy.max_days: an exception can't last longer than the central policy allows
   ✓ exceptions_policy.not_waivable: some rules take no exception
   ✓ extends.url: builds read only the pulled copy, never the network
+
+Every problem doctor reports has a stable id
+  ✓ a broken rule is policy.<rule id>, a missing secret names the secret
+      fail policy.secrets.forbidden; fail policy.analytics.mode; fail secrets.missing stripeSecretKey
+  ✓ a waived rule keeps its id, as a warning, and an exception about to expire names its ticket
+      warn policy.secrets.forbidden; warn policy.exception_expiring SEC-1234
 
 The committed setup follows every rule
   ✓ source install --strict, as committed

@@ -12,6 +12,17 @@ module SecureKeys
         # Where the build phase reads the organization policy, relative to the project folder
         POLICY_FILE = '.secure-keys-policy.yml'.freeze
 
+        # Stable ids of the problems these checks find (see Domain::Diagnostics::Check)
+        UNREADABLE = 'project.unreadable'.freeze
+        PHASE_MISSING = 'project.phase_missing'.freeze
+        PHASE_ORDER = 'project.phase_order'.freeze
+        PHASE_OUTDATED = 'project.phase_outdated'.freeze
+        OUTPUT_NOT_COMPILED = 'project.output_not_compiled'.freeze
+        OUTPUT_NOT_IGNORED = 'project.output_not_ignored'.freeze
+        SANDBOX_INPUT_MISSING = 'project.sandbox_input_missing'.freeze
+        SANDBOXING = 'project.sandboxing'.freeze
+        ENVIRONMENTS_UNDEFINED = 'project.environments_undefined'.freeze
+
         # @param targets [Array<#name, #phase_position, ...>] TargetFacts for the targets with the phase
         # @param project [String] project file name, for the group heading
         # @param defined_environments [Array<String>, nil] environments in .secure-keys.yml, nil without the file
@@ -27,7 +38,9 @@ module SecureKeys
               group: "Project (#{project})",
               status: :fail,
               label: 'No target has the secure-keys build phase',
-              fix: Fix.new(kind: :install_build_phase, details: { target: nil })
+              fix: Fix.new(kind: :install_build_phase, details: { target: nil }),
+              id: PHASE_MISSING,
+              subject: project
             )]
           end
 
@@ -36,7 +49,7 @@ module SecureKeys
 
         # A project that couldn't be inspected
         def skipped(reason:, status: :skip, fix: nil)
-          [Check.new(group: 'Project', status:, label: reason, fix:)]
+          [Check.new(group: 'Project', status:, label: reason, fix:, id: (UNREADABLE if Domain::Diagnostics::PROBLEMS.include?(status)))]
         end
 
         private
@@ -44,11 +57,11 @@ module SecureKeys
         def target_checks(target:, project:, defined_environments:, keychain:, policy:, base_policy_inputs:)
           group = "Project (#{project}, target #{target.name})"
           reinstall = Fix.new(kind: :install_build_phase, details: { target: target.name })
-          return [Check.new(group:, status: :fail, label: 'The secure-keys build phase is not installed', fix: reinstall)] if target.phase_position.nil?
+          return [Check.new(group:, status: :fail, label: 'The secure-keys build phase is not installed', fix: reinstall, id: PHASE_MISSING, subject: target.name)] if target.phase_position.nil?
 
           [
             phase_order(group:, target:),
-            (outdated_path(group:, reinstall:) if target.legacy_path),
+            (outdated_path(group:, target:, reinstall:) if target.legacy_path),
             compiled(group:, target:, reinstall:),
             ignored(group:, target:),
             (policy_input(group:, target:, reinstall:, files: [POLICY_FILE, *base_policy_inputs]) if policy),
@@ -65,27 +78,38 @@ module SecureKeys
             status: :fail,
             label: "Build phase runs after '#{target.phase_before}'",
             detail: 'sources may compile before the secrets are generated',
-            fix: Fix.new(kind: :install_build_phase, details: { target: target.name, moves_first: true })
+            fix: Fix.new(kind: :install_build_phase, details: { target: target.name, moves_first: true }),
+            id: PHASE_ORDER,
+            subject: target.name
           )
         end
 
         # Up to 3.4, `install` always put the Ruby managers' folders last on the phase's PATH. A
         # build started from Xcode then runs macOS's /usr/bin/bundle, on Ruby 2.6, for
         # `bundle exec secure-keys`. Builds from fastlane or CI pass their own PATH and aren't affected.
-        def outdated_path(group:, reinstall:)
+        def outdated_path(group:, target:, reinstall:)
           Check.new(
             group:,
             status: :warn,
             label: 'The build phase puts Ruby version managers after /usr/bin',
             detail: 'builds from Xcode may run macOS\'s Ruby 2.6; install the phase again to update it',
-            fix: reinstall
+            fix: reinstall,
+            id: PHASE_OUTDATED,
+            subject: target.name
           )
         end
 
         def compiled(group:, target:, reinstall:)
           return Check.new(group:, status: :pass, label: "#{target.output} is in Compile Sources") if target.output_compiled
 
-          Check.new(group:, status: :fail, label: "#{target.output || 'The generated file'} is not in Compile Sources", fix: reinstall)
+          Check.new(
+            group:,
+            status: :fail,
+            label: "#{target.output || 'The generated file'} is not in Compile Sources",
+            fix: reinstall,
+            id: OUTPUT_NOT_COMPILED,
+            subject: target.name
+          )
         end
 
         def ignored(group:, target:)
@@ -97,7 +121,9 @@ module SecureKeys
               status: :fail,
               label: "#{target.output} is not git-ignored",
               detail: 'it would let encrypted secrets reach the repository',
-              fix: Fix.new(kind: :gitignore, details: { path: target.output })
+              fix: Fix.new(kind: :gitignore, details: { path: target.output }),
+              id: OUTPUT_NOT_IGNORED,
+              subject: target.name
             )
           else
             Check.new(group:, status: :skip, label: 'Not a git repository; skipped the .gitignore check')
@@ -114,7 +140,9 @@ module SecureKeys
             status: :fail,
             label: "The build phase doesn't list #{missing.join(' and ')} as #{missing.one? ? 'an input' : 'inputs'}",
             detail: "Xcode's user script sandbox will stop the build from reading the organization policy",
-            fix: reinstall
+            fix: reinstall,
+            id: SANDBOX_INPUT_MISSING,
+            subject: target.name
           )
         end
 
@@ -135,7 +163,9 @@ module SecureKeys
             status: :warn,
             label: "User script sandboxing is on (#{target.sandboxed_configurations.join(', ')})",
             detail: "it can stop the phase from reading the Keychain or running your secret manager's CLI",
-            fix: Fix.new(kind: :disable_sandboxing, details: { target: target.name })
+            fix: Fix.new(kind: :disable_sandboxing, details: { target: target.name }),
+            id: SANDBOXING,
+            subject: target.name
           )
         end
 
@@ -151,7 +181,9 @@ module SecureKeys
             status: :fail,
             label: 'SECURE_KEYS_ENV names environments missing from .secure-keys.yml',
             detail: undefined.map { |configuration, name| "#{configuration}=#{name}" }.join(', '),
-            fix: Fix.new(kind: :define_environments, details: { config_exists: !defined_environments.nil? })
+            fix: Fix.new(kind: :define_environments, details: { config_exists: !defined_environments.nil? }),
+            id: ENVIRONMENTS_UNDEFINED,
+            subject: target.name
           )
         end
       end

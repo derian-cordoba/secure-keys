@@ -12,6 +12,9 @@ module SecureKeys
         # How old the copy may get before doctor asks to pull it again
         STALE_DAYS = 7
 
+        # The stable id of the problem this check finds (see Domain::Diagnostics::Check)
+        STALE = 'policy.central_stale'.freeze
+
         # @param policy [Domain::Policy::OrganizationPolicy]
         # @param fetched_at [Time, nil] when the copy was pulled, nil without one
         # @param group [String] the report group the check goes in
@@ -24,7 +27,7 @@ module SecureKeys
           label = "Central policy #{reference.label}"
           return [Check.new(group:, status: :pass, label:, detail: "pulled #{ago(days:)}")] if reference.pinned? || days <= STALE_DAYS
 
-          [Check.new(group:, status: :warn, label:, detail: "pulled #{ago(days:)}: it may have changed since", fix: Fix.new(kind: :policy_pull))]
+          [Check.new(group:, status: :warn, label:, detail: "pulled #{ago(days:)}: it may have changed since", fix: Fix.new(kind: :policy_pull), id: STALE, subject: reference.label)]
         end
 
         private

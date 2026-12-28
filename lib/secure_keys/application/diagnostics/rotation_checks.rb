@@ -13,6 +13,11 @@ module SecureKeys
 
         GROUP = 'Rotation'.freeze
 
+        # Stable ids of the problems these checks find (see Domain::Diagnostics::Check)
+        OVERDUE = 'rotation.overdue'.freeze
+        DUE_SOON = 'rotation.due_soon'.freeze
+        UNKNOWN_AGE = 'rotation.unknown_age'.freeze
+
         # Why a store has no date to give
         UNDATED = {
           'environment' => 'environment variables keep no change date',
@@ -38,6 +43,7 @@ module SecureKeys
               status:,
               request:,
               level: :fail,
+              id: OVERDUE,
               detail: "overdue by #{Duration.describe(-status.remaining)}: #{status.changed}, max #{Duration.describe(status.max_age)}"
             )
           when :due_soon
@@ -45,6 +51,7 @@ module SecureKeys
               status:,
               request:,
               level: :warn,
+              id: DUE_SOON,
               detail: "due in #{Duration.describe(status.remaining)}: #{status.changed}, max #{Duration.describe(status.max_age)}"
             )
           when :unlimited
@@ -64,13 +71,15 @@ module SecureKeys
           end
         end
 
-        def failing(status:, request:, level:, detail:)
+        def failing(status:, request:, level:, id:, detail:)
           Check.new(
             group: GROUP,
             status: level,
             label: status.name,
             detail:,
-            fix: Fix.new(kind: :rotate_secret, details: { name: status.name, environment: request.environment })
+            fix: Fix.new(kind: :rotate_secret, details: { name: status.name, environment: request.environment }),
+            id:,
+            subject: status.name
           )
         end
 
@@ -83,7 +92,9 @@ module SecureKeys
             status: :fail,
             label: status.name,
             detail: "#{detail}, and the organization policy requires one",
-            fix: Fix.new(kind: :policy_rotation_unknown, details: { names: [status.name] })
+            fix: Fix.new(kind: :policy_rotation_unknown, details: { names: [status.name] }),
+            id: UNKNOWN_AGE,
+            subject: status.name
           )
         end
       end

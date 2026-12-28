@@ -16,8 +16,8 @@ describe(SecureKeys::CLI::Presenters::DiagnosticsJson) do
     SecureKeys::Domain::Diagnostics::Report.new(
       checks: [
         check(group: 'Secrets', status: :pass, label: 'apiKey', detail: 'Keychain', fix: fix(:add_keychain_secret, name: 'apiKey')),
-        check(group: 'Secrets', status: :fail, label: 'mapsKey', detail: 'missing', fix: fix(:add_keychain_secret, name: 'mapsKey')),
-        check(group: 'Project', status: :warn, label: 'Script sandboxing is on'),
+        check(group: 'Secrets', status: :fail, label: 'mapsKey', detail: 'missing', fix: fix(:add_keychain_secret, name: 'mapsKey'), id: 'secrets.missing', subject: 'mapsKey'),
+        check(group: 'Project', status: :warn, label: 'Script sandboxing is on', id: 'project.sandboxing', subject: 'App'),
         check(group: 'Toolchain', status: :skip, label: 'Swift not found; skipped the version check')
       ]
     )
@@ -52,7 +52,13 @@ describe(SecureKeys::CLI::Presenters::DiagnosticsJson) do
     )
     expect(checks.first['fix']).to(be_nil)
     expect(checks[1]['fix']).to(eq('kind' => 'add_keychain_secret', 'details' => { 'name' => 'mapsKey' }, 'text' => 'secure-keys keys add mapsKey'))
-    expect(checks.map(&:keys).uniq).to(eq([%w[group status label detail fix]]))
+    expect(checks.map(&:keys).uniq).to(eq([%w[group status label detail fix id subject]]))
+  end
+
+  it('should give each problem its stable id and subject, and none to a pass') do
+    checks = render['checks']
+
+    expect(checks.map { |check| check.values_at('id', 'subject') }).to(eq([[nil, nil], %w[secrets.missing mapsKey], %w[project.sandboxing App], [nil, nil]]))
   end
 
   it('should be ok when nothing failed, warnings included') do
