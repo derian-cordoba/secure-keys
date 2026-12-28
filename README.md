@@ -1534,7 +1534,7 @@ set up, without printing any value. Exits 1 when a check fails.
         --allow-production           Report live production credentials as a warning instead of a failure
         --ci                         Check environment variables instead of the Keychain (default: auto-detected)
         --policy PATH                Organization policy (default: $SECURE_KEYS_POLICY, else .secure-keys-policy.yml)
-        --format FORMAT              text or json, for dashboards and other tools (default: text)
+        --format FORMAT              text, json (dashboards and other tools) or sarif (GitHub code scanning) (default: text)
     -i, --identifier IDENTIFIER      Key list identifier (default: "secure-keys")
     -d, --delimiter DELIMITER        Key list delimiter (default: ",")
         --env-file PATH              Load variables from a dotenv file (default: $SECURE_KEYS_ENV_FILE)
@@ -1810,6 +1810,24 @@ Every id `doctor` reports:
 | `policy.central_stale` | warn: the pulled copy of the central policy is more than 7 days old | the central policy |
 | `policy.exception_expiring` | warn: an exception ends within 14 days | the ticket |
 | `policy.exception_expired` | warn: an expired exception is still in the file | the ticket |
+
+**SARIF for GitHub code scanning.** `--format sarif` prints the same problems as a SARIF 2.1.0 log, so they stay on the repository's *Security* tab after the job's log is gone, as `validate scan`'s leaks do. It prints nothing else on stdout and exits with the same status.
+
+```yaml
+- run: secure-keys doctor --ci --env production --format sarif > doctor.sarif
+  continue-on-error: true   # upload the alerts even when doctor fails; a later step can fail the job
+- uses: github/codeql-action/upload-sarif@v3
+  if: always()
+  with:
+    sarif_file: doctor.sarif
+```
+
+- **One alert per warning or failure.** Its rule is `secure-keys/doctor/<id>` from the table above; a failure is an `error`, a warning a `warning`. Passes and skips are left out, so an alert closes by itself once its check passes.
+- **Alerts follow the problem, not the wording.** Each result's fingerprint hashes its id and subject, never the detail, so "30 days old" becoming "31 days old" is the same alert.
+- **Each points at the file to change:** the policy's section (or the exception) for the *Organization policy* group, the secret's name in `.secure-keys.yml` for secrets and rotation, the Xcode project for the project and the toolchain, the skipped `.env` file. Paths start at the repository's root, also when `doctor` runs in a subfolder of a monorepo.
+- **A waived rule is a suppressed alert, never hidden.** The dashboard lists it as accepted, with the exception's ticket, owner, end date and reason as the justification.
+- **One category per environment** (`secure-keys/doctor/<environment>/`, or `default`), so a passing `staging` run never closes `production`'s alerts.
+- **Never a value.** Like the other formats, it carries labels, details and fixes only. Secret *names* appear, and anyone who can read the repository's security alerts sees them; they are in `.secure-keys.yml` already.
 
 | Symptom | Fix |
 |---|---|

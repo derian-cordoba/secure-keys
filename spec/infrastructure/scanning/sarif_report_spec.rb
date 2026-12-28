@@ -26,6 +26,14 @@ describe(SecureKeys::Infrastructure::Scanning::SarifReport) do
     expect(run['results'].map { |result| result['level'] }).to(eq(%w[error error]))
   end
 
+  # spec/fixtures/sarif/scan.sarif was written by the report before it moved onto Reports::Sarif
+  it('should render byte-for-byte the document recorded before the shared SARIF builder') do
+    SecureKeys::Domain::Scanning::LineRule.new.call(findings:, file_path: 'Sources/C.swift', line_number: 1, line: %(let k = "AKIA#{'C' * 16}"))
+    recorded = File.read(File.expand_path('../../fixtures/sarif/scan.sarif', __dir__)).sub('<VERSION>', SecureKeys::VERSION)
+
+    expect("#{JSON.pretty_generate(report)}\n").to(eq(recorded))
+  end
+
   it('should only carry masked text and a stable fingerprint') do
     expect(JSON.generate(report)).not_to(include("ghp_#{'a' * 36}", "sk_live_#{'b' * 24}"))
     expect(run['results'].first['partialFingerprints']['secureKeys/v1']).to(eq(SecureKeys::Domain::Scanning::Baseline.fingerprint(findings.first)))

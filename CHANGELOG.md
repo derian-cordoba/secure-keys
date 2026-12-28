@@ -5,6 +5,7 @@
 ### Features
 
 - **Every problem `doctor` reports has a stable id.** `doctor --format json` gives each warning and failure an `id`, such as `secrets.missing`, `project.phase_order` or `policy.secrets.forbidden`, and a `subject`, such as the secret's name or the target. Ids never change between releases, while labels may be reworded, so tools can match on them. The README lists every id. The JSON layout keeps `schema_version` 1: the fields are added, none is renamed.
+- **`doctor --format sarif` for GitHub code scanning.** Every warning and failure becomes an alert on the repository's *Security* tab, as leaked credentials from `validate scan` already do. Alerts are keyed by the check's id and subject, so a reworded detail keeps the same alert and a check that passes closes it. Each points at the line to change (the policy's section or exception, the secret in `.secure-keys.yml`, the Xcode project), named from the repository's root, also from a monorepo's subfolder. A rule an exception waives is a suppressed alert with the exception as its justification, and each environment is its own category, so `staging` never closes `production`'s alerts.
 
 ### Changes
 
