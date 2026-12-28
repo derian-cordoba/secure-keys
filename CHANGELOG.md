@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- **Releases are no longer mirrored to GitHub Packages.** The mirror had failed to authenticate since 3.2.1, so its last version there is 3.1.0. Install from RubyGems, or take the `.gem` from the GitHub Release, where its provenance and SBOM attestations are checked with `gh attestation verify`.
+
 ## 3.7.1
 
 ### Bug fixes
