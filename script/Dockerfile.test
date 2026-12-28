@@ -17,8 +17,8 @@ RUN ruby -e 'puts RUBY_VERSION' > .ruby-version && bundle config set --local wit
 
 FROM base AS tests
 
-# The staged-change scanner invokes git at runtime; fiddle loads libffi.
-RUN apk add --no-cache git libffi
+# The staged-change scanner invokes git at runtime; fiddle loads libffi; spec/ci runs scripts with bash.
+RUN apk add --no-cache git libffi bash
 
 COPY --from=dependencies /usr/local/bundle/ /usr/local/bundle/
 COPY --from=dependencies /suite/ /suite/
