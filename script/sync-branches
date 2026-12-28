@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Brings what reached a later branch back into the earlier ones (see AGENTS.md, "Branches and
+# releases"), so a release's version bump and every staging fix or hotfix end up in develop.
+#
+#   script/sync-branches <from>:<to> [<from>:<to>...]
+#
+# For each pair, in a full clone with origin fetched:
+#   - <to> already has <from>: nothing to do.
+#   - <to> is behind <from> and has nothing of its own: fast-forward <to>, to a commit already
+#     tested on a later branch (staging after a promotion: main's merge commit has staging's tree). It
+#     needs a token allowed to bypass the branch's ruleset.
+#   - <from> brings no change in content (only merge commits), and <to> is develop: nothing to do.
+#   - Otherwise: push sync/<from>-to-<to> at <from>, open a pull request into <to> and enable
+#     auto-merge with a merge commit. A conflict leaves it open for a person.
+#
+# GH_TOKEN pushes and opens the pull requests. It must not be GITHUB_TOKEN, whose pushes and pull
+# requests start no workflow, so the required checks would never report.
+set -euo pipefail
+
+[[ $# -gt 0 ]] || {
+  echo "usage: script/sync-branches <from>:<to> [<from>:<to>...]" >&2
+  exit 2
+}
+
+exists() {
+  git ls-remote --exit-code --heads origin "$1" >/dev/null 2>&1
+}
+
+sync_pair() {
+  local from=$1 to=$2 branch number
+  if ! exists "$from" || ! exists "$to"; then
+    echo "· $from → $to: a branch is missing, nothing to do"
+    return 0
+  fi
+  git fetch --quiet origin "$from" "$to"
+
+  # After a promotion staging has main, so develop gets one pull request, from staging, not two
+  if [[ "$from" == main && "$to" == develop ]] && exists staging; then
+    git fetch --quiet origin staging
+    if git merge-base --is-ancestor origin/main origin/staging; then
+      from=staging
+    fi
+  fi
+
+  if git merge-base --is-ancestor "origin/$from" "origin/$to"; then
+    echo "· $from → $to: $to already has $from"
+    return 0
+  fi
+
+  if git merge-base --is-ancestor "origin/$to" "origin/$from"; then
+    git push --quiet origin "refs/remotes/origin/$from:refs/heads/$to"
+    echo "✓ $from → $to: fast-forwarded $to to $(git rev-parse --short "origin/$from")"
+    return 0
+  fi
+
+  if [[ "$to" == develop ]] && git diff --quiet "origin/$to...origin/$from"; then
+    echo "· $from → $to: only merge commits differ, nothing to bring"
+    return 0
+  fi
+
+  branch="sync/$from-to-$to"
+  git push --quiet --force origin "refs/remotes/origin/$from:refs/heads/$branch"
+  number=$(gh pr list --base "$to" --head "$branch" --state open --json number --jq '.[0].number // empty')
+  if [[ -z "$number" ]]; then
+    gh pr create --base "$to" --head "$branch" \
+      --title "chore: sync $from into $to" \
+      --body "Brings what reached \`$from\` back into \`$to\`: a release's version bump, a fix to the release candidate or a hotfix. Opened by \`sync-branches.yml\`; it merges itself with a merge commit once approved and green. On a conflict, merge \`$to\` into \`$branch\` and push." >/dev/null
+    number=$(gh pr list --base "$to" --head "$branch" --state open --json number --jq '.[0].number')
+    echo "✓ $from → $to: opened #$number"
+  else
+    echo "✓ $from → $to: updated #$number"
+  fi
+  gh pr merge "$number" --auto --merge >/dev/null ||
+    echo "::warning::Couldn't enable auto-merge on #$number; merge it with a merge commit, not a squash."
+}
+
+for pair in "$@"; do
+  sync_pair "${pair%%:*}" "${pair#*:}"
+done

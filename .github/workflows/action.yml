@@ -4,6 +4,7 @@ name: Action
 on:
   push:
     branches:
+      - develop
       - main
     paths:
       - action.yml

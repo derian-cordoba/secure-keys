@@ -5,8 +5,9 @@ concurrency:
   group: fixture-smoke-tests-${{ github.ref }}
   cancel-in-progress: true
 
-# Run every Monday and Friday at 09:00 UTC, or on demand.
-# workflow_dispatch lets you target a single fixture or run all of them.
+# Run every Monday and Friday at 09:00 UTC (on the default branch, develop), or on demand.
+# workflow_dispatch lets you target a single fixture or run all of them. rc.yml calls it with `all`
+# for every release candidate.
 on:
   schedule:
     - cron: "0 9 * * 1,5" # Monday and Friday
@@ -31,6 +32,18 @@ on:
           - CentralPolicy
           - PolicyExceptions
           - CentralPolicyApp
+      runs-on:
+        description: "GitHub runner label (leave blank for default)"
+        required: false
+        type: string
+
+  workflow_call:
+    inputs:
+      fixture:
+        description: "Fixture to smoke-test"
+        required: false
+        default: all
+        type: string
       runs-on:
         description: "GitHub runner label (leave blank for default)"
         required: false

@@ -1,4 +1,8 @@
-name: Bump version on release branches
+name: Bump version on release and hotfix branches
+
+# Creating release/vX.Y.Z (cut from develop) or hotfix/vX.Y.Z (cut from main) bumps the version on
+# that branch and opens its pull request: a release into staging, a hotfix into main. See AGENTS.md,
+# "Branches and releases".
 
 concurrency:
   group: release-${{ github.workflow }}-${{ github.ref }}
@@ -15,21 +19,32 @@ on:
         required: true
         type: boolean
 
-# The job pushes and opens its pull request with GH_PAT, so GITHUB_TOKEN only reads
+# The job pushes and opens its pull request with the release GitHub App's token (RELEASE_APP_ID), or
+# GH_PAT until the app exists, so GITHUB_TOKEN only reads. A pull request opened with GITHUB_TOKEN
+# would start no workflow, and its required checks would never report.
 permissions: {}
 
 jobs:
   bump-version:
-    if: contains(github.ref, 'refs/heads/release/')
-    runs-on: ${{ vars.RUNS_ON || 'macos-latest' }}
+    if: startsWith(github.ref, 'refs/heads/release/v') || startsWith(github.ref, 'refs/heads/hotfix/v')
+    # Not ubuntu-latest: setup-ruby has no build of the Ruby in .ruby-version (3.3.6) for Ubuntu 26.04
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
 
     steps:
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app
+        if: vars.RELEASE_APP_ID != ''
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          token: ${{ secrets.GH_PAT }}
 
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
@@ -44,14 +59,22 @@ jobs:
         env:
           REF: ${{ github.ref }}
         run: |
-          version=$(echo "$REF" | sed -E 's|refs/heads/release/v([0-9]+\.[0-9]+\.[0-9]+)|\1|')
-
-          if [ -z "$version" ]; then
-            echo "❌ No version found in branch name"
+          if [[ "$REF" =~ ^refs/heads/(release|hotfix)/v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            kind=${BASH_REMATCH[1]}
+            version=${BASH_REMATCH[2]}
+          else
+            echo "::error::The branch must be release/vX.Y.Z or hotfix/vX.Y.Z, not ${REF#refs/heads/}"
             exit 1
           fi
 
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # A release goes to staging as the next release candidate; a hotfix goes straight to main
+          if [ "$kind" = release ]; then base=staging; else base=main; fi
+
+          {
+            echo "version=$version"
+            echo "kind=$kind"
+            echo "base=$base"
+          } >> "$GITHUB_OUTPUT"
 
       # Exit code 78 ("neutral") is not supported by GitHub Actions and fails the job,
       # so expose the result as an output and skip the remaining steps instead.
@@ -70,30 +93,42 @@ jobs:
             echo "bumped=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # The badge only: `bump --replace-in README.md` would also rewrite every "New in X.Y.Z." note
       - name: Bump version
         if: steps.release.outputs.version != '' && steps.current.outputs.bumped != 'true'
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
-          bundle exec bump set "$VERSION" --no-commit --no-bundle --replace-in README.md
+          set -euo pipefail
+          bundle exec bump set "$VERSION" --no-commit --no-bundle
+          sed -i -E "s|badge/version-[0-9]+\.[0-9]+\.[0-9]+-|badge/version-${VERSION}-|" README.md
+          sed -i -E "s|const VERSION = '[0-9]+\.[0-9]+\.[0-9]+';|const VERSION = '${VERSION}';|" docs/assets/site.js
+          if grep -q '^## Unreleased$' CHANGELOG.md; then
+            sed -i "s/^## Unreleased$/## ${VERSION}/" CHANGELOG.md
+          else
+            echo "::warning::CHANGELOG.md has no '## Unreleased' section; add '## ${VERSION}' by hand"
+          fi
           bundle config set frozen false
           bundle install
           bundle config set frozen true
+          git diff --stat
 
       - uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         if: steps.release.outputs.version != '' && steps.current.outputs.bumped != 'true'
         with:
-          token: ${{ secrets.GH_PAT }}
-          base: ${{ vars.BASE_BRANCH || 'main' }}
+          token: ${{ steps.app.outputs.token || secrets.GH_PAT }}
+          base: ${{ steps.release.outputs.base }}
           branch: ${{ github.head_ref || github.ref_name }}
-          commit-message: "feat(version): Bumped version to v${{ steps.release.outputs.version }}"
+          commit-message: "chore(release): ${{ steps.release.outputs.version }}"
           assignees: ${{ vars.ASSIGNEES || 'derian-cordoba' }}
           reviewers: ${{ vars.REVIEWERS || 'derian-cordoba' }}
-          title: "Bumped version to v${{ steps.release.outputs.version }}"
+          title: "chore(release): ${{ steps.release.outputs.version }}"
           add-paths: |
             README.md
             lib/version.rb
             Gemfile.lock
+            docs/assets/site.js
+            CHANGELOG.md
           body: |
             ### Description
 

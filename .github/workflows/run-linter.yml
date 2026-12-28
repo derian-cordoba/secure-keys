@@ -5,6 +5,7 @@ name: Run linter
 on:
   push:
     branches:
+      - develop
       - main
     paths: &paths
       - "**.rb"
