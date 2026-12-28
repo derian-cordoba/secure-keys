@@ -13,7 +13,7 @@ COPY Gemfile Gemfile.lock secure-keys.gemspec ./
 COPY lib/ ./lib/
 
 # Gemfile reads .ruby-version. Test the image's Ruby, the newest major.
-RUN ruby -e 'puts RUBY_VERSION' > .ruby-version && bundle install
+RUN ruby -e 'puts RUBY_VERSION' > .ruby-version && bundle config set --local without debug && bundle install
 
 FROM base AS tests
 

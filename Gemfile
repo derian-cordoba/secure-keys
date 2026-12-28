@@ -11,6 +11,10 @@ group :development do
   gem 'bump'
   gem 'rspec'
   gem 'rubocop'
-  gem 'ruby-debug-ide'
   gem 'simplecov'
+end
+
+# The IDE debugger. Its native extension doesn't build on Ruby 4.0, so script/test-docker skips it
+group :debug do
+  gem 'ruby-debug-ide'
 end
