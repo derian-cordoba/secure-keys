@@ -104,6 +104,17 @@ describe('secure-keys doctor') do
     expect(log).to(include('✓ apiKey   environment variable APIKEY', 'No .xcodeproj in this folder', 'All checks passed'))
   end
 
+  it('should check the SECURE_KEYS_COMMAND the build phase would run, outside a project') do
+    wrapper = File.join(dir, 'tools', 'sk-wrapper')
+    FileUtils.mkdir_p(File.dirname(wrapper))
+    File.write(wrapper, "#!/bin/sh\nexec #{bin} \"$@\"\n")
+    FileUtils.chmod(0o755, wrapper)
+
+    log, = run(env: ci_env.merge('SECURE_KEYS_COMMAND' => wrapper))
+
+    expect(log).to(include("#{wrapper} is on the build phase's PATH"))
+  end
+
   it('should check a project in the Xcode 27 format') do
     FileUtils.cp_r(File.expand_path('../../../fixtures/xcode27/Sample.xcodeproj', __dir__), dir)
 

@@ -188,6 +188,8 @@ jobs:
           gem install "$GEM_FILE" --install-dir "${INSTALLED}/gems" --bindir "${INSTALLED}/bin" --no-document
           echo "GEM_HOME=${INSTALLED}/gems" >> "$GITHUB_ENV"
           echo "GEM_PATH=${INSTALLED}/gems" >> "$GITHUB_ENV"
+          # On the PATH, as for a user: doctor checks that the build phase's command can be found
+          echo "${INSTALLED}/bin" >> "$GITHUB_PATH"
 
       - name: Check the installed gem
         run: |

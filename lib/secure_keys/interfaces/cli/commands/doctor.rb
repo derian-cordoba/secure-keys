@@ -130,11 +130,17 @@ module SecureKeys
 
         def toolchain_checks(diagnose:, options:, targets:)
           toolchain = container.toolchain
-          command = targets.map(&:command).compact.first || Infrastructure::Generation::BuildPhaseInstaller::DEFAULT_COMMAND
+          command = targets.map(&:command).compact.first || phase_command_variable || Infrastructure::Generation::BuildPhaseInstaller::DEFAULT_COMMAND
           diagnose.toolchain(
             resolution: toolchain.resolve(command:, ci_mode: settings(options).ci?),
             swift_version: toolchain.swift_version
           )
+        end
+
+        # Without a target to read it from, the SECURE_KEYS_COMMAND the build phase would run, as CI templates export it
+        def phase_command_variable
+          value = @context.env['SECURE_KEYS_COMMAND'].to_s.strip
+          value.empty? ? nil : value
         end
 
         # What was checked, for both formats. A secret manager has no identifier: its label names it.
