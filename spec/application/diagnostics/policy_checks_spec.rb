@@ -27,6 +27,12 @@ describe(SecureKeys::Application::Diagnostics::PolicyChecks) do
     expect(checks.last.fix).to(have_attributes(kind: :policy_redaction, details: { level: 'strict', target: 'App' }))
   end
 
+  it('should give each broken rule its rule id, and the target as the subject') do
+    checks = described_class.new.call(policy:, facts: { nil => facts(backend: 'environment', ci: true), 'App' => facts(redaction: :redacted) })
+
+    expect(checks.map { |check| [check.id, check.subject] }).to(eq([['policy.sources.ci', nil], ['policy.generation.redaction', 'App']]))
+  end
+
   describe('with exceptions') do
     def exception(ticket, expires, **fields)
       { 'rule' => 'secrets.forbidden', 'reason' => 'Moving it to the backend', 'ticket' => ticket, 'owner' => 'payments', 'expires' => expires }.merge(fields)
@@ -47,6 +53,7 @@ describe(SecureKeys::Application::Diagnostics::PolicyChecks) do
         eq([[:warn, 'secrets', 'waived by SEC-1 (payments, until 2027-03-31) for legacyKey (Moving it to the backend)']])
       )
       expect(checks.first.fix).to(have_attributes(kind: :policy_exception, details: { ticket: 'SEC-1', expires: '2027-03-31', rule: 'secrets.forbidden' }))
+      expect(checks.first.id).to(eq('policy.secrets.forbidden'))
     end
 
     it('should name only what an exception waives, next to the failure of the rest') do
@@ -84,6 +91,9 @@ describe(SecureKeys::Application::Diagnostics::PolicyChecks) do
         )
       )
       expect(checks.last.fix.kind).to(eq(:policy_exception_expired))
+      expect(checks.drop(1).map { |check| [check.id, check.subject] }).to(
+        eq([%w[policy.exception_expiring SEC-1], %w[policy.exception_expiring SEC-2], %w[policy.exception_expired SEC-3]])
+      )
     end
 
     it('should fail what an expired exception no longer covers') do
@@ -109,6 +119,7 @@ describe(SecureKeys::Application::Diagnostics::PolicyChecks) do
 
       stale = base_check(extending, Time.utc(2027, 1, 2))
       expect([stale.status, stale.detail, stale.fix.kind]).to(eq([:warn, 'pulled 8 days ago: it may have changed since', :policy_pull]))
+      expect([stale.id, stale.subject]).to(eq(%w[policy.central_stale https://security.example.com/base.yml]))
     end
 
     it('should not warn about a pinned copy, which cannot change') do
@@ -119,6 +130,6 @@ describe(SecureKeys::Application::Diagnostics::PolicyChecks) do
   it('should fail an invalid policy file') do
     check = described_class.new.invalid(message: '.secure-keys-policy.yml: version: must be 1').first
 
-    expect([check.status, check.label, check.fix.kind]).to(eq([:fail, 'Policy file', :policy_file]))
+    expect([check.status, check.label, check.fix.kind, check.id]).to(eq([:fail, 'Policy file', :policy_file, 'policy.file_invalid']))
   end
 end

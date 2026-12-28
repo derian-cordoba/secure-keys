@@ -191,6 +191,44 @@ expect_refusal "extends.url: builds read only the pulled copy, never the network
   "${secure_keys[@]}" source --env staging --redacted --output Generated.swift
 
 echo
+echo "Every problem doctor reports has a stable id"
+
+# expect_ids "<title>" "<status id subject>..." : runs doctor --format json twice in $copy and
+# checks that each expected problem is there, that every warning and failure has an id, and
+# that both runs report the same problems (what code scanning tracks them by)
+expect_ids() {
+  local title=$1 first second
+  shift
+  first=$(cd "$copy" && "${secure_keys[@]}" doctor --target EnterpriseApp --env staging --format json 2>/dev/null)
+  second=$(cd "$copy" && "${secure_keys[@]}" doctor --target EnterpriseApp --env staging --format json 2>/dev/null)
+  if ruby -rjson -e '
+    problems = ->(json) { JSON.parse(json).fetch("checks").reject { |check| %w[pass skip].include?(check["status"]) } }
+    first, second = problems.(ARGV[0]), problems.(ARGV[1])
+    keys = ->(checks) { checks.map { |check| check.values_at("status", "id", "subject").join(" ").strip } }
+    missing = ARGV.drop(2) - keys.(first)
+    abort("missing: #{missing.join(", ")}\nreported: #{keys.(first).join(", ")}") unless missing.empty?
+    abort("without an id: #{first.select { |check| check["id"].nil? }.map { |check| check["label"] }.join(", ")}") if first.any? { |check| check["id"].nil? }
+    abort("the second run reported other ids") unless keys.(first) == keys.(second)
+  ' "$first" "$second" "$@"; then
+    printf '  ✓ %s\n      %s\n' "$title" "$(printf '%s; ' "$@" | sed 's/; $//')"
+  else
+    printf '  ✗ %s\n' "$title"
+    failures=$((failures + 1))
+  fi
+}
+
+copy=$(fresh_copy)
+sed -i.bak 's/      - sentryDsn/      - sentryDsn\n      - stripeSecretKey/' "$copy/.secure-keys.yml"
+printf '\nanalytics:\n  enabled: true\n' >>"$copy/.secure-keys.yml"
+expect_ids "a broken rule is policy.<rule id>, a missing secret names the secret" \
+  "fail policy.secrets.forbidden" "fail policy.analytics.mode" "fail secrets.missing stripeSecretKey"
+
+central_copy "$(exception secrets.forbidden "$(in_days 7)" stripeSecretKey)"
+sed -i.bak 's/      - sentryDsn/      - sentryDsn\n      - stripeSecretKey/' "$copy/.secure-keys.yml"
+expect_ids "a waived rule keeps its id, as a warning, and an exception about to expire names its ticket" \
+  "warn policy.secrets.forbidden" "warn policy.exception_expiring SEC-1234"
+
+echo
 echo "The committed setup follows every rule"
 
 copy=$(fresh_copy)

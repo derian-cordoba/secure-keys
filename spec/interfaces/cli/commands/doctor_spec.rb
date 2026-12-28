@@ -80,6 +80,7 @@ describe('secure-keys doctor') do
 
       expect(code).to(eq(1))
       expect(missing).to(include('status' => 'fail', 'fix' => { 'kind' => 'export_variable', 'details' => { 'variable' => 'MAPSKEY' }, 'text' => 'Export MAPSKEY in the CI job' }))
+      expect(missing).to(include('id' => 'secrets.missing', 'subject' => 'mapsKey'))
       expect(stdout).not_to(include('api-value-123'))
     end
 

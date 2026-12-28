@@ -15,6 +15,14 @@ module SecureKeys
         SECRETS = 'Secrets'.freeze
         POLICY = 'Policy'.freeze
 
+        # Stable ids of the problems these checks find (see Domain::Diagnostics::Check)
+        NAME_LIST = 'secrets.name_list'.freeze
+        INVALID_NAMES = 'secrets.invalid_names'.freeze
+        IDENTIFIER_LISTED = 'secrets.identifier_listed'.freeze
+        MISSING = 'secrets.missing'.freeze
+        SERVER_ONLY = 'secrets.server_only'.freeze
+        LIVE_CREDENTIAL = 'secrets.live_credential'.freeze
+
         # The fix for a secret a secret manager doesn't have; a command source gets :check_secret_command
         EXTERNAL_FIXES = { '1password' => :check_onepassword_item, 'aws' => :check_aws_secret, 'vault' => :check_vault_secret }.freeze
 
@@ -32,7 +40,7 @@ module SecureKeys
         def call(request:)
           names = names(request:)
         rescue Domain::SecretUnavailable => e
-          [Check.new(group: SECRETS, status: :fail, label: 'Name list', detail: e.message, fix: add_names(request:))]
+          [Check.new(group: SECRETS, status: :fail, label: 'Name list', detail: e.message, fix: add_names(request:), id: NAME_LIST, subject: request.identifier)]
         else
           names.empty? ? [missing_names(request:)] : checks(names:, request:)
         end
@@ -76,7 +84,7 @@ module SecureKeys
 
         def missing_names(request:)
           detail = request.ci ? "No secret names in #{request.identifier}" : "No name list in the Keychain under '#{request.identifier}'"
-          Check.new(group: SECRETS, status: :fail, label: 'Name list', detail:, fix: add_names(request:))
+          Check.new(group: SECRETS, status: :fail, label: 'Name list', detail:, fix: add_names(request:), id: NAME_LIST, subject: request.identifier)
         end
 
         def add_names(request:)
@@ -93,7 +101,7 @@ module SecureKeys
           @name_validator.validate_names!(names.map { |name| Domain::SecretName.new(value: name).swift_name })
           nil
         rescue Domain::InvalidSecretName => e
-          Check.new(group: SECRETS, status: :fail, label: 'Secret names', detail: e.message, fix: Fix.new(kind: :rename_secrets))
+          Check.new(group: SECRETS, status: :fail, label: 'Secret names', detail: e.message, fix: Fix.new(kind: :rename_secrets), id: INVALID_NAMES)
         end
 
         # Left behind by a manual edit (or secure-keys 2.1.0 before the fix): the list entry
@@ -106,7 +114,9 @@ module SecureKeys
             status: :fail,
             label: request.identifier,
             detail: 'is the identifier, not a secret: its entry holds the name list',
-            fix: Fix.new(kind: :recreate_name_list, details: scope(request))
+            fix: Fix.new(kind: :recreate_name_list, details: scope(request)),
+            id: IDENTIFIER_LISTED,
+            subject: request.identifier
           )
         end
 
@@ -122,7 +132,9 @@ module SecureKeys
               fix: Fix.new(
                 kind: EXTERNAL_FIXES.fetch(request.backend, :check_secret_command),
                 details: { environment: request.environment }
-              )
+              ),
+              id: MISSING,
+              subject: name
             )
           elsif request.ci
             Check.new(
@@ -130,7 +142,9 @@ module SecureKeys
               status: :fail,
               label: name,
               detail: "missing (tried #{location.tried.join(', ')})",
-              fix: Fix.new(kind: :export_variable, details: { variable: location.tried[1] || location.tried.first })
+              fix: Fix.new(kind: :export_variable, details: { variable: location.tried[1] || location.tried.first }),
+              id: MISSING,
+              subject: name
             )
           else
             Check.new(
@@ -138,7 +152,9 @@ module SecureKeys
               status: :fail,
               label: name,
               detail: 'missing from the Keychain',
-              fix: Fix.new(kind: :add_keychain_secret, details: scope(request).merge(name:))
+              fix: Fix.new(kind: :add_keychain_secret, details: scope(request).merge(name:)),
+              id: MISSING,
+              subject: name
             )
           end
         end
@@ -156,7 +172,8 @@ module SecureKeys
             status: :fail,
             label: 'Server-only keys would be embedded',
             detail: blocked.join(', '),
-            fix: Fix.new(kind: :remove_server_only)
+            fix: Fix.new(kind: :remove_server_only),
+            id: SERVER_ONLY
           )
         end
 
@@ -174,7 +191,8 @@ module SecureKeys
               group: POLICY,
               status: :warn,
               label: 'Live production credentials will be embedded (--allow-production)',
-              detail: flagged.join(', ')
+              detail: flagged.join(', '),
+              id: LIVE_CREDENTIAL
             )
           else
             Check.new(
@@ -182,7 +200,8 @@ module SecureKeys
               status: :fail,
               label: 'Values look like live production credentials',
               detail: flagged.join(', '),
-              fix: Fix.new(kind: :keep_on_server)
+              fix: Fix.new(kind: :keep_on_server),
+              id: LIVE_CREDENTIAL
             )
           end
         end

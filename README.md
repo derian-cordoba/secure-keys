@@ -1756,10 +1756,11 @@ jq -r '.checks[] | select(.status == "fail") | "\(.label): \(.fix.text)"' doctor
   "ok": false,
   "summary": { "passed": 4, "warnings": 0, "failures": 1, "skipped": 1 },
   "checks": [
-    { "group": "Secrets", "status": "pass", "label": "apiKey", "detail": "environment variable APIKEY", "fix": null },
+    { "group": "Secrets", "status": "pass", "label": "apiKey", "detail": "environment variable APIKEY", "fix": null, "id": null, "subject": null },
     {
       "group": "Secrets", "status": "fail", "label": "mapsKey", "detail": "missing (tried mapsKey, MAPSKEY, SECURE_KEYS_MAPSKEY)",
-      "fix": { "kind": "export_variable", "details": { "variable": "MAPSKEY" }, "text": "Export MAPSKEY in the CI job" }
+      "fix": { "kind": "export_variable", "details": { "variable": "MAPSKEY" }, "text": "Export MAPSKEY in the CI job" },
+      "id": "secrets.missing", "subject": "mapsKey"
     }
   ]
 }
@@ -1772,7 +1773,43 @@ jq -r '.checks[] | select(.status == "fail") | "\(.label): \(.fix.text)"' doctor
 | `context` | What was checked: the `environment` from `.secure-keys.yml` (or `null`), the `source` (`keychain`, `environment`, `command`, `1password`, `aws`, `vault`), the Keychain `identifier` or CI name list, a secret manager's `label`, and whether it read environment variables (`ci`) |
 | `ok` | `false` when a check failed. Warnings don't change it, as they don't change the exit status |
 | `summary` | How many checks `passed`, gave `warnings`, are `failures` and were `skipped` |
-| `checks` | Every check, in the text report's order: `group`, `status` (`pass`, `warn`, `fail`, `skip`), `label`, `detail` and `fix`. `fix` is `null` for a pass; otherwise it has a `kind` and `details` for tools, and the `text` that the text report prints |
+| `checks` | Every check, in the text report's order: `group`, `status` (`pass`, `warn`, `fail`, `skip`), `label`, `detail`, `fix`, `id` and `subject`. `fix` is `null` for a pass; otherwise it has a `kind` and `details` for tools, and the `text` that the text report prints |
+| `checks[].id` | For a warning or a failure, what kind of problem it is, such as `secrets.missing`. Ids never change between releases, while labels may be reworded: match on the id. `null` for a pass or a skip |
+| `checks[].subject` | What the problem is about, when the id alone doesn't say: a secret's name, a target, a ticket. `id` and `subject` together name one problem across runs |
+
+Every id `doctor` reports:
+
+| Id | Status | Subject |
+|---|---|---|
+| `secrets.name_list` | fail: no name list, or it can't be read | the identifier |
+| `secrets.invalid_names` | fail: names that aren't valid Swift identifiers | |
+| `secrets.identifier_listed` | fail: the identifier is listed as a secret | the identifier |
+| `secrets.missing` | fail: a secret the source doesn't have | the secret's name |
+| `secrets.server_only` | fail: `server_only` names would be embedded | |
+| `secrets.live_credential` | fail: values look like live production credentials (warn with `--allow-production`) | |
+| `configuration.env_file_skipped` | warn: a `.env` found but not loaded | the file |
+| `configuration.analytics_salt` | fail: analytics is on and there's no salt | |
+| `project.unreadable` | fail: the Xcode project can't be read | |
+| `project.phase_missing` | fail: no target has the build phase, or a target lacks it | the project, or the target |
+| `project.phase_order` | fail: the phase doesn't run first | the target |
+| `project.phase_outdated` | warn: a phase from 3.4 or earlier | the target |
+| `project.output_not_compiled` | fail: the generated file isn't in Compile Sources | the target |
+| `project.output_not_ignored` | fail: the generated file isn't git-ignored | the target |
+| `project.sandbox_input_missing` | fail: the phase doesn't list the policy files as inputs | the target |
+| `project.sandboxing` | warn: the script sandbox can block the Keychain or a secret manager | the target |
+| `project.environments_undefined` | fail: `SECURE_KEYS_ENV` names environments missing from `.secure-keys.yml` | the target |
+| `toolchain.command_not_on_phase_path` | fail: the command is on your shell's `PATH`, not the phase's | the command |
+| `toolchain.command_not_found` | fail: the command isn't installed | the command |
+| `toolchain.ruby_version` | fail: the command runs on a Ruby older than 3.3 | the command |
+| `toolchain.swift_version` | warn: Swift older than 6.1 | |
+| `rotation.overdue` | fail: a value older than its maximum age | the secret's name |
+| `rotation.due_soon` | warn: a value close to its maximum age | the secret's name |
+| `rotation.unknown_age` | fail: the policy requires a change date the source doesn't keep | the secret's name |
+| `policy.file_invalid` | fail: the organization policy can't be read | |
+| `policy.<rule id>` | fail: a broken rule, such as `policy.secrets.forbidden` (see [rule ids](#exceptions)); warn when an exception waives it | the target, for a target's build settings |
+| `policy.central_stale` | warn: the pulled copy of the central policy is more than 7 days old | the central policy |
+| `policy.exception_expiring` | warn: an exception ends within 14 days | the ticket |
+| `policy.exception_expired` | warn: an expired exception is still in the file | the ticket |
 
 | Symptom | Fix |
 |---|---|
