@@ -9,7 +9,7 @@ Instructions for coding agents working in this repository. For user-facing docum
 - **Build-phase mode (default since 2.0).** `secure-keys source install --target App` adds an Xcode Run Script phase. On every build, `secure-keys source` reads secret names and values from macOS Keychain (local) or environment variables (CI), encrypts each value with its own AES-256-GCM key, and writes a git-ignored `.secure-keys/Generated/SecureKeys.swift` that is compiled into the app. When nothing changed, the file is left untouched so Xcode doesn't recompile it. `source uninstall --target App [--clean]` reverses `install`.
 - **Setup helpers.** `secure-keys keys add|list|remove` manages Keychain secrets in the layout `source` reads (values only from a hidden prompt or stdin). `secure-keys doctor` checks secrets, the Xcode integration and the toolchain without building, and exits 1 on a failed check.
 - **XCFramework mode was removed in 3.0.** Only `source install` still unlinks an old `SecureKeys.xcframework`, to help people migrate.
-- **Validation.** `secure-keys validate scan` (credential patterns) and `validate lint` (secrets passed to print/logging calls in Swift and Objective-C), plus a Ruby API.
+- **Validation.** `secure-keys validate scan` (credential patterns), `validate lint` (secrets passed to print/logging calls in Swift and Objective-C) and `validate binary` (a built app audited for values, whole keys, the salt and configuration files), plus a Ruby API.
 - **`swift/SecureKeysMacros`.** An optional, separate SwiftPM package (`@Redacted`, `@Sensitive`, `#obfuscated`). It is not shipped in the gem.
 
 ## Repository layout
@@ -20,7 +20,7 @@ lib/secure_keys/                The implementation, in layers; each folder has i
                                 dependencies point inward (domain <- application <- infrastructure/interfaces):
   domain/                       SecureKeys::Domain — value objects and rules, no I/O: secrets (EncryptedSecret,
                                 SecretLocation), environments, policy (the organization policy and its rules),
-                                rotation (Duration, Settings, Schedule, Status),
+                                rotation (Duration, Settings, Schedule, Status), binary_audit (Needle, Finding, BundledFileRule),
                                 scanning (rules, findings, baseline),
                                 secret_policy (patterns, entropy, ValidateSecret), diagnostics (Check, Fix), errors
   application/                  SecureKeys::Application — use cases, no I/O: GenerateSource, ManageKeychainSecrets,
@@ -60,6 +60,10 @@ fixtures/ScanningApp            scripts/scan-check (make scan-check) plants leak
                                 baseline, SARIF and the pre-commit hook; fake credentials are built at runtime, never committed
 fixtures/SecretManagers         command, 1password, aws and vault against local stand-ins (scripts/fake-cloud, fake-bin/op);
                                 make managers-check. These two run on Linux in fixture-smoke-tests.yml
+fixtures/ShippedApp             scripts/binary-check (make binary-check): builds an app with swiftc, checks that validate binary
+                                passes it, then plants each leak (values, a whole key, the salt, config files); a Mac, no Xcode.
+                                scripts/ios-check (make ios-check, full Xcode): SwiftUIApp's .app, .xcarchive, .ipa and an
+                                .xcframework, each audited clean, then with a leak; both smoke-tested
 fixtures/AccessAnalytics        analytics: generates for Debug and Release, compiles App/main.swift with swiftc, checks the events
                                 and the stripped binary (make analytics-check; a Mac, no Xcode project)
 fixtures/RedactedModels         a SwiftPM package using swift/SecureKeysMacros; make redaction-check (a Mac with Swift 6)

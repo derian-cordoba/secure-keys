@@ -1,0 +1,163 @@
+#!/usr/bin/env bash
+# Builds App/main.swift into ShippedApp.app with the secrets secure-keys generates, the way Xcode
+# would for Release (-O, stripped), and audits it with `secure-keys validate binary`:
+#
+#   clean      the app secure-keys built holds no value, whole key or salt, and passes
+#   leaks      each leak planted in a copy of the app is found, naming the secret, never the value
+#   options    --no-values reads no secret, --generated names the file that built the app
+#
+# The values and the salt are random, passed as environment variables the way CI passes them,
+# and live only in a temporary folder. Needs a Mac with swiftc (Command Line Tools are enough).
+#
+#   scripts/binary-check
+#
+# SECURE_KEYS runs secure-keys (e.g. SECURE_KEYS="bundle exec secure-keys").
+set -uo pipefail
+
+fixture=$(cd "$(dirname "$0")/.." && pwd)
+read -r -a secure_keys <<<"${SECURE_KEYS:-secure-keys}"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+failures=0
+
+if ! xcrun --find swiftc >/dev/null 2>&1; then
+  echo "swiftc wasn't found: install the Command Line Tools (xcode-select --install)"
+  exit 1
+fi
+
+random() { ruby -rsecurerandom -e "print SecureRandom.hex($1)"; }
+SECURE_KEYS_ANALYTICS_SALT=$(random 32)
+apiKey="api-$(random 12)"
+mapsKey="maps-$(random 12)"
+pin=1234
+export SECURE_KEYS_ANALYTICS_SALT apiKey mapsKey pin
+export SECURE_KEYS_CI=true
+unset SECURE_KEYS_ENV_FILE SECURE_KEYS_IDENTIFIER
+
+cp "$fixture/.secure-keys.yml" "$work/"
+cp -R "$fixture/App" "$work/App"
+
+sk() {
+  (cd "$work" && "${secure_keys[@]}" "$@")
+}
+
+pass() {
+  printf '  ✓ %s\n' "$1"
+  [[ -n "${2:-}" ]] && printf '      %s\n' "$2"
+  return 0
+}
+
+fail() {
+  printf '  ✗ %s\n%s\n' "$1" "$2"
+  failures=$((failures + 1))
+}
+
+# leaked <output>: the values or the salt, if the report printed any
+leaked() {
+  grep -F -e "$apiKey" -e "$mapsKey" -e "$SECURE_KEYS_ANALYTICS_SALT" <<<"$1"
+}
+
+# fresh_app: a copy of the clean build, to plant one leak in
+fresh_app() {
+  rm -rf "$work/Planted.app"
+  cp -R "$work/ShippedApp.app" "$work/Planted.app"
+}
+
+# expect_finding "<title>" "<expected line>": audits Planted.app, which must fail with that line
+expect_finding() {
+  local title=$1 expected=$2 output status
+  output=$(sk validate binary Planted.app --env production 2>&1)
+  status=$?
+  if [[ $status -eq 1 && "$output" == *"$expected"* ]] && ! leaked "$output" >/dev/null; then
+    pass "$title" "$expected"
+  else
+    fail "$title (exit $status; expected \"$expected\", and no value)" "$output"
+  fi
+}
+
+echo "Building ShippedApp.app for Release"
+if ! output=$(sk source --env production --configuration Release --output Generated/SecureKeys.swift 2>&1); then
+  fail "secure-keys source" "$output"
+  exit 1
+fi
+mkdir -p "$work/ShippedApp.app"
+if ! output=$(cd "$work" && xcrun --sdk macosx swiftc -O -parse-as-library Generated/SecureKeys.swift App/main.swift -o ShippedApp.app/ShippedApp 2>&1); then
+  fail "swiftc" "$output"
+  exit 1
+fi
+strip "$work/ShippedApp.app/ShippedApp"
+printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleName</key><string>ShippedApp</string></dict></plist>\n' >"$work/ShippedApp.app/Info.plist"
+pass "built with the generated file, -O and stripped" "$("$work/ShippedApp.app/ShippedApp")"
+
+echo
+echo "The app secure-keys built"
+output=$(sk validate binary ShippedApp.app --env production --generated Generated/SecureKeys.swift 2>&1)
+status=$?
+if [[ $status -eq 0 && "$output" == *"Nothing that must not ship was found."* && "$output" == *"Too short to look for"*"pin"* ]]; then
+  pass "holds no value, whole AES key or salt, and passes" "Too short to look for (under 8 bytes, they match by chance): pin"
+else
+  fail "the clean build passes (exit $status)" "$output"
+fi
+
+echo
+echo "Each leak, planted in a copy of the app"
+cd "$work" || exit 1
+mkdir -p .secure-keys/Generated && cp Generated/SecureKeys.swift .secure-keys/Generated/
+
+fresh_app
+printf '<plist><dict><key>APIKey</key><string>%s</string></dict></plist>' "$apiKey" >Planted.app/Config.plist
+expect_finding "B1: a value pasted into a plist (an .xcconfig setting)" "✗ the value of apiKey (UTF-8): Planted.app/Config.plist+0x"
+
+fresh_app
+mkdir -p Planted.app/en.lproj
+printf '%s' "\"maps\" = \"$mapsKey\";" | iconv -t UTF-16LE >Planted.app/en.lproj/Localizable.strings
+expect_finding "B1: a value in a UTF-16 .strings file" "✗ the value of mapsKey (UTF-16LE): Planted.app/en.lproj/Localizable.strings+0x"
+
+fresh_app
+printf '{"token":"%s"}' "$(printf '%s' "$apiKey" | base64)" >Planted.app/config.json
+expect_finding "B1: a value Base64-encoded in a resource" "✗ the value of apiKey (Base64): Planted.app/config.json+0x"
+
+fresh_app
+ruby -e '
+  shares = File.read(".secure-keys/Generated/SecureKeys.swift").scan(/_sk0([ab]): \[UInt8\] = \[([^\]]*)\]/).to_h
+  key = shares["a"].scan(/0x(\h\h)/).flatten.map(&:hex).zip(shares["b"].scan(/0x(\h\h)/).flatten.map(&:hex)).map { |a, b| a ^ b }
+  File.binwrite("Planted.app/ShippedApp", File.binread("Planted.app/ShippedApp") + key.pack("C*"))
+'
+expect_finding "B2: a whole AES key, in one piece" "✗ the whole AES key of apiKey: Planted.app/ShippedApp+0x"
+
+fresh_app
+printf 'salt=%s\n' "$SECURE_KEYS_ANALYTICS_SALT" >Planted.app/settings.txt
+expect_finding "B3: the analytics salt" "✗ the analytics salt (UTF-8): Planted.app/settings.txt+0x"
+
+for file in .env .secure-keys.yml Release.xcconfig; do
+  fresh_app
+  printf 'x' >"Planted.app/$file"
+  expect_finding "B4: $file copied into the bundle" "✗ a configuration file that must not ship: Planted.app/$file"
+done
+
+echo
+echo "Options"
+fresh_app
+printf '%s' "$apiKey" >Planted.app/Config.plist
+output=$(sk validate binary Planted.app --no-values 2>&1)
+if [[ $? -eq 0 && "$output" == *"B1 (values): --no-values"* && "$output" == *"B3 (analytics salt): --no-values"* ]]; then
+  pass "--no-values reads no secret, and says which checks didn't run" "B1 (values): --no-values"
+else
+  fail "--no-values reads no secret" "$output"
+fi
+rm -rf .secure-keys
+fresh_app
+output=$(sk validate binary Planted.app --env production 2>&1)
+if [[ "$output" == *"B2 (AES keys): no generated file at .secure-keys/Generated/SecureKeys.swift"* ]]; then
+  pass "without the generated file, the key check is reported as not run, never as passed"
+else
+  fail "a missing generated file is reported" "$output"
+fi
+
+echo
+if ((failures == 0)); then
+  echo "The shipped app holds nothing secure-keys keeps out of it, and every planted leak was found."
+else
+  echo "$failures check(s) failed."
+  exit 1
+fi

@@ -1,0 +1,181 @@
+#!/usr/bin/env bash
+# Builds every artifact an iOS team ships or keeps from fixtures/SwiftUIApp+Backend, the way CI
+# does, with the build phase reading three random secrets, and audits each with
+# `secure-keys validate binary`:
+#
+#   artifacts  the device and simulator .app, the .xcarchive, the .ipa made from it, and an
+#              .xcframework built from the generated file; each passes
+#   leaks      a leak planted in the .ipa, the .xcarchive and the .xcframework is found, inside
+#              the archive, naming the secret, never the value
+#
+# Needs full Xcode with the iOS SDKs; nothing is signed (CODE_SIGNING_ALLOWED=NO).
+#
+#   scripts/ios-check
+#
+# SECURE_KEYS runs secure-keys (e.g. SECURE_KEYS="bundle exec secure-keys"); the build phase runs
+# SECURE_KEYS_COMMAND, which defaults to the same.
+set -uo pipefail
+
+fixture=$(cd "$(dirname "$0")/.." && pwd)
+repo=$(cd "$fixture/../.." && pwd)
+read -r -a secure_keys <<<"${SECURE_KEYS:-secure-keys}"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+failures=0
+
+if ! xcrun --sdk iphoneos --show-sdk-path >/dev/null 2>&1; then
+  echo "The iOS SDK wasn't found: this needs full Xcode (xcode-select -s /Applications/Xcode.app)"
+  exit 1
+fi
+
+random() { ruby -rsecurerandom -e "print SecureRandom.hex($1)"; }
+superSecret="super-$(random 12)"
+firebaseApiKey="firebase-$(random 12)"
+stripeApiKey="stripe-$(random 12)"
+export superSecret firebaseApiKey stripeApiKey
+export SECURE_KEYS_IDENTIFIER=superSecret,firebaseApiKey,stripeApiKey SECURE_KEYS_CI=true
+export SECURE_KEYS_COMMAND="${SECURE_KEYS_COMMAND:-${SECURE_KEYS:-secure-keys}}"
+unset SECURE_KEYS_ENV_FILE SECURE_KEYS_ENV
+
+project="$work/client"
+cp -R "$repo/fixtures/SwiftUIApp+Backend/client/." "$project/"
+rm -rf "$project/.secure-keys"
+artifacts="$work/artifacts"
+generated="$project/.secure-keys/Generated/SecureKeys.swift"
+mkdir -p "$artifacts"
+
+pass() {
+  printf '  ✓ %s\n' "$1"
+  [[ -n "${2:-}" ]] && printf '      %s\n' "$2"
+  return 0
+}
+
+fail() {
+  printf '  ✗ %s\n%s\n' "$1" "$2"
+  failures=$((failures + 1))
+}
+
+leaked() {
+  grep -F -e "$superSecret" -e "$firebaseApiKey" -e "$stripeApiKey" <<<"$1"
+}
+
+# audit <path> [options]: validate binary, run from the artifact's folder so the report names it
+# alone, with the generated file that built it
+audit() {
+  (cd "$(dirname "$1")" && "${secure_keys[@]}" validate binary "$(basename "$1")" --generated "$generated" "${@:2}" 2>&1)
+}
+
+# expect_clean "<title>" <path>
+expect_clean() {
+  local title=$1 output status
+  output=$(audit "$2")
+  status=$?
+  if [[ $status -eq 0 && "$output" == *"Nothing that must not ship was found."* ]]; then
+    pass "$title" "$(head -1 <<<"$output" | sed 's/^secure-keys validate binary: //')"
+  else
+    fail "$title passes (exit $status)" "$output"
+  fi
+}
+
+# expect_finding "<title>" <path> "<expected line>"
+expect_finding() {
+  local title=$1 output status
+  output=$(audit "$2")
+  status=$?
+  if [[ $status -eq 1 && "$output" == *"$3"* ]] && ! leaked "$output" >/dev/null; then
+    pass "$title" "$3"
+  else
+    fail "$title (exit $status; expected \"$3\", and no value)" "$output"
+  fi
+}
+
+# build <log> <xcodebuild arguments...>
+build() {
+  local log=$1
+  shift
+  if ! (cd "$project" && xcodebuild -project SwiftUIApp.xcodeproj -scheme SwiftUIApp -configuration Release \
+    CODE_SIGNING_ALLOWED=NO "$@") >"$work/$log.log" 2>&1; then
+    fail "xcodebuild $log" "$(tail -30 "$work/$log.log")"
+    exit 1
+  fi
+}
+
+echo "Building SwiftUIApp for Release, unsigned"
+build device -sdk iphoneos -derivedDataPath "$work/build" build
+build simulator -sdk iphonesimulator -derivedDataPath "$work/build" build
+build archive -destination 'generic/platform=iOS' -derivedDataPath "$work/build" -archivePath "$artifacts/SwiftUIApp.xcarchive" archive
+cp -R "$work/build/Build/Products/Release-iphoneos/SwiftUIApp.app" "$artifacts/SwiftUIApp.app"
+cp -R "$work/build/Build/Products/Release-iphonesimulator/SwiftUIApp.app" "$artifacts/SwiftUIApp-Simulator.app"
+
+# What -exportArchive produces, without signing: the archive's app in Payload/, zipped
+mkdir -p "$work/ipa/Payload"
+cp -R "$artifacts/SwiftUIApp.xcarchive/Products/Applications/SwiftUIApp.app" "$work/ipa/Payload/"
+(cd "$work/ipa" && zip -qry "$artifacts/SwiftUIApp.ipa" Payload)
+
+# An SDK that embeds the same secrets: the generated file as a static library, for device and
+# simulator, in one .xcframework
+for sdk in iphoneos iphonesimulator; do
+  case $sdk in
+    iphoneos) target=arm64-apple-ios17.0 ;;
+    iphonesimulator) target=arm64-apple-ios17.0-simulator ;;
+  esac
+  mkdir -p "$work/lib-$sdk"
+  if ! output=$(cd "$work/lib-$sdk" && xcrun --sdk "$sdk" swiftc -O -parse-as-library -emit-library -static -module-name SecureKeysKit \
+    -target "$target" "$generated" -o libSecureKeysKit.a 2>&1); then
+    fail "swiftc for $sdk" "$output"
+    exit 1
+  fi
+done
+if ! output=$(xcodebuild -create-xcframework -library "$work/lib-iphoneos/libSecureKeysKit.a" \
+  -library "$work/lib-iphonesimulator/libSecureKeysKit.a" -output "$artifacts/SecureKeysKit.xcframework" 2>&1); then
+  fail "xcodebuild -create-xcframework" "$output"
+  exit 1
+fi
+pass "built the .app (device and simulator), .xcarchive, .ipa and .xcframework" "SwiftUIApp.app SwiftUIApp-Simulator.app SwiftUIApp.xcarchive SwiftUIApp.ipa SecureKeysKit.xcframework"
+
+echo
+echo "Each artifact, as built"
+expect_clean "the device .app" "$artifacts/SwiftUIApp.app"
+expect_clean "the simulator .app" "$artifacts/SwiftUIApp-Simulator.app"
+expect_clean "the .xcarchive (dSYMs left out: they never ship)" "$artifacts/SwiftUIApp.xcarchive"
+# file_count <audit output>: the number in "(N files)"
+file_count() { sed -n '1s/.*(\([0-9]*\) files*)$/\1/p' <<<"$1"; }
+without=$(file_count "$(audit "$artifacts/SwiftUIApp.xcarchive")")
+output=$(audit "$artifacts/SwiftUIApp.xcarchive" --include-dsyms)
+status=$?
+if [[ $status -eq 0 && "$output" == *"Nothing that must not ship was found."* && $(file_count "$output") -gt $without ]]; then
+  pass "the .xcarchive with --include-dsyms reads its dSYMs too" "$(head -1 <<<"$output" | sed 's/^secure-keys validate binary: //')"
+else
+  fail "the .xcarchive with its dSYMs (exit $status, $without files without them)" "$output"
+fi
+expect_clean "the .ipa, unzipped into a private folder" "$artifacts/SwiftUIApp.ipa"
+expect_clean "the .xcframework" "$artifacts/SecureKeysKit.xcframework"
+
+echo
+echo "A leak planted in each"
+rm -rf "$work/ipa" && mkdir -p "$work/ipa"
+(cd "$work/ipa" && unzip -q "$artifacts/SwiftUIApp.ipa")
+printf 'STRIPE=%s\n' "$stripeApiKey" >"$work/ipa/Payload/SwiftUIApp.app/.env"
+(cd "$work/ipa" && zip -qry "$work/Leaky.ipa" Payload)
+expect_finding "the .ipa: a .env copied into the app" "$work/Leaky.ipa" "✗ a configuration file that must not ship: Leaky.ipa/Payload/SwiftUIApp.app/.env"
+expect_finding "the .ipa: the value inside that .env" "$work/Leaky.ipa" "✗ the value of stripeApiKey (UTF-8): Leaky.ipa/Payload/SwiftUIApp.app/.env+0x7"
+
+cp -R "$artifacts/SwiftUIApp.xcarchive" "$work/Leaky.xcarchive"
+plist="$work/Leaky.xcarchive/Products/Applications/SwiftUIApp.app/Info.plist"
+plutil -insert FirebaseKey -string "$firebaseApiKey" "$plist"
+expect_finding "the .xcarchive: a value in the app's Info.plist (from an .xcconfig)" "$work/Leaky.xcarchive" \
+  "✗ the value of firebaseApiKey (UTF-8): Leaky.xcarchive/Products/Applications/SwiftUIApp.app/Info.plist+0x"
+
+cp -R "$artifacts/SecureKeysKit.xcframework" "$work/Leaky.xcframework"
+library=$(find "$work/Leaky.xcframework" -path '*arm64/libSecureKeysKit.a' | head -1)
+printf '%s' "$superSecret" >>"$library"
+expect_finding "the .xcframework: a value in the device library" "$work/Leaky.xcframework" \
+  "✗ the value of superSecret (UTF-8): Leaky.xcframework/${library#"$work/Leaky.xcframework/"}+0x"
+
+echo
+if ((failures == 0)); then
+  echo "Every artifact secure-keys built passes, and a leak in each is found."
+else
+  echo "$failures check(s) failed."
+  exit 1
+fi

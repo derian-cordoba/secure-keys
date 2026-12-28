@@ -1270,6 +1270,44 @@ Each entry records the file, line and type, and a fingerprint of the file, the t
     sarif_file: secure-keys.sarif
 ```
 
+### Verify the shipped binary
+
+`scan` and `lint` read your sources. `validate binary` reads what you're about to ship (an `.app`, `.ipa`, `.xcarchive`, `.xcframework`, `.framework` or `.appex`, or a single file) and looks for what secure-keys keeps out of it. It catches a value pasted into an `.xcconfig` that ends up in `Info.plist`, a `.env` dragged into *Copy Bundle Resources*, or a dependency with a hard-coded key.
+
+```bash
+xcodebuild -scheme MyApp -configuration Release -archivePath build/MyApp.xcarchive archive
+secure-keys validate binary build/MyApp.xcarchive --env production
+secure-keys validate binary build/MyApp.ipa --env production    # after -exportArchive
+```
+
+| Check | Looks for | Needs |
+|---|---|---|
+| B1 | Each secret's value, as UTF-8, UTF-16LE and Base64 | The values, read as the build reads them (`--env`, `--ci`, `--identifier`) |
+| B2 | Each whole AES key, in one piece | The generated file that built the app (`--generated`, default `.secure-keys/Generated/SecureKeys.swift`) |
+| B3 | The analytics salt, as text and hex | The salt, when `.secure-keys.yml` turns analytics on |
+| B4 | `.env*`, `.secure-keys.yml`, `.secure-keys-policy.yml`, `.secure-keys/` and `.xcconfig` files in the bundle | Nothing |
+
+```text
+$ secure-keys validate binary MyApp.app --env production
+secure-keys validate binary: MyApp.app (42 files)
+
+  ✗ the value of apiKey (UTF-8): MyApp.app/Config.plist+0x2c
+  ✗ a configuration file that must not ship: MyApp.app/.env
+
+Too short to look for (under 8 bytes, they match by chance): pin
+
+2 findings: the app holds what secure-keys keeps out of it.
+```
+
+- **It exits 1 on a finding** (B1–B3 are critical, B4 high), so it can gate a release in CI right after the build.
+- **It never prints a value.** A finding names the secret, the encoding, the file inside the bundle and the byte offset. Values are read into memory for the audit, as the build reads them, and nothing else.
+- **What didn't run is reported, never passed.** Without the generated file, B2 is listed under "Not checked"; a value the source doesn't have is listed by name. `--no-values` reads no secret value or salt, for a fork's pull request, which has none: B2 and B4 still run.
+- **Values shorter than 8 bytes aren't looked for,** because a few bytes match by chance in any large binary. Base64 is checked for values of 12 bytes or more.
+- **What it reads.** A folder is read whole, without following symbolic links. An `.xcarchive` is read without its `dSYMs/`, which never ship (`--include-dsyms` adds them). An `.ipa` is unzipped into a private temporary folder that is always removed; it's refused, before anything is unzipped, when an entry would land outside that folder (`../`, an absolute path) or be written through a symbolic link, or when it unzips to more than 4 GiB. Its own symbolic links aren't unzipped. Files are named from what you passed: `MyApp.ipa/Payload/MyApp.app/Info.plist`.
+- **Limitations.** A short string hard-coded in Swift (15 bytes or less) may be compiled into instructions rather than stored as bytes, so it can escape B1; secure-keys' own values never exist in plaintext. Compressed resources (`Assets.car`) aren't decoded.
+
+[`fixtures/ShippedApp`](fixtures/ShippedApp) builds a small app with `swiftc`, checks that the audit passes it, then plants each leak in a copy and checks that it's found (`make binary-check`, on a Mac). `make ios-check` builds SwiftUIApp's device and simulator `.app`, its `.xcarchive`, an `.ipa` and an `.xcframework` with full Xcode, audits each, then plants a leak in each.
+
 ### Run both before every commit
 
 ```bash
