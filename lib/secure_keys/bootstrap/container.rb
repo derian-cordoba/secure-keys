@@ -19,6 +19,9 @@ require_relative '../infrastructure/generation/source_file'
 require_relative '../infrastructure/generation/source_renderer'
 require_relative '../infrastructure/git/hook_installer'
 require_relative '../infrastructure/git/repository_prefix'
+require_relative '../infrastructure/binary/bundle'
+require_relative '../infrastructure/binary/chunked_search'
+require_relative '../application/audit_binary'
 require_relative '../infrastructure/policy/base_fetcher'
 require_relative '../infrastructure/policy/policy_cache'
 require_relative '../infrastructure/policy/policy_file'
@@ -193,6 +196,16 @@ module SecureKeys
 
       def repository_prefix
         Infrastructure::Git::RepositoryPrefix.new
+      end
+
+      # MARK: binary audit
+
+      def binary_bundle(path:, include_dsyms: false)
+        Infrastructure::Binary::Bundle.new(path:, include_dsyms:)
+      end
+
+      def audit_binary
+        Application::AuditBinary.new(search: Infrastructure::Binary::ChunkedSearch.new)
       end
     end
   end

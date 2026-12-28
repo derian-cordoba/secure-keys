@@ -1,6 +1,7 @@
 require 'json'
 require_relative '../command'
 require_relative '../presenters/scan_report'
+require_relative 'validate_binary'
 require_relative '../../../domain/scanning/sink_rule'
 require_relative '../../../domain/scanning/line_rule'
 
@@ -8,7 +9,7 @@ module SecureKeys
   module CLI
     module Commands
       # `secure-keys validate scan|lint [path]`: find exposed credentials, or secrets passed to
-      # print/logging calls. Exits 1 when it finds something the baseline doesn't accept.
+      # print/logging calls (`binary` is Commands::ValidateBinary). Exits 1 when it finds something the baseline doesn't accept.
       class Validate < Command
         LINT_EXTENSIONS = %w[.swift .m .mm].freeze
 
@@ -17,6 +18,7 @@ module SecureKeys
           case subcommand
           when 'scan' then run_check(argv, kind: :scan)
           when 'lint' then run_check(argv, kind: :lint)
+          when 'binary' then ValidateBinary.new(context: @context).call(argv)
           else
             option_parser, = parser('Usage: secure-keys validate [subcommand] [--options]') { |parser, values| define(parser, values) }
             return help(option_parser) if subcommand.nil? || %w[-h --help].include?(subcommand)
@@ -106,6 +108,7 @@ module SecureKeys
           parser.separator('Subcommands:')
           parser.separator("\tscan [path]   Scan a directory or staged git changes for exposed secrets")
           parser.separator("\tlint [path]   Find secrets passed to print/logging calls in Swift and Objective-C")
+          parser.separator("\tbinary <app>  Audit a built app for secret values, keys and configuration files")
           parser.separator('')
           parser.separator('Examples:')
           parser.separator("\tsecure-keys validate scan")
@@ -113,6 +116,7 @@ module SecureKeys
           parser.separator("\tsecure-keys validate scan --staged")
           parser.separator("\tsecure-keys validate scan --output report.json")
           parser.separator("\tsecure-keys validate lint Sources")
+          parser.separator("\tsecure-keys validate binary MyApp.app --env production")
         end
 
         def define_scan(parser, values)

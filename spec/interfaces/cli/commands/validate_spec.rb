@@ -13,13 +13,15 @@ describe(SecureKeys::CLI::Commands::Validate) do
       'Subcommands:',
       'scan [path]   Scan a directory or staged git changes for exposed secrets',
       'lint [path]   Find secrets passed to print/logging calls in Swift and Objective-C',
+      'binary <app>  Audit a built app for secret values, keys and configuration files',
       '',
       'Examples:',
       'secure-keys validate scan',
       'secure-keys validate scan ./src',
       'secure-keys validate scan --staged',
       'secure-keys validate scan --output report.json',
-      'secure-keys validate lint Sources'
+      'secure-keys validate lint Sources',
+      'secure-keys validate binary MyApp.app --env production'
     ]
 
     # when

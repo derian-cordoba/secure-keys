@@ -1,0 +1,13 @@
+# The secrets ShippedApp embeds. No values, so it's safe to commit: scripts/binary-check passes
+# random values as environment variables, as CI does.
+environments:
+  production:
+    source: environment
+    keys:
+      - apiKey
+      - mapsKey
+      - pin          # 4 digits: too short to look for in a binary, and reported as such
+
+analytics:
+  enabled: true
+  configurations: [Release]   # so the audit also looks for the salt
