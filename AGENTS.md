@@ -179,7 +179,6 @@ Promotions use merge commits, never squash: `develop` ⊂ `staging` ⊂ `main` s
 5. The push to `main` runs `publish-gem.yml`: `detect` publishes when `lib/version.rb` has a version without a tag. The `publish` job waits for the maintainer's approval of the `release` environment (deployments from `main` only), then:
    - downloads the draft's gem, checks `SHA256SUMS` and that main's tree equals the draft's tree;
    - pushes **those bytes** to RubyGems with **trusted publishing** (OIDC, no API key) and a Sigstore attestation;
-   - mirrors to GitHub Packages with `GITHUB_TOKEN` (non-blocking);
    - publishes the draft (which creates the `vX.Y.Z` tag) with generated notes and the Sigstore bundle;
    - moves the major tag (`v3`) that the GitHub Action is used by, unless a newer release in that major exists;
    - bumps the Homebrew formula with `HOMEBREW_TAP_TOKEN` (falls back to `GH_PAT`).

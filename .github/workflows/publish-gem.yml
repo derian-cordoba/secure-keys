@@ -91,7 +91,6 @@ jobs:
     permissions:
       contents: write # publish the draft Release, which creates the tag
       id-token: write # RubyGems trusted publishing, Sigstore signing (rc.yml made the attestations)
-      packages: write # GitHub Packages mirror
 
     env:
       VERSION: ${{ needs.detect.outputs.version }}
@@ -190,33 +189,6 @@ jobs:
           bundle="${GEM_FILE}.sigstore.json"
           gem exec --conservative sigstore-cli:0.3.0 sign "$GEM_FILE" --bundle "$bundle"
           gem push "$GEM_FILE" --attestation "$bundle"
-
-      # A GitHub Packages failure (for example, the package not granting this repository
-      # write access) must not block the Release and the formula once RubyGems has the gem.
-      - name: Publish gem - GitHub Packages
-        continue-on-error: true
-        env:
-          PACKAGES_URL: ${{ vars.RUBY_GEMS_GITHUB_PACKAGE_URL || 'https://rubygems.pkg.github.com' }}
-          PACKAGES_OWNER: ${{ github.repository_owner }}
-        run: |
-          # RubyGems prefers GEM_HOST_API_KEY over --key, which would send the RubyGems.org
-          # key to GitHub Packages.
-          unset GEM_HOST_API_KEY RUBYGEMS_API_KEY BUNDLE_GEM__PUSH_KEY
-
-          # The gemspec only allows pushing to rubygems.org, so build a copy for GitHub Packages.
-          ruby -pi -e 'sub("https://rubygems.org", ENV.fetch("PACKAGES_URL"))' "${GEM_NAME}.gemspec"
-          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) gem build "${GEM_NAME}.gemspec" --output "${RUNNER_TEMP}/github-packages.gem"
-          git checkout -- "${GEM_NAME}.gemspec"
-
-          mkdir -p "$HOME/.gem"
-          (umask 077 && printf -- "---\n:github: Bearer %s\n" "$GH_TOKEN" > "$HOME/.gem/credentials")
-
-          if ! gem push --key github --host "${PACKAGES_URL}/${PACKAGES_OWNER}" "${RUNNER_TEMP}/github-packages.gem"; then
-            echo "::warning::GitHub Packages push failed. If the package exists, give this repository write access in the package's 'Manage Actions access' settings."
-            rm -f "$HOME/.gem/credentials"
-            exit 1
-          fi
-          rm -f "$HOME/.gem/credentials"
 
       # Publishing the draft creates the tag at this commit
       - name: Publish the GitHub Release and its tag
